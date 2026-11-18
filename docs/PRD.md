@@ -1,0 +1,70 @@
+# Diyaf POS: MVP Product Requirements
+
+## Purpose
+A demo-ready MVP to show a restaurant client in Saudi Arabia before the full product is built.
+It must feel real: Arabic-first, branded, fast, works offline, prints compliant receipts, and shows the
+owner their numbers.
+
+## Users and roles
+| Role | Logs in with | Can do |
+|---|---|---|
+| Owner/Admin | email + password | Everything: menu, staff, tables, devices, settings, reports, accounting |
+| Cashier | 4–6 digit PIN on a registered device | Shifts, take orders, payments, refunds (refunds need manager PIN), print |
+| Kitchen | PIN on a KDS device | View and bump kitchen tickets |
+
+## Tenancy
+Tenant (restaurant company) → Branch → Device. The data model is fully multi-tenant and multi-branch.
+The MVP UI exposes **one tenant with one branch**, created by a seed script. Signup, subscriptions and
+branch switching come after the MVP.
+
+## MVP features
+
+### 1. Back office (Admin)
+- Restaurant settings: name AR/EN, VAT number (15 digits, starts and ends with 3), CR number, address, logo, receipt footer.
+- Menu: categories, items (name AR/EN, price incl. VAT, image, kitchen station, active flag).
+- Modifier groups: single or multi choice, min/max, price delta (e.g. Size, Extras, "بدون بصل").
+- Tables: areas plus tables with capacity.
+- Staff: users, roles, PINs.
+- Devices: register a POS/KDS device, which receives a device code used for invoice numbering.
+
+### 2. Cashier POS (offline-capable)
+- Category grid → item grid → modifier sheet → cart.
+- Order types: **dine-in** (pick a table), **takeaway**, **delivery** (customer name/phone).
+- Discounts: % or fixed, on a line or the whole order, with a reason. Manager PIN above a threshold.
+- Payments: cash (with change calculation), card (recorded manually, no terminal integration), split across methods.
+- Receipt: printable 80mm layout, bilingual, **ZATCA Phase 1 QR**, simplified tax invoice label, VAT breakdown.
+- Send to kitchen, hold/resume order, cancel (before payment), full refund (after payment, creates a credit note).
+- Table grid: free / occupied / awaiting payment.
+- Offline: an "offline" badge, all of the above keeps working, and orders sync automatically with a pending-sync counter.
+
+### 3. Kitchen Display (KDS)
+- Live tickets by station, showing order type, table, items, modifiers and elapsed time (colour turns at 10 and 20 min).
+- New → Preparing → Ready. The POS sees status changes.
+
+### 4. Shifts and cash drawer
+- Open shift with opening float. The POS refuses sales without an open shift.
+- Cash in/out entries with a reason.
+- Close shift: expected cash vs counted cash, showing the variance. **X report** (mid-shift) and **Z report** (on close), both printable.
+
+### 5. Minimal accounting
+- Seeded chart of accounts (Saudi-style, AR/EN names).
+- Automatic double-entry journal posting for: sales (by payment method), VAT output, discounts, refunds/credit notes, cash in/out, shift variance, and expenses.
+- Manual expense entry (category, amount, VAT input optional, paid from cash/bank).
+- Reports with a date range: daily sales summary, sales by item/category, payment methods, **VAT return summary** (output − input), journal, trial balance, simple P&L.
+- Dashboard: today's sales, orders, average ticket, top items, 7-day trend.
+
+### 6. ZATCA (e-invoicing)
+- Phase 1: QR on each simplified invoice as Base64 TLV (tags 1–5: seller name, VAT no., ISO timestamp, total incl. VAT, VAT amount).
+- Phase-2-ready: per-device invoice counter, invoice UUID, previous invoice hash (PIH) and current hash stored. No Fatoora API in the MVP.
+
+## Out of scope (post-MVP)
+Subscriptions/billing, signup, multi-branch UI, inventory/recipes/COGS, payment terminal integration,
+delivery-app integrations, loyalty, ZATCA Phase 2 API, native apps, hardware printers via ESC/POS (browser printing only).
+
+## Demo acceptance (the "client demo script")
+1. Admin logs in, shows the branded Arabic back office, edits a menu item and switches to English.
+2. Cashier opens a shift and takes a dine-in order with modifiers and a discount. It appears on the KDS live.
+3. Kitchen bumps it to ready. The cashier takes a split payment and prints a receipt with a scannable QR that a ZATCA QR reader app accepts.
+4. **Network off**: the cashier takes 3 more orders and prints receipts. **Network on**: they sync, and the KDS and reports update.
+5. Close shift with a Z report. The owner opens the dashboard, VAT report, trial balance (balanced) and P&L.
+6. Installs as a PWA on a tablet and opens offline.

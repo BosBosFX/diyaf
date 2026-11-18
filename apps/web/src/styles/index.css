@@ -1,0 +1,41 @@
+@import 'tailwindcss';
+@import '@fontsource/tajawal/arabic-400.css';
+@import '@fontsource/tajawal/arabic-500.css';
+@import '@fontsource/tajawal/arabic-700.css';
+@import '@fontsource/tajawal/latin-400.css';
+@import '@fontsource/tajawal/latin-500.css';
+@import '@fontsource/tajawal/latin-700.css';
+
+@theme {
+  --font-sans: 'Tajawal', ui-sans-serif, system-ui, sans-serif;
+  --color-primary: #0b6653;
+  --color-primary-dark: #084d3f;
+  --color-primary-soft: #e3f0ec;
+  --color-ink: #172a2a;
+  --color-ink-soft: #5b6b6b;
+  --color-sand: #d9b779;
+  --color-sand-soft: #f3e8d0;
+  --color-ivory: #f8f5ee;
+  --color-line: #e6e0d2;
+  --color-danger: #b3261e;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.25rem;
+  --radius-3xl: 1.75rem;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background: var(--color-ivory);
+    color: var(--color-ink);
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    min-height: 100dvh;
+    margin: 0;
+  }
+  button {
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+}

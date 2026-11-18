@@ -1,0 +1,3 @@
+ALTER TABLE "invoices" ADD CONSTRAINT "invoices_counter_check" CHECK ("invoices"."counter" > 0);--> statement-breakpoint
+ALTER TABLE "invoices" ADD CONSTRAINT "invoices_amounts_nonneg_check" CHECK ("invoices"."gross_total" >= 0 AND "invoices"."discount_total" >= 0 AND "invoices"."total" >= 0 AND "invoices"."vat_total" >= 0 AND "invoices"."net_total" >= 0);--> statement-breakpoint
+ALTER TABLE "orders" ADD CONSTRAINT "orders_amounts_nonneg_check" CHECK ("orders"."gross_total" >= 0 AND "orders"."discount_total" >= 0 AND "orders"."total" >= 0 AND "orders"."vat_total" >= 0 AND "orders"."net_total" >= 0);

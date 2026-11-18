@@ -1,0 +1,42 @@
+{
+  "name": "diyaf",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm-run-all2 --parallel dev:api dev:web",
+    "dev:api": "npm run dev -w @diyaf/api",
+    "dev:web": "npm run dev -w @diyaf/web",
+    "build": "npm run build -w @diyaf/api && npm run build -w @diyaf/web",
+    "lint": "eslint .",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "e2e": "playwright test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:migrate": "npm run db:migrate -w @diyaf/api",
+    "db:generate": "npm run db:generate -w @diyaf/api",
+    "db:seed": "npm run db:seed -w @diyaf/api",
+    "ci": "npm run lint && npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.19.2",
+    "eslint": "10.15.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "npm-run-all2": "9.0.4",
+    "prettier": "3.10.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.73.0",
+    "vitest": "5.1.1"
+  }
+}

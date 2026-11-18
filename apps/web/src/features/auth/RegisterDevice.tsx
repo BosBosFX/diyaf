@@ -1,0 +1,115 @@
+import { useState, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { useTranslation } from 'react-i18next';
+import { AuthShell } from '../../components/layout/AuthShell';
+import { Button } from '../../components/ui/Button';
+import { Field } from '../../components/ui/Field';
+import { ErrorText } from '../../components/ui/ErrorText';
+import { api } from '../../lib/api-client';
+import type { DeviceType } from '../../lib/types';
+import { logout } from '../../lib/session';
+import { useDeviceStore } from '../../stores/device-store';
+
+export function RegisterDevice() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const registered = useDeviceStore((s) => s.info);
+  const register = useDeviceStore((s) => s.register);
+  const [name, setName] = useState('');
+  const [type, setType] = useState<DeviceType>('pos');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [doneCode, setDoneCode] = useState<string | null>(null);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api.registerDevice({ name: name.trim(), type });
+      await register(res.deviceToken, {
+        id: res.device.id,
+        code: res.device.code,
+        name: res.device.name,
+        type: res.device.type,
+      });
+      setDoneCode(res.device.code);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toPin = async () => {
+    // Hand the screen to staff: end the admin session, then go to PIN login.
+    await logout();
+    void navigate('/pin', { replace: true });
+  };
+
+  if (doneCode) {
+    return (
+      <AuthShell>
+        <p className="mb-5 text-xl font-medium text-primary">
+          {t('device.done', { code: doneCode })}
+        </p>
+        <Button className="w-full" onClick={() => void toPin()}>
+          {t('device.continue')}
+        </Button>
+      </AuthShell>
+    );
+  }
+
+  return (
+    <AuthShell>
+      <h2 className="text-2xl font-bold">{t('device.title')}</h2>
+      <p className="mb-5 text-ink-soft">{t('device.subtitle')}</p>
+      {registered && (
+        <div className="mb-5 rounded-2xl bg-sand-soft p-4">
+          <p className="font-medium">{t('device.alreadyTitle')}</p>
+          <p className="text-sm text-ink-soft">{t('device.alreadyBody')}</p>
+          <Link to="/pin" className="mt-2 block text-primary underline">
+            {t('device.toPin')}
+          </Link>
+        </div>
+      )}
+      <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
+        <Field
+          id="device-name"
+          required
+          maxLength={60}
+          label={t('device.name')}
+          placeholder={t('device.namePlaceholder')}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <fieldset>
+          <legend className="mb-1 text-base font-medium">{t('device.type')}</legend>
+          <div className="grid grid-cols-2 gap-3">
+            {(['pos', 'kds'] as const).map((v) => (
+              <label
+                key={v}
+                className={`flex min-h-12 cursor-pointer items-center justify-center rounded-2xl border-2 text-lg ${
+                  type === v ? 'border-primary bg-primary-soft font-medium' : 'border-line bg-white'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="device-type"
+                  className="sr-only"
+                  checked={type === v}
+                  onChange={() => setType(v)}
+                />
+                {t(`device.${v}`)}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <ErrorText error={error} />
+        <Button type="submit" disabled={busy || !name.trim()}>
+          {busy ? t('device.submitting') : t('device.submit')}
+        </Button>
+      </form>
+    </AuthShell>
+  );
+}

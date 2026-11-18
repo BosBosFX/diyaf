@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    name: lint, typecheck, test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: diyaf
+          POSTGRES_PASSWORD: diyaf
+          POSTGRES_DB: diyaf
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U diyaf"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # The API tests drop and recreate this database on every run (the name must end in _test).
+      TEST_DATABASE_URL: postgres://diyaf:diyaf@localhost:5432/diyaf_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Same script as local: lint, typecheck, then vitest across all workspaces.
+      - run: npm run ci

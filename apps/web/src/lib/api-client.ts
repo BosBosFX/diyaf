@@ -1,0 +1,160 @@
+import { useAuthStore } from '../stores/auth-store';
+import { useDeviceStore } from '../stores/device-store';
+import type {
+  DeviceType,
+  ErrorCode,
+  Me,
+  RegisterDeviceResponse,
+  StaffTile,
+  TokenResponse,
+} from './types';
+
+export const API_BASE = '/api/v1';
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: ErrorCode,
+    message: string,
+    public requestId?: string,
+    public details?: unknown,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+type AuthKind = 'none' | 'user' | 'device';
+
+interface Opts {
+  method?: string;
+  body?: unknown;
+  auth?: AuthKind;
+  /** internal: set once a TOKEN_EXPIRED retry was made */
+  retried?: boolean;
+}
+
+async function parseError(res: Response): Promise<ApiError> {
+  try {
+    const j = (await res.json()) as {
+      error?: { code?: ErrorCode; message?: string; details?: unknown; requestId?: string };
+    };
+    if (j.error)
+      return new ApiError(
+        res.status,
+        j.error.code ?? 'UNKNOWN',
+        j.error.message ?? res.statusText,
+        j.error.requestId,
+        j.error.details,
+      );
+  } catch {
+    /* non-JSON body */
+  }
+  return new ApiError(res.status, res.status >= 500 ? 'INTERNAL' : 'UNKNOWN', res.statusText);
+}
+
+let refreshing: Promise<TokenResponse | null> | null = null;
+
+const CHANNEL = 'diyaf-auth';
+let channel: BroadcastChannel | null = null;
+
+/** Share refreshed access tokens between tabs so they skip a second refresh. */
+export function initAuthBroadcast(): void {
+  if (channel || typeof BroadcastChannel === 'undefined') return;
+  channel = new BroadcastChannel(CHANNEL);
+  channel.onmessage = (ev: MessageEvent<{ accessToken: string; user: Me }>) => {
+    const d = ev.data;
+    if (d?.accessToken && d.user?.amr === 'pwd') {
+      useAuthStore.getState().setSession(d.accessToken, d.user);
+    }
+  };
+}
+
+async function doRefresh(): Promise<TokenResponse | null> {
+  try {
+    const res = await fetch(`${API_BASE}/auth/refresh`, {
+      method: 'POST',
+      credentials: 'same-origin',
+    });
+    if (!res.ok) return null;
+    const tok = (await res.json()) as TokenResponse;
+    useAuthStore.getState().setSession(tok.accessToken, tok.user);
+    channel?.postMessage({ accessToken: tok.accessToken, user: tok.user });
+    return tok;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Single-flight per tab, and serialised across tabs with a Web Lock: the cookie is
+ * rotated on every use, so two tabs refreshing with the same cookie would look like
+ * token reuse to the server. A tab that waited on the lock sends the already-rotated
+ * cookie, which succeeds.
+ */
+export function refreshSession(): Promise<TokenResponse | null> {
+  refreshing ??= (async () => {
+    try {
+      const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+      if (!locks) return await doRefresh();
+      return await locks.request('diyaf-refresh', doRefresh);
+    } finally {
+      refreshing = null;
+    }
+  })();
+  return refreshing;
+}
+
+export async function request<T>(path: string, opts: Opts = {}): Promise<T> {
+  const { method = 'GET', body, auth = 'none' } = opts;
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (auth === 'user') {
+    const t = useAuthStore.getState().accessToken;
+    if (t) headers.Authorization = `Bearer ${t}`;
+  } else if (auth === 'device') {
+    const t = useDeviceStore.getState().deviceToken;
+    if (t) headers.Authorization = `Bearer ${t}`;
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      method,
+      headers,
+      credentials: 'same-origin',
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, 'NETWORK', 'Network error');
+  }
+
+  if (res.status === 204) return undefined as T;
+  if (!res.ok) {
+    const err = await parseError(res);
+    const me = useAuthStore.getState().user;
+    // PIN sessions have no refresh cookie, only retry password sessions.
+    if (auth === 'user' && err.code === 'TOKEN_EXPIRED' && !opts.retried && me?.amr !== 'pin') {
+      if (await refreshSession()) return request<T>(path, { ...opts, retried: true });
+      useAuthStore.getState().clear();
+    }
+    throw err;
+  }
+  return (await res.json()) as T;
+}
+
+export const api = {
+  login: (email: string, password: string) =>
+    request<TokenResponse>('/auth/login', { method: 'POST', body: { email, password } }),
+  logout: () => request<void>('/auth/logout', { method: 'POST' }),
+  me: () => request<Me>('/auth/me', { auth: 'user' }),
+  registerDevice: (body: { name: string; type: DeviceType }) =>
+    request<RegisterDeviceResponse>('/devices', { method: 'POST', body, auth: 'user' }),
+  deviceStaff: () => request<{ items: StaffTile[] }>('/device/staff', { auth: 'device' }),
+  pinLogin: (userId: string, pin: string) =>
+    request<TokenResponse>('/auth/pin-login', {
+      method: 'POST',
+      body: { userId, pin },
+      auth: 'device',
+    }),
+};

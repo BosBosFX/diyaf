@@ -1,0 +1,10 @@
+node_modules
+dist
+build
+coverage
+apps/api/drizzle
+package-lock.json
+brand
+docs
+.claude
+CLAUDE.md

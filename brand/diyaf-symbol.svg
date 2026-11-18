@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240" role="img" aria-labelledby="title desc">
+  <title id="title">ضياف — رمز مقترح</title>
+  <desc id="desc">إطار استقبال هندسي وتذكرة منظمة داخل مربع أخضر بزوايا مستديرة. مسودة غير معتمدة.</desc>
+  <rect width="240" height="240" rx="54" fill="#0B6653"/>
+  <path d="M58 183V100C58 73 78 54 105 54H135C162 54 182 73 182 100V183" fill="none" stroke="#FFF" stroke-width="14" stroke-linecap="round"/>
+  <path d="M89 96H151V177L135.5 168L120 177L104.5 168L89 177Z" fill="#FFF"/>
+  <path d="M103 116H137M103 136H128" stroke="#0B6653" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="120" cy="26" r="7" fill="#D9B779"/>
+</svg>

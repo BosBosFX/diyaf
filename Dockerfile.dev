@@ -1,0 +1,9 @@
+# Dev image for api and web: deps baked in, source bind-mounted by compose.
+FROM node:24-alpine
+WORKDIR /app
+COPY package.json package-lock.json .npmrc ./
+COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
+COPY packages/shared/package.json packages/shared/
+RUN npm ci
+COPY . .

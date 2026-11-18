@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1280" height="880" viewBox="0 0 1280 880" role="img" aria-labelledby="title desc">
+  <title id="title">تصور هوية ضياف — مسودة أولى</title>
+  <desc id="desc">معاينة اللوجو والألوان والرمز بلون واحد. الاسم والتصميم لم يعتمدا.</desc>
+  <rect width="1280" height="880" fill="#F8F5EE"/>
+  <text x="80" y="67" font-family="Tajawal" font-size="22" font-weight="500" letter-spacing="3" fill="#0B6653">DIYAF / BRAND CONCEPT 01</text>
+  <text x="1200" y="67" font-family="Tajawal" font-size="24" font-weight="500" fill="#172A2A" direction="rtl" style="unicode-bidi:embed;text-anchor:start">مسودة للنقاش</text>
+  <path d="M80 91H1200" stroke="#172A2A" stroke-opacity=".12"/>
+  <image x="175" y="125" width="860" height="280" xlink:href="diyaf-logo.svg"/>
+  <text x="640" y="443" font-family="Tajawal" font-size="42" font-weight="500" text-anchor="middle" direction="rtl" style="unicode-bidi:embed" fill="#172A2A">ضيافتك، بترتيب.</text>
+  <rect x="80" y="498" width="536" height="225" rx="28" fill="#FFF"/>
+  <image x="133" y="541" width="140" height="140" xlink:href="diyaf-symbol.svg"/>
+  <text x="563" y="599" font-family="Tajawal" font-size="29" font-weight="700" direction="rtl" style="unicode-bidi:embed;text-anchor:start" fill="#172A2A">وضوح في كل تفصيل</text>
+  <text x="563" y="638" font-family="Tajawal" font-size="23" direction="rtl" style="unicode-bidi:embed;text-anchor:start" fill="#0B6653">نقاط بيع وإدارة مطاعم</text>
+  <rect x="640" y="498" width="560" height="225" rx="28" fill="#0B6653"/>
+  <g transform="translate(688 550) scale(.55)" fill="none" stroke="#FFF" stroke-width="14" stroke-linecap="round">
+    <path d="M58 183V100C58 73 78 54 105 54H135C162 54 182 73 182 100V183"/>
+    <path d="M89 96H151V177L135.5 168L120 177L104.5 168L89 177Z" fill="#FFF" stroke="none"/>
+    <path d="M103 116H137M103 136H128" stroke="#0B6653" stroke-width="8"/>
+    <circle cx="120" cy="26" r="7" fill="#FFF" stroke="none"/>
+  </g>
+  <text x="1149" y="608" font-family="Tajawal" font-size="74" font-weight="700" direction="rtl" style="unicode-bidi:embed;text-anchor:start" fill="#FFF">ضياف</text>
+  <text x="1147" y="657" font-family="Tajawal" font-size="25" letter-spacing="5" text-anchor="end" fill="#D9B779">DIYAF</text>
+  <g font-family="Tajawal" font-size="20" font-weight="500">
+    <rect x="80" y="773" width="258" height="36" rx="10" fill="#0B6653"/>
+    <text x="80" y="842" fill="#172A2A">DEEP GREEN / #0B6653</text>
+    <rect x="367" y="773" width="258" height="36" rx="10" fill="#172A2A"/>
+    <text x="367" y="842" fill="#172A2A">INK / #172A2A</text>
+    <rect x="655" y="773" width="258" height="36" rx="10" fill="#D9B779"/>
+    <text x="655" y="842" fill="#172A2A">SAND / #D9B779</text>
+    <rect x="943" y="773" width="257" height="36" rx="10" fill="#F8F5EE" stroke="#172A2A" stroke-opacity=".16"/>
+    <text x="943" y="842" fill="#172A2A">IVORY / #F8F5EE</text>
+  </g>
+</svg>

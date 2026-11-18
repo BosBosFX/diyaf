@@ -1,0 +1,99 @@
+{
+  "app": { "name": "Diyaf", "tagline": "Hospitality, in order.", "loading": "Loading…" },
+  "common": {
+    "language": "العربية",
+    "languageLabel": "Language",
+    "logout": "Log out",
+    "back": "Back",
+    "retry": "Retry",
+    "save": "Save",
+    "comingSoon": "Coming in the next milestone",
+    "userMenu": "User menu",
+    "menuOpen": "Open menu"
+  },
+  "roles": {
+    "owner": "Owner",
+    "admin": "Admin",
+    "manager": "Manager",
+    "cashier": "Cashier",
+    "kitchen": "Kitchen"
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "menu": "Menu",
+    "modifiers": "Modifiers",
+    "tables": "Tables",
+    "staff": "Staff",
+    "devices": "Devices",
+    "settings": "Settings"
+  },
+  "pages": {
+    "dashboard": "Dashboard",
+    "menu": "Menu",
+    "modifiers": "Modifiers and options",
+    "tables": "Tables and areas",
+    "staff": "Staff",
+    "devices": "Devices",
+    "settings": "Settings",
+    "pos": "Point of sale",
+    "kds": "Kitchen display",
+    "notFound": "Page not found",
+    "goHome": "Back to home"
+  },
+  "login": {
+    "title": "Admin sign in",
+    "subtitle": "Sign in with your email and password",
+    "email": "Email",
+    "password": "Password",
+    "submit": "Sign in",
+    "submitting": "Signing in…",
+    "toPin": "Sign in with a PIN on this device"
+  },
+  "device": {
+    "title": "Set up this device",
+    "subtitle": "Register this device as a POS terminal or a kitchen display",
+    "name": "Device name",
+    "namePlaceholder": "e.g. Main floor cashier",
+    "type": "Device type",
+    "pos": "POS terminal",
+    "kds": "Kitchen display",
+    "submit": "Register device",
+    "submitting": "Registering…",
+    "done": "Device registered with code {{code}}",
+    "continue": "Continue to sign in",
+    "alreadyTitle": "This device is registered",
+    "alreadyBody": "This device is already registered. Continue to staff sign in.",
+    "toPin": "Staff sign in",
+    "needLogin": "Sign in as an admin first to set up this device."
+  },
+  "pin": {
+    "title": "Who is working?",
+    "subtitle": "Pick your name, then enter your PIN",
+    "enter": "Enter your PIN",
+    "delete": "Delete",
+    "clear": "Clear",
+    "ok": "Sign in",
+    "changeUser": "Change user",
+    "noStaff": "No staff with a PIN for this branch.",
+    "locked": "Temporarily locked. Try again in {{seconds}} s",
+    "attemptsLeft": "Attempts left: {{count}}",
+    "adminLogin": "Admin sign in",
+    "deviceName": "Device: {{name}}"
+  },
+  "errors": {
+    "VALIDATION_FAILED": "Some of the entered data is invalid",
+    "UNAUTHENTICATED": "Please sign in",
+    "TOKEN_EXPIRED": "Your session expired",
+    "INVALID_CREDENTIALS": "Incorrect credentials",
+    "FORBIDDEN": "You are not allowed to do this",
+    "TENANT_MISMATCH": "Tenant mismatch",
+    "DEVICE_REVOKED": "This device has been deactivated",
+    "NOT_FOUND": "Not found",
+    "VERSION_CONFLICT": "This record was changed elsewhere",
+    "CONFLICT": "Data conflict",
+    "RATE_LIMITED": "Too many attempts, wait a moment",
+    "INTERNAL": "Server error",
+    "NETWORK": "Cannot reach the server",
+    "UNKNOWN": "Unexpected error"
+  }
+}
