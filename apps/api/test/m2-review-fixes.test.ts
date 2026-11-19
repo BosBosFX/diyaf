@@ -17,7 +17,9 @@ import {
 } from './m2-helpers';
 
 /* Review fixes #77-#82: error classification, always-200, soft fiscal user checks, number + hash. */
-const posting = vi.hoisted(() => ({ postEvent: vi.fn(async (..._a: unknown[]) => {}) }));
+const posting = vi.hoisted(() => ({
+  postEvent: vi.fn(async (..._a: unknown[]) => ({ status: 'empty' })),
+}));
 vi.mock('../src/services/posting', () => posting);
 
 let ctx: TestCtx;
@@ -29,7 +31,7 @@ afterAll(async () => {
 });
 beforeEach(() => {
   posting.postEvent.mockReset();
-  posting.postEvent.mockImplementation(async () => {});
+  posting.postEvent.mockImplementation(async () => ({ status: 'empty' }));
 });
 
 async function fresh(label: string): Promise<Fixture> {

@@ -37,7 +37,9 @@ import {
  * mid-op. Shared (recompute, invoice issuing) is real; m2-push-shared.test.ts covers the
  * TOTALS_MISMATCH paths and a sale built entirely with shared code.
  */
-const posting = vi.hoisted(() => ({ postEvent: vi.fn(async (..._a: unknown[]) => {}) }));
+const posting = vi.hoisted(() => ({
+  postEvent: vi.fn(async (..._a: unknown[]) => ({ status: 'empty' })),
+}));
 vi.mock('../src/services/posting', () => posting);
 
 /** A connection-level error: the only kind that stops a batch (#77). */
@@ -54,7 +56,7 @@ afterAll(async () => {
 });
 beforeEach(() => {
   posting.postEvent.mockReset();
-  posting.postEvent.mockImplementation(async () => {});
+  posting.postEvent.mockImplementation(async () => ({ status: 'empty' }));
 });
 
 /** A fresh fixture (own tenant, device and open shift) per describe keeps tests independent. */
@@ -188,6 +190,10 @@ describe('idempotency and shifts', () => {
     const batch = [shift, o];
     const first = await pushOps(ctx.app, fx.dev, batch);
     expect(first.results.map((r) => r.status)).toEqual(['applied', 'applied']);
+    expect(posting.postEvent).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
+      sourceType: 'shift_open',
+      shiftId: fx.shiftId,
+    });
     const second = await pushOps(ctx.app, fx.dev, batch);
     expect(second.results.map((r) => r.status)).toEqual(['duplicate', 'duplicate']);
     expect(await ctx.db.select().from(syncOps).where(eq(syncOps.deviceId, fx.dev.id))).toHaveLength(

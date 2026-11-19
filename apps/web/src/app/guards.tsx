@@ -42,8 +42,16 @@ export function RequireSession({ amr, roles }: { amr?: 'pwd' | 'pin'; roles?: Ro
   return <Outlet />;
 }
 
+/** Back-office shell: owner/admin, plus managers for their reduced set (decision #107). */
 export function RequireAdminAuth() {
-  return <RequireSession amr="pwd" roles={['owner', 'admin']} />;
+  return <RequireSession amr="pwd" roles={['owner', 'admin', 'manager']} />;
+}
+
+/** Owner/admin-only back-office routes; a manager is sent back to the dashboard. */
+export function RequireOwnerAdmin() {
+  const role = useAuthStore((s) => s.user?.role);
+  if (role !== 'owner' && role !== 'admin') return <Navigate to="/admin" replace />;
+  return <Outlet />;
 }
 
 /** Wait for boot before rendering a public auth screen. */

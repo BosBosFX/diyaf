@@ -6,11 +6,11 @@ import {
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Tx } from '../../db/client';
 import { cashMovements, orders, payments, shifts } from '../../db/schema';
-import { postEvent } from '../../services/posting';
 import {
   assertOpenShift,
   assertUsers,
   OpRejected,
+  postWithWarning,
   toDate,
   type OpOutcome,
   type OpWarning,
@@ -96,7 +96,10 @@ export async function applyShiftClose(
       version: p.version,
     })
     .where(and(eq(shifts.id, s.id), eq(shifts.tenantId, ctx.tenantId)));
-  if (p.variance !== 0) await postEvent(tx, ctx, { sourceType: 'shift_variance', shiftId: s.id });
+  if (p.countedCash > 0)
+    await postWithWarning(tx, ctx, { sourceType: 'shift_close', shiftId: s.id }, warnings);
+  if (p.variance !== 0)
+    await postWithWarning(tx, ctx, { sourceType: 'shift_variance', shiftId: s.id }, warnings);
   return {
     status: 'applied',
     warnings,
@@ -209,10 +212,12 @@ export async function applyCashMovementCreate(
     approvedBy: p.approvedBy,
     businessDate: p.businessDate,
   });
-  await postEvent(tx, ctx, {
-    sourceType: p.type === 'in' ? 'cash_in' : 'cash_out',
-    cashMovementId: p.id,
-  });
+  await postWithWarning(
+    tx,
+    ctx,
+    { sourceType: p.type === 'in' ? 'cash_in' : 'cash_out', cashMovementId: p.id },
+    warnings,
+  );
   return {
     status: 'applied',
     warnings,

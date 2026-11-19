@@ -287,6 +287,8 @@ export const invoices = pgTable(
       .on(t.tenantId, t.originalInvoiceId)
       .where(sql`${t.type} = 'credit_note'`),
     index('invoices_tenant_branch_date_idx').on(t.tenantId, t.branchId, t.businessDate),
+    // M4.0: all-branch report/dashboard range scans (decision #104).
+    index('invoices_tenant_date_idx').on(t.tenantId, t.businessDate),
   ],
 );
 
@@ -323,6 +325,8 @@ export const payments = pgTable(
     index('payments_tenant_order_idx').on(t.tenantId, t.orderId),
     index('payments_tenant_shift_idx').on(t.tenantId, t.shiftId),
     index('payments_tenant_branch_date_idx').on(t.tenantId, t.branchId, t.businessDate),
+    // M4.0: all-branch payment-methods report (decision #104).
+    index('payments_tenant_date_idx').on(t.tenantId, t.businessDate),
   ],
 );
 

@@ -19,9 +19,12 @@ export const JOURNAL_SOURCE_TYPES = [
   'refund',
   'cash_in',
   'cash_out',
+  'shift_open',
+  'shift_close',
   'shift_variance',
   'expense',
   'reversal',
+  'opening_balance',
 ] as const;
 export const PAID_FROM = ['cash', 'bank'] as const;
 export const SYNC_OP_STATUSES = ['applied', 'stale', 'rejected'] as const;

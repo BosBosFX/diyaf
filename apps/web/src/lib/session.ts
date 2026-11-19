@@ -31,8 +31,8 @@ export function landingFor(
 ): string {
   if (!user) return hasDevice ? '/pin' : '/login';
   if (user.amr === 'pwd') {
-    if (user.role === 'owner' || user.role === 'admin') return '/admin';
-    // Back-office APIs are owner/admin only; managers work on a device with a PIN.
+    // Managers get a reduced back office (dashboard, reports, expenses), decision #107.
+    if (user.role === 'owner' || user.role === 'admin' || user.role === 'manager') return '/admin';
     return hasDevice ? '/pin' : '/login';
   }
   return user.role === 'kitchen' ? '/kds' : '/pos';

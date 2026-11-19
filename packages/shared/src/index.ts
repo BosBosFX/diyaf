@@ -8,3 +8,5 @@ export * from './order';
 export * from './kds';
 export * from './zatca';
 export * from './receipt';
+export * from './posting';
+export * from './reports';

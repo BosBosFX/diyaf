@@ -12,16 +12,20 @@ import { parseEnv, type Env } from './env';
 import authPlugin from './plugins/auth';
 import dbPlugin from './plugins/db';
 import errorsPlugin from './plugins/errors';
+import accountsRoutes from './routes/accounts';
 import authRoutes from './routes/auth';
 import areasRoutes from './routes/areas';
 import categoriesRoutes from './routes/categories';
+import dashboardRoutes from './routes/dashboard';
 import deviceRoutes from './routes/devices';
+import expensesRoutes from './routes/expenses';
 import healthRoutes from './routes/health';
 import invoicesRoutes from './routes/invoices';
 import itemsRoutes from './routes/items';
 import kdsRoutes from './routes/kds';
 import modifierGroupsRoutes from './routes/modifier-groups';
 import ordersRoutes from './routes/orders';
+import reportsRoutes from './routes/reports';
 import settingsRoutes from './routes/settings';
 import shiftsRoutes from './routes/shifts';
 import stationsRoutes from './routes/stations';
@@ -108,6 +112,10 @@ export async function buildApp(opts: BuildAppOpts = {}): Promise<FastifyInstance
       await api.register(invoicesRoutes);
       await api.register(kdsRoutes);
       await api.register(shiftsRoutes);
+      await api.register(accountsRoutes);
+      await api.register(expensesRoutes);
+      await api.register(reportsRoutes);
+      await api.register(dashboardRoutes);
     },
     { prefix: '/api/v1' },
   );

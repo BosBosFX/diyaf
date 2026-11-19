@@ -22,7 +22,9 @@ import { makeCash, makeClose } from './m3-helpers';
  * M3.1: shift.close and cash_movement.create push handlers (ARCHITECTURE §12.4, §5.4.10,
  * decision #91). Posting is the no-op hook; it is mocked to assert what the handlers post.
  */
-const posting = vi.hoisted(() => ({ postEvent: vi.fn(async (..._a: unknown[]) => {}) }));
+const posting = vi.hoisted(() => ({
+  postEvent: vi.fn(async (..._a: unknown[]) => ({ status: 'empty' })),
+}));
 vi.mock('../src/services/posting', () => posting);
 
 let ctx: TestCtx;
@@ -34,7 +36,7 @@ afterAll(async () => {
 });
 beforeEach(() => {
   posting.postEvent.mockReset();
-  posting.postEvent.mockImplementation(async () => {});
+  posting.postEvent.mockImplementation(async () => ({ status: 'empty' }));
 });
 
 async function fresh(label: string): Promise<Fixture> {
@@ -192,7 +194,7 @@ describe('cash_movement.create', () => {
 });
 
 describe('shift.close', () => {
-  it('balanced close: applied, fields stored as sent, shift.closed event, no variance posting', async () => {
+  it('balanced close: applied, fields stored as sent, shift.closed event, shift_close posted and no variance posting', async () => {
     const fx = await fresh('CL1');
     const cap = captureEvents();
     const p = makeClose(fx);
@@ -216,7 +218,28 @@ describe('shift.close', () => {
       shiftId: fx.shiftId,
       deviceId: fx.dev.id,
     });
-    expect(posting.postEvent).not.toHaveBeenCalled();
+    const calls = posting.postEvent.mock.calls.map(
+      (c) => (c[2] as { sourceType: string }).sourceType,
+    );
+    // fresh() opens the shift (shift_open), the close posts shift_close and never shift_variance
+    expect(calls).toEqual(['shift_open', 'shift_close']);
+    expect(posting.postEvent).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
+      sourceType: 'shift_close',
+      shiftId: fx.shiftId,
+    });
+  });
+
+  it('a failed posting never rejects the op: it is applied with warning POSTING_FAILED', async () => {
+    const fx = await fresh('CL1w');
+    posting.postEvent.mockImplementation(async () => ({
+      status: 'failed',
+      code: 'ACCOUNT_MISSING',
+      message: 'x',
+    }));
+    const o = op('shift', 'close', makeClose(fx));
+    const r = await pushOps(ctx.app, fx.dev, [o]);
+    expect(r.results[0]?.status).toBe('applied');
+    expect(await warningCodes(o.opId)).toContain('POSTING_FAILED');
   });
 
   it('variance <> 0: needs closeApprovedBy (zod), then posts shift_variance', async () => {

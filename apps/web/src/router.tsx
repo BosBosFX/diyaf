@@ -1,6 +1,13 @@
 import { createBrowserRouter } from 'react-router';
 import { AdminLayout } from './components/layout/AdminLayout';
-import { BootGate, Home, RequireAdminAuth, RequireOpenShift, RequireSession } from './app/guards';
+import {
+  BootGate,
+  Home,
+  RequireAdminAuth,
+  RequireOpenShift,
+  RequireOwnerAdmin,
+  RequireSession,
+} from './app/guards';
 import { DevicesPage } from './features/admin/DevicesPage';
 import { FloorPage } from './features/admin/FloorPage';
 import { MenuPage } from './features/admin/MenuPage';
@@ -8,11 +15,14 @@ import { ModifiersPage } from './features/admin/ModifiersPage';
 import { SettingsPage } from './features/admin/SettingsPage';
 import { StaffPage } from './features/admin/StaffPage';
 import { StationsPage } from './features/admin/StationsPage';
-import { Placeholder } from './features/admin/Placeholder';
 import { AdminLogin } from './features/auth/AdminLogin';
 import { DeviceRevoked } from './features/auth/DeviceRevoked';
 import { PinLogin } from './features/auth/PinLogin';
 import { RegisterDevice } from './features/auth/RegisterDevice';
+import { DashboardPage } from './features/dashboard/DashboardPage';
+import { ExpensesPage } from './features/expenses/ExpensesPage';
+import { ReportPage } from './features/reports/ReportPage';
+import { ReportsListPage } from './features/reports/ReportsListPage';
 import { KdsPage } from './features/kds/KdsPage';
 import { OpenShiftPage } from './features/pos/OpenShiftPage';
 import { OrdersPage } from './features/pos/OrdersPage';
@@ -25,8 +35,6 @@ import { ShiftReportPage } from './features/shifts/ShiftReportPage';
 import { PosLayout } from './features/pos/PosLayout';
 import { SellPage } from './features/pos/SellPage';
 import { TablesPage } from './features/pos/TablesPage';
-
-const page = (titleKey: string) => <Placeholder titleKey={titleKey} />;
 
 export const router = createBrowserRouter([
   { path: '/', element: <Home /> },
@@ -42,19 +50,30 @@ export const router = createBrowserRouter([
   {
     element: <RequireAdminAuth />,
     children: [
-      { path: '/device-setup', element: <RegisterDevice /> },
+      {
+        element: <RequireOwnerAdmin />,
+        children: [{ path: '/device-setup', element: <RegisterDevice /> }],
+      },
       {
         path: '/admin',
         element: <AdminLayout />,
         children: [
-          { index: true, element: page('pages.dashboard') },
-          { path: 'menu', element: <MenuPage /> },
-          { path: 'modifiers', element: <ModifiersPage /> },
-          { path: 'stations', element: <StationsPage /> },
-          { path: 'tables', element: <FloorPage /> },
-          { path: 'staff', element: <StaffPage /> },
-          { path: 'devices', element: <DevicesPage /> },
-          { path: 'settings', element: <SettingsPage /> },
+          { index: true, element: <DashboardPage /> },
+          { path: 'reports', element: <ReportsListPage /> },
+          { path: 'reports/:report', element: <ReportPage /> },
+          { path: 'expenses', element: <ExpensesPage /> },
+          {
+            element: <RequireOwnerAdmin />,
+            children: [
+              { path: 'menu', element: <MenuPage /> },
+              { path: 'modifiers', element: <ModifiersPage /> },
+              { path: 'stations', element: <StationsPage /> },
+              { path: 'tables', element: <FloorPage /> },
+              { path: 'staff', element: <StaffPage /> },
+              { path: 'devices', element: <DevicesPage /> },
+              { path: 'settings', element: <SettingsPage /> },
+            ],
+          },
         ],
       },
     ],

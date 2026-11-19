@@ -6,6 +6,7 @@ import { createDb, type Db } from '../src/db/client';
 import { branches, tenants, users } from '../src/db/schema';
 import { parseEnv } from '../src/env';
 import { hashPassword, hashPin } from '../src/lib/passwords';
+import { seedChartOfAccounts } from '../src/seed/chart-of-accounts';
 
 export interface TestCtx {
   app: FastifyInstance;
@@ -108,6 +109,7 @@ export async function createTestTenant(db: Db, label = 'T'): Promise<TestTenant>
         role: 'kitchen',
       },
     ]);
+    await seedChartOfAccounts(tx, tenantId);
   });
   return {
     tenantId,

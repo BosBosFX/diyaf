@@ -25,6 +25,7 @@
     "db:migrate": "npm run db:migrate -w @diyaf/api",
     "db:generate": "npm run db:generate -w @diyaf/api",
     "db:seed": "npm run db:seed -w @diyaf/api",
+    "db:backfill-postings": "npm run db:backfill-postings -w @diyaf/api",
     "ci": "npm run lint && npm run typecheck && npm test"
   },
   "devDependencies": {

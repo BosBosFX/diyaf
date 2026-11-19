@@ -4,6 +4,26 @@ export const uuidSchema = z.string().uuid();
 export const isoDateTimeSchema = z.string().datetime();
 /** Business date, YYYY-MM-DD. */
 export const businessDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/**
+ * Days since 1970-01-01 of a 'YYYY-MM-DD' date (UTC arithmetic, no timezone involved), or NaN
+ * when the string is not a real calendar date (e.g. '2026-02-30'). M4: report ranges.
+ */
+export function businessDateDayNumber(date: string): number {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!m) return NaN;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const ms = Date.UTC(y, mo - 1, d);
+  const back = new Date(ms);
+  if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) {
+    return NaN;
+  }
+  return Math.round(ms / 86_400_000);
+}
+/** A business date that is also a real calendar date (M4 inputs: report ranges, expenseDate). */
+export const calendarDateSchema = businessDateSchema.refine(
+  (v) => !Number.isNaN(businessDateDayNumber(v)),
+  'invalid_date',
+);
 /** Integer halalas, never negative. */
 export const halalasSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 

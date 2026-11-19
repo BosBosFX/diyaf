@@ -45,7 +45,210 @@
     "staff": "Staff",
     "devices": "Devices",
     "settings": "Settings",
-    "stations": "Stations"
+    "stations": "Stations",
+    "reports": "Reports",
+    "expenses": "Expenses"
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "subtitle": "Business day {{date}} · {{branch}}",
+    "todaySales": "Today's net sales",
+    "yesterday": "Yesterday",
+    "orders": "Orders",
+    "averageTicket": "Average ticket",
+    "openShifts": "Open shifts",
+    "trend": "Last 7 days",
+    "topItems": "Top items today",
+    "noSales": "No sales yet today",
+    "viewReports": "View all reports"
+  },
+  "reports": {
+    "title": "Reports",
+    "subtitle": "Sales, VAT and accounting for any period",
+    "branch": "Branch",
+    "allBranches": "All branches",
+    "from": "From",
+    "to": "To",
+    "total": "Total",
+    "journalTotal": "Total ({{count}} entries)",
+    "balanced": "Balanced",
+    "notBalanced": "Not balanced",
+    "exportCsv": "Export CSV",
+    "exporting": "Preparing…",
+    "emptyTitle": "No data for this period",
+    "emptyBody": "Change the dates or the branch to see results.",
+    "loadMore": "Load more",
+    "journalShown": "Showing {{shown}} of {{total}} entries",
+    "sourceType": "Source",
+    "allSources": "All sources",
+    "account": "Account",
+    "allAccounts": "All accounts",
+    "print": {
+      "action": "Print A4",
+      "range": "Period",
+      "branch": "Branch",
+      "generatedAt": "Generated"
+    },
+    "errors": {
+      "invalid_date": "Enter a valid date",
+      "from_after_to": "The start date must not be after the end date",
+      "range_too_long": "The period cannot exceed 366 days"
+    },
+    "kinds": {
+      "sales-summary": {
+        "title": "Sales summary",
+        "desc": "Daily invoices, discounts, refunds, VAT and net sales"
+      },
+      "sales-by-item": {
+        "title": "Sales by item",
+        "desc": "Quantities and revenue for every menu item"
+      },
+      "sales-by-category": {
+        "title": "Sales by category",
+        "desc": "Revenue and share per menu category"
+      },
+      "payment-methods": {
+        "title": "Payment methods",
+        "desc": "Cash and card takings and refunds"
+      },
+      "vat-return": {
+        "title": "VAT return",
+        "desc": "Output VAT, input VAT and the net amount due"
+      },
+      "journal": {
+        "title": "General journal",
+        "desc": "Every journal entry with its debit and credit lines"
+      },
+      "trial-balance": {
+        "title": "Trial balance",
+        "desc": "Opening, movement and closing balance per account"
+      },
+      "profit-loss": {
+        "title": "Profit and loss",
+        "desc": "Revenue, cost of sales, expenses and net profit"
+      }
+    },
+    "sourceTypes": {
+      "sale": "Sale",
+      "refund": "Refund",
+      "cash_in": "Cash in",
+      "cash_out": "Cash out",
+      "shift_open": "Shift opening",
+      "shift_close": "Shift closing",
+      "shift_variance": "Cash variance",
+      "expense": "Expense",
+      "reversal": "Reversal",
+      "opening_balance": "Opening balance"
+    },
+    "accountTypes": {
+      "asset": "Asset",
+      "liability": "Liability",
+      "equity": "Equity",
+      "revenue": "Revenue",
+      "expense": "Expense"
+    },
+    "cols": {
+      "section": "Section",
+      "label": "Item",
+      "date": "Date",
+      "invoiceCount": "Invoices",
+      "gross": "Gross",
+      "discounts": "Discounts",
+      "sales": "Sales",
+      "refundCount": "Refund count",
+      "refunds": "Refunds",
+      "netSales": "Net sales",
+      "vat": "VAT",
+      "netExVat": "Net excl. VAT",
+      "averageTicket": "Average ticket",
+      "item": "Item",
+      "category": "Category",
+      "itemCount": "Items",
+      "soldQty": "Sold",
+      "refundedQty": "Refunded",
+      "qty": "Net qty",
+      "total": "Total",
+      "net": "Net",
+      "share": "Share",
+      "method": "Method",
+      "count": "Count",
+      "amount": "Amount",
+      "branch": "Branch",
+      "source": "Source",
+      "ref": "Reference",
+      "accountCode": "Code",
+      "account": "Account",
+      "debit": "Debit",
+      "credit": "Credit",
+      "memo": "Memo",
+      "type": "Type",
+      "opening": "Opening",
+      "closingDebit": "Closing debit",
+      "closingCredit": "Closing credit"
+    },
+    "vat": {
+      "outputSection": "Output VAT (sales)",
+      "inputSection": "Input VAT (purchases)",
+      "dueSection": "VAT due",
+      "sales": "Sales ({{count}} invoices)",
+      "creditNotes": "Credit notes ({{count}})",
+      "outputVat": "Net output VAT",
+      "purchases": "Purchases with VAT ({{count}})",
+      "nonVatPurchases": "Purchases without VAT ({{count}})",
+      "netVatDue": "Net VAT due"
+    },
+    "pnl": {
+      "revenue": "Revenue",
+      "costOfSales": "Cost of sales",
+      "grossProfitSection": "Gross profit",
+      "operatingExpenses": "Operating expenses",
+      "otherExpenses": "Other expenses",
+      "netProfitSection": "Net profit",
+      "netRevenue": "Net revenue",
+      "totalCostOfSales": "Total cost of sales",
+      "grossProfit": "Gross profit",
+      "totalOperatingExpenses": "Total operating expenses",
+      "totalOtherExpenses": "Total other expenses",
+      "netProfit": "Net profit"
+    }
+  },
+  "expenses": {
+    "title": "Expenses",
+    "subtitle": "Record purchases and bills; the accounting entry is posted for you",
+    "new": "New expense",
+    "date": "Date",
+    "category": "Category",
+    "chooseCategory": "Choose a category",
+    "allCategories": "All categories",
+    "defaultBranch": "Default branch",
+    "description": "Description",
+    "total": "Total",
+    "totalHint": "The amount on the receipt, as paid",
+    "vatIncluded": "Includes 15% VAT",
+    "net": "Net",
+    "vat": "VAT",
+    "previewNote": "Preview only. The final figures are calculated when you save.",
+    "paidFrom": "Paid from",
+    "allPaid": "Cash and bank",
+    "paid": { "cash": "Cash", "bank": "Bank" },
+    "supplier": "Supplier name (optional)",
+    "supplierVat": "Supplier VAT number (optional)",
+    "reference": "Receipt or invoice number (optional)",
+    "created": "Expense recorded",
+    "deleted": "Expense deleted",
+    "deleteTitle": "Delete this expense?",
+    "deleteBody": "The expense disappears from the list and a reversing accounting entry is posted, so reports stay correct. This cannot be undone.",
+    "emptyTitle": "No expenses yet",
+    "emptyBody": "Add rent, supplies or bills to see them in the reports.",
+    "emptyFilteredTitle": "No expenses match",
+    "emptyFilteredBody": "Change or clear the filters.",
+    "summary": { "count": "Expenses", "net": "Net", "vat": "VAT", "total": "Total" },
+    "errors": {
+      "total": "Enter an amount greater than zero",
+      "date": "Choose a date that is not in the future",
+      "not_expense_category": "Choose an expense category",
+      "future_date": "The date cannot be in the future"
+    }
   },
   "pages": {
     "dashboard": "Dashboard",

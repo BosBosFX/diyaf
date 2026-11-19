@@ -1,0 +1,169 @@
+import { useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
+import { useTranslation } from 'react-i18next';
+import type { DashboardSummary } from '@diyaf/shared';
+import { Amount } from '../../components/ui/Amount';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { LoadState } from '../admin/shared';
+import { BranchSelect, effectiveBranch } from '../reports/BranchSelect';
+import { useReportsMeta } from '../reports/data';
+import { useDashboardSummary } from './data';
+
+function Kpi({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="rounded-3xl border border-line bg-white p-5">
+      <div className="text-base text-ink-soft">{label}</div>
+      <div className="mt-1 text-3xl font-bold text-primary">{children}</div>
+      {hint && <div className="mt-1 text-sm text-ink-soft">{hint}</div>}
+    </div>
+  );
+}
+
+const Num = ({ n }: { n: number }) => (
+  <bdi dir="ltr" className="tabular-nums">
+    {n}
+  </bdi>
+);
+
+/** 7 bars, newest last in reading order. Pure CSS: heights are scaled to the busiest day. */
+function Trend({ trend }: { trend: DashboardSummary['trend'] }) {
+  const { t, i18n } = useTranslation();
+  const max = Math.max(1, ...trend.map((d) => d.netSales));
+  const weekday = (d: string) =>
+    new Intl.DateTimeFormat(i18n.language === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB', {
+      weekday: 'short',
+      timeZone: 'UTC',
+    }).format(new Date(`${d}T00:00:00Z`));
+  return (
+    <ol
+      aria-label={t('dashboard.trend')}
+      className="flex h-56 items-end gap-2 sm:gap-4"
+      data-testid="trend"
+    >
+      {trend.map((d, i) => {
+        const last = i === trend.length - 1;
+        const pct = Math.round((Math.max(0, d.netSales) / max) * 100);
+        return (
+          <li
+            key={d.businessDate}
+            className="flex h-full min-w-0 flex-1 flex-col justify-end gap-1"
+          >
+            <div className="text-center text-xs text-ink-soft">
+              <Amount halalas={d.netSales} />
+            </div>
+            <div
+              role="img"
+              aria-label={`${d.businessDate}: ${d.orders}`}
+              className={`w-full rounded-t-xl ${last ? 'bg-primary' : 'bg-sand'}`}
+              style={{ height: `${Math.max(pct, 2)}%` }}
+            />
+            <div className="text-center text-sm text-ink">{weekday(d.businessDate)}</div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function DashboardPage() {
+  const { t, i18n } = useTranslation();
+  const meta = useReportsMeta();
+  const [branch, setBranch] = useState('');
+  const q = useDashboardSummary(meta.data ? effectiveBranch(meta.data, branch) : undefined);
+  const name = (x: { nameAr: string; nameEn: string }) =>
+    i18n.language === 'ar' ? x.nameAr : x.nameEn;
+
+  return (
+    <div className="mx-auto max-w-6xl">
+      <PageHeader
+        title={t('dashboard.title')}
+        subtitle={
+          q.data
+            ? t('dashboard.subtitle', {
+                date: q.data.businessDate,
+                branch: q.data.branch ? name(q.data.branch) : t('reports.allBranches'),
+              })
+            : undefined
+        }
+        actions={
+          meta.data && (
+            <div className="min-w-56">
+              <BranchSelect id="dash-branch" meta={meta.data} value={branch} onChange={setBranch} />
+            </div>
+          )
+        }
+      />
+      <LoadState isPending={q.isPending} error={q.error} onRetry={() => void q.refetch()} />
+      {q.data && (
+        <div className="flex flex-col gap-6">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <Kpi
+              label={t('dashboard.todaySales')}
+              hint={
+                <>
+                  {t('dashboard.yesterday')}: <Amount halalas={q.data.yesterday.netSales} />
+                </>
+              }
+            >
+              <Amount halalas={q.data.today.netSales} />
+            </Kpi>
+            <Kpi
+              label={t('dashboard.orders')}
+              hint={
+                <>
+                  {t('dashboard.yesterday')}: <Num n={q.data.yesterday.orders} />
+                </>
+              }
+            >
+              <Num n={q.data.today.orders} />
+            </Kpi>
+            <Kpi label={t('dashboard.averageTicket')}>
+              <Amount halalas={q.data.today.averageTicket} />
+            </Kpi>
+            <Kpi label={t('dashboard.openShifts')}>
+              <Num n={q.data.openShifts} />
+            </Kpi>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-5">
+            <section className="rounded-3xl border border-line bg-white p-5 lg:col-span-3">
+              <h2 className="mb-4 text-xl font-bold text-ink">{t('dashboard.trend')}</h2>
+              <Trend trend={q.data.trend} />
+            </section>
+            <section className="rounded-3xl border border-line bg-white p-5 lg:col-span-2">
+              <h2 className="mb-4 text-xl font-bold text-ink">{t('dashboard.topItems')}</h2>
+              {q.data.topItems.length === 0 ? (
+                <EmptyState title={t('dashboard.noSales')} />
+              ) : (
+                <ol className="flex flex-col divide-y divide-line">
+                  {q.data.topItems.map((i, idx) => (
+                    <li key={i.itemId} className="flex min-h-12 items-center gap-3 py-2">
+                      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary-soft text-sm font-bold text-primary">
+                        <Num n={idx + 1} />
+                      </span>
+                      <span className="min-w-0 flex-1 truncate">{name(i)}</span>
+                      <span className="text-sm text-ink-soft">
+                        ×<Num n={i.qty} />
+                      </span>
+                      <Amount halalas={i.total} className="font-medium" />
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          </div>
+
+          <div>
+            <Link
+              to="/admin/reports"
+              className="inline-flex min-h-12 items-center rounded-2xl px-2 font-medium text-primary active:bg-primary-soft"
+            >
+              {t('dashboard.viewReports')}
+            </Link>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

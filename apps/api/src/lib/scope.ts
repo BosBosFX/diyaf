@@ -64,3 +64,24 @@ export async function resolveBranchId(
   if (!b) throw new AppError('NOT_FOUND', 'No branch configured');
   return b.id;
 }
+
+/**
+ * Branch scope of reports, the dashboard and expense lists (ARCHITECTURE §13.3, decision #98).
+ * Follows the token's branch, not the role:
+ * - branch-bound actor: `requested` absent or equal -> its branch; another -> 403 branch_scope.
+ * - tenant-wide actor: `requested` is verified (assertOwned -> 404); absent -> null = all branches.
+ */
+export async function resolveReportBranch(
+  tx: DbOrTx,
+  auth: UserAuth,
+  requested?: string | null,
+): Promise<string | null> {
+  if (auth.branchId) {
+    if (requested && requested !== auth.branchId)
+      throw new AppError('FORBIDDEN', 'Branch not permitted', { reason: 'branch_scope' });
+    return auth.branchId;
+  }
+  if (!requested) return null;
+  await assertOwned(tx, branches, [requested], auth.tenantId);
+  return requested;
+}

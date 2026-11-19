@@ -7,17 +7,23 @@ import { Button } from '../ui/Button';
 import { Toaster } from '../ui/Toaster';
 import { useAuthStore } from '../../stores/auth-store';
 import { logout } from '../../lib/session';
+import type { Role } from '../../lib/types';
 
-const NAV = [
-  { to: '/admin', key: 'dashboard', end: true },
-  { to: '/admin/menu', key: 'menu' },
-  { to: '/admin/modifiers', key: 'modifiers' },
-  { to: '/admin/stations', key: 'stations' },
-  { to: '/admin/tables', key: 'tables' },
-  { to: '/admin/staff', key: 'staff' },
-  { to: '/admin/devices', key: 'devices' },
-  { to: '/admin/settings', key: 'settings' },
-] as const;
+const ALL: readonly Role[] = ['owner', 'admin', 'manager'];
+const OWNER_ADMIN: readonly Role[] = ['owner', 'admin'];
+
+const NAV: readonly { to: string; key: string; end?: boolean; roles: readonly Role[] }[] = [
+  { to: '/admin', key: 'dashboard', end: true, roles: ALL },
+  { to: '/admin/reports', key: 'reports', roles: ALL },
+  { to: '/admin/expenses', key: 'expenses', roles: ALL },
+  { to: '/admin/menu', key: 'menu', roles: OWNER_ADMIN },
+  { to: '/admin/modifiers', key: 'modifiers', roles: OWNER_ADMIN },
+  { to: '/admin/stations', key: 'stations', roles: OWNER_ADMIN },
+  { to: '/admin/tables', key: 'tables', roles: OWNER_ADMIN },
+  { to: '/admin/staff', key: 'staff', roles: OWNER_ADMIN },
+  { to: '/admin/devices', key: 'devices', roles: OWNER_ADMIN },
+  { to: '/admin/settings', key: 'settings', roles: OWNER_ADMIN },
+];
 
 export function AdminLayout() {
   const { t, i18n } = useTranslation();
@@ -37,11 +43,11 @@ export function AdminLayout() {
           <span className="text-2xl font-bold text-primary">{t('app.name')}</span>
         </div>
         <nav className="flex flex-col gap-1">
-          {NAV.map((n) => (
+          {NAV.filter((n) => user && n.roles.includes(user.role)).map((n) => (
             <NavLink
               key={n.key}
               to={n.to}
-              end={'end' in n ? n.end : false}
+              end={n.end ?? false}
               onClick={() => setOpen(false)}
               className={({ isActive }) =>
                 `flex min-h-12 items-center rounded-2xl px-4 text-lg ${

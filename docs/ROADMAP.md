@@ -85,10 +85,19 @@ Carry-overs found during M3:
 - [x] M3.4 Tests + review — `qa-tester`, `reviewer`
 
 ## M4: Accounting and reports
-- [ ] M4.1 Chart of accounts seed + posting rules for all events, with balance tests — `accounting-zatca-specialist`
-- [ ] M4.2 Server posting on sync, expenses API, report queries (sales, VAT, journal, TB, P&L) → M4.1 — `backend-dev`
-- [ ] M4.3 Reports and dashboard screens, expense form, print/export — `frontend-dev`
-- [ ] M4.4 Tests (TB always balances, VAT report = sum of invoices) + review — `qa-tester`, `reviewer`
+Decisions (user, 2026-11-19): the expense form takes the **receipt total** with an "includes 15% VAT" toggle (input VAT is extracted from the total); reports export as **A4 print + CSV** (no new dependencies); owner/admin reports and dashboard cover **all branches combined with a branch filter**, and a manager is locked to their own branch. After M4.0: two cash accounts (POS drawer `cash_on_hand` + main cash box `petty_cash`) with float/handover postings on shift open/close; card sales go to `card_clearing` (bank settlement post-MVP); managers see the dashboard, sales reports, VAT return and expenses, while journal, trial balance and P&L are owner/admin only; the demo seed adds six current-month expenses.
+Carry-overs found during M4:
+- Expense `vatIncluded` is derived from `vat_amount > 0`, so a VAT-inclusive receipt of 7 halalas or less shows as "no VAT". Needs a stored `vat_included` column (architect + backend-dev; decision #113).
+- Card settlements (`card_clearing` → `bank`, net of acquirer fees) are not posted yet, so card receivable grows until a settlement entry exists (post-MVP, decision #99).
+- Untested: multi-page journal in the UI, English-language CSV, dashboard 30 s polling, card/mixed payments and credit notes in e2e (covered by API tests).
+- An opening-balance entry may carry the same account on both sides as two lines (seed-only, harmless; reviewer).
+- M4 review fixes applied: query cache cleared on every user change (stale cross-user report data); trial balance/P&L survive soft-deleted accounts; `POST /expenses` idempotent on id (replay → 200, conflict → 409, race-safe).
+- [x] M4.0 Contracts: report/expense/dashboard DTOs + zod, posting event inputs, CoA system keys, shared stubs, ownership split, decision log — `architect`
+- [x] M4.1 Chart of accounts seed + posting rules for all events, with balance tests — `accounting-zatca-specialist`
+- [x] M4.2 Server posting on sync, expenses API, report queries (sales, VAT, journal, TB, P&L) → M4.1 — `backend-dev`
+- [x] M4.3 Reports and dashboard screens, expense form, print/export — `frontend-dev`
+- [x] M4.4 Tests (TB always balances, VAT report = sum of invoices) + review — `qa-tester`, `reviewer`
+- [x] M4.5 Opening balances for the cash box (10,000) and bank (50,000) in the seed (§13.4, #112) — `accounting-zatca-specialist` (rule) → `backend-dev` (migration, seed) + `frontend-dev` (i18n key)
 
 ## M5: Demo polish
 - [ ] M5.1 Run the full demo script from PRD end to end; fix gaps — master + owners

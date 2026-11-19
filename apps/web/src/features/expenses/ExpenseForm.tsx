@@ -1,0 +1,287 @@
+import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
+import {
+  EXPENSE_DESCRIPTION_MAX,
+  EXPENSE_REFERENCE_MAX,
+  PAID_FROM,
+  SUPPLIER_NAME_MAX,
+  createExpenseBodySchema,
+  newId,
+  splitVatInclusive,
+  type CreateExpenseBody,
+  type PaidFrom,
+  type ReportsMeta,
+} from '@diyaf/shared';
+import { Alert } from '../../components/ui/Alert';
+import { Button } from '../../components/ui/Button';
+import { Dialog } from '../../components/ui/Dialog';
+import { Amount } from '../../components/ui/Amount';
+import { Input } from '../../components/ui/Input';
+import { MoneyInput } from '../../components/ui/MoneyInput';
+import { Select } from '../../components/ui/Select';
+import { Switch } from '../../components/ui/Switch';
+import { ApiError } from '../../lib/api-client';
+import { errorMessage } from '../../lib/errors';
+import { toast } from '../../stores/toast-store';
+import { useExpenseCategories, useCreateExpense } from './data';
+
+/** Server refusals specific to expenses (400 not_expense_category / future_date). */
+export function expenseErrorMessage(t: TFunction, err: unknown): string {
+  if (err instanceof ApiError && err.code === 'VALIDATION_FAILED') {
+    const d = err.details as unknown;
+    const issues = Array.isArray(d)
+      ? d
+      : d && typeof d === 'object' && 'issues' in d
+        ? ((d as { issues: unknown }).issues as unknown[])
+        : [];
+    const codes = [
+      ...issues.map((i) =>
+        i && typeof i === 'object' ? (i as { message?: string }).message : undefined,
+      ),
+      d && typeof d === 'object' && 'reason' in d ? (d as { reason?: string }).reason : undefined,
+    ];
+    for (const c of codes) {
+      if (c === 'not_expense_category' || c === 'future_date') return t(`expenses.errors.${c}`);
+    }
+  }
+  return errorMessage(t, err);
+}
+
+const FIELD_MESSAGES: Record<string, string> = {
+  supplierVatNumber: 'validation.vat',
+  total: 'expenses.errors.total',
+  expenseDate: 'expenses.errors.date',
+};
+
+export function ExpenseForm({
+  open,
+  meta,
+  onClose,
+}: {
+  open: boolean;
+  meta: ReportsMeta;
+  onClose: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const categories = useExpenseCategories();
+  const create = useCreateExpense();
+  const [id] = useState(newId);
+  const [date, setDate] = useState(meta.today);
+  const [accountId, setAccountId] = useState('');
+  const [description, setDescription] = useState('');
+  const [total, setTotal] = useState<number | null>(null);
+  const [vatIncluded, setVatIncluded] = useState(true);
+  const [paidFrom, setPaidFrom] = useState<PaidFrom>('cash');
+  const [supplierName, setSupplierName] = useState('');
+  const [supplierVat, setSupplierVat] = useState('');
+  const [reference, setReference] = useState('');
+  const [branchId, setBranchId] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  const chooseBranch = meta.branches.length > 1 && meta.lockedBranchId === null;
+  // Live preview only: the server recomputes the real figures (computeExpenseAmounts).
+  const preview =
+    total !== null && total > 0
+      ? vatIncluded
+        ? splitVatInclusive(total)
+        : { gross: total, net: total, vat: 0 }
+      : null;
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setServerError(null);
+    const body: CreateExpenseBody = {
+      id,
+      ...(chooseBranch && branchId ? { branchId } : {}),
+      expenseDate: date,
+      accountId,
+      description,
+      total: total ?? 0,
+      vatIncluded,
+      paidFrom,
+      supplierName,
+      supplierVatNumber: supplierVat,
+      reference,
+    };
+    const parsed = createExpenseBodySchema.safeParse(body);
+    if (!parsed.success) {
+      const out: Record<string, string> = {};
+      for (const issue of parsed.error.issues) {
+        const field = String(issue.path[0] ?? '_');
+        if (out[field]) continue;
+        out[field] = t(FIELD_MESSAGES[field] ?? 'validation.required');
+      }
+      setErrors(out);
+      return;
+    }
+    setErrors({});
+    try {
+      await create.mutateAsync(body);
+      toast.success(t('expenses.created'));
+      onClose();
+    } catch (err) {
+      setServerError(expenseErrorMessage(t, err));
+    }
+  };
+
+  const name = (a: { nameAr: string; nameEn: string }) =>
+    i18n.language === 'ar' ? a.nameAr : a.nameEn;
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      variant="sheet"
+      title={t('expenses.new')}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button type="submit" form="expense-form" disabled={create.isPending}>
+            {create.isPending ? t('common.saving') : t('common.save')}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="expense-form"
+        noValidate
+        onSubmit={(e) => void submit(e)}
+        className="flex flex-col gap-4"
+      >
+        {serverError && <Alert>{serverError}</Alert>}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Input
+            id="exp-date"
+            type="date"
+            dir="ltr"
+            label={t('expenses.date')}
+            value={date}
+            max={meta.today}
+            error={errors.expenseDate}
+            onChange={(e) => setDate(e.target.value)}
+          />
+          <Select
+            id="exp-category"
+            label={t('expenses.category')}
+            value={accountId}
+            error={errors.accountId}
+            onChange={(e) => setAccountId(e.target.value)}
+          >
+            <option value="">{t('expenses.chooseCategory')}</option>
+            {categories.data?.map((a) => (
+              <option key={a.id} value={a.id}>
+                {name(a)}
+              </option>
+            ))}
+          </Select>
+        </div>
+        {chooseBranch && (
+          <Select
+            id="exp-branch"
+            label={t('reports.branch')}
+            value={branchId}
+            onChange={(e) => setBranchId(e.target.value)}
+          >
+            <option value="">{t('expenses.defaultBranch')}</option>
+            {meta.branches.map((b) => (
+              <option key={b.id} value={b.id}>
+                {name(b)}
+              </option>
+            ))}
+          </Select>
+        )}
+        <Input
+          id="exp-description"
+          label={t('expenses.description')}
+          value={description}
+          maxLength={EXPENSE_DESCRIPTION_MAX}
+          error={errors.description}
+          onChange={(e) => setDescription(e.target.value)}
+        />
+        <MoneyInput
+          id="exp-total"
+          label={t('expenses.total')}
+          hint={t('expenses.totalHint')}
+          value={total}
+          error={errors.total}
+          onChange={setTotal}
+        />
+        <Switch
+          id="exp-vat"
+          checked={vatIncluded}
+          onChange={setVatIncluded}
+          label={t('expenses.vatIncluded')}
+        />
+        <div
+          aria-live="polite"
+          data-testid="vat-preview"
+          className="rounded-2xl bg-primary-soft/60 p-4 text-base"
+        >
+          <div className="flex justify-between">
+            <span>{t('expenses.net')}</span>
+            {preview ? <Amount halalas={preview.net} /> : <span>-</span>}
+          </div>
+          <div className="flex justify-between">
+            <span>{t('expenses.vat')}</span>
+            {preview ? <Amount halalas={preview.vat} /> : <span>-</span>}
+          </div>
+          <div className="flex justify-between font-bold">
+            <span>{t('expenses.total')}</span>
+            {preview ? <Amount halalas={preview.gross} /> : <span>-</span>}
+          </div>
+          <p className="mt-2 text-sm text-ink-soft">{t('expenses.previewNote')}</p>
+        </div>
+        <fieldset className="flex flex-wrap gap-3">
+          <legend className="mb-1 text-base font-medium text-ink">{t('expenses.paidFrom')}</legend>
+          {PAID_FROM.map((p) => (
+            <button
+              key={p}
+              type="button"
+              role="radio"
+              aria-checked={paidFrom === p}
+              onClick={() => setPaidFrom(p)}
+              className={`min-h-12 flex-1 rounded-2xl border px-6 text-lg font-medium ${
+                paidFrom === p
+                  ? 'border-primary bg-primary text-white'
+                  : 'border-line bg-white text-ink active:bg-primary-soft'
+              }`}
+            >
+              {t(`expenses.paid.${p}`)}
+            </button>
+          ))}
+        </fieldset>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Input
+            id="exp-supplier"
+            label={t('expenses.supplier')}
+            value={supplierName}
+            maxLength={SUPPLIER_NAME_MAX}
+            onChange={(e) => setSupplierName(e.target.value)}
+          />
+          <Input
+            id="exp-supplier-vat"
+            label={t('expenses.supplierVat')}
+            hint={t('settings.vatHint')}
+            dir="ltr"
+            inputMode="numeric"
+            value={supplierVat}
+            maxLength={15}
+            error={errors.supplierVatNumber}
+            onChange={(e) => setSupplierVat(e.target.value)}
+          />
+        </div>
+        <Input
+          id="exp-reference"
+          label={t('expenses.reference')}
+          value={reference}
+          maxLength={EXPENSE_REFERENCE_MAX}
+          onChange={(e) => setReference(e.target.value)}
+        />
+      </form>
+    </Dialog>
+  );
+}

@@ -30,13 +30,13 @@ import {
   tables,
 } from '../../db/schema';
 import { loadAggregates } from '../orders/service';
-import { postEvent } from '../../services/posting';
 import {
   assertExist,
   assertOpenShift,
   assertSameDevice,
   assertUsers,
   OpRejected,
+  postWithWarning,
   toDate,
   toDateOrNull,
   type OpOutcome,
@@ -529,8 +529,11 @@ export async function applyShiftOpen(
     openedAt: toDate(p.openedAt),
     openingFloat: p.openingFloat,
   });
+  const warnings: OpWarning[] = [];
+  await postWithWarning(tx, ctx, { sourceType: 'shift_open', shiftId: p.id }, warnings);
   return {
     status: 'applied',
+    warnings,
     events: [
       {
         type: 'shift.opened',
@@ -664,7 +667,7 @@ export async function applyOrderSettle(
   const newLineIds = await writeAggregate(tx, ctx, o, lines, existing);
   await storeInvoice(tx, ctx, inv, hashOk);
   await storePayments(tx, ctx, pays);
-  await postEvent(tx, ctx, { sourceType: 'sale', invoiceId: inv.id });
+  await postWithWarning(tx, ctx, { sourceType: 'sale', invoiceId: inv.id }, warnings);
   return {
     status: 'applied',
     warnings,
@@ -777,7 +780,7 @@ export async function applyOrderRefund(
     .where(and(eq(orders.id, order.id), eq(orders.tenantId, ctx.tenantId)));
   await storeInvoice(tx, ctx, inv, hashOk);
   await storePayments(tx, ctx, pays);
-  await postEvent(tx, ctx, { sourceType: 'refund', invoiceId: inv.id });
+  await postWithWarning(tx, ctx, { sourceType: 'refund', invoiceId: inv.id }, warnings);
   return {
     status: 'applied',
     warnings,

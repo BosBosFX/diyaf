@@ -5,6 +5,7 @@ import type { Tx } from '../../db/client';
 import { shifts, users } from '../../db/schema';
 import type { DeviceAuth } from '../../plugins/auth';
 import type { DomainEvent } from '../../services/events';
+import { postEvent, type PostingEvent } from '../../services/posting';
 
 /** A permanent, business-rule failure of one op: the op transaction rolls back and the op is recorded `rejected`. */
 export class OpRejected extends Error {
@@ -189,4 +190,20 @@ export function isTransientError(err: unknown): boolean {
     e = e.cause as typeof e;
   }
   return false;
+}
+
+/**
+ * Posts an accounting event inside the op transaction (§13.2). A `failed` outcome never rejects
+ * the op (fiscal documents and drawer movements are already real, #23/#80): it adds the warning
+ * `POSTING_FAILED` (detail = failure code) and the backfill retries later.
+ */
+export async function postWithWarning(
+  tx: Tx,
+  ctx: PushCtx,
+  event: PostingEvent,
+  warnings: OpWarning[],
+): Promise<void> {
+  const out = await postEvent(tx, ctx, event);
+  if (out.status === 'failed')
+    warnings.push({ code: 'POSTING_FAILED', field: event.sourceType, detail: out.code });
 }

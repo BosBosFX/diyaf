@@ -68,6 +68,72 @@ export const KDS_ROLES = [
 export const SHIFT_REPORT_KINDS = ['x', 'z'] as const;
 export type ShiftReportKind = (typeof SHIFT_REPORT_KINDS)[number];
 
+// ───────────────────────────── M4 (accounting, reports) ─────────────────────────────
+// The first three lists mirror apps/api/src/db/schema/_enums.ts (enums.test.ts covers them).
+
+export const ACCOUNT_TYPES = ['asset', 'liability', 'equity', 'revenue', 'expense'] as const;
+export type AccountType = (typeof ACCOUNT_TYPES)[number];
+/**
+ * journal_entries.source_type. M4.0 adds 'shift_open' (opening float into the drawer) and
+ * 'shift_close' (counted cash handed over from the drawer), decision #99. M4.5 adds
+ * 'opening_balance' (opening balances of the main cash box and bank against opening_equity, #112).
+ */
+export const JOURNAL_SOURCE_TYPES = [
+  'sale',
+  'refund',
+  'cash_in',
+  'cash_out',
+  'shift_open',
+  'shift_close',
+  'shift_variance',
+  'expense',
+  'reversal',
+  'opening_balance',
+] as const;
+export type JournalSourceType = (typeof JOURNAL_SOURCE_TYPES)[number];
+/** expenses.paid_from: 'cash' credits petty_cash (the main cash box), 'bank' credits bank. */
+export const PAID_FROM = ['cash', 'bank'] as const;
+export type PaidFrom = (typeof PAID_FROM)[number];
+
+/** Back-office report ids = the `:report` path segment of GET /reports/:report and the web route. */
+export const REPORT_KINDS = [
+  'sales-summary',
+  'sales-by-item',
+  'sales-by-category',
+  'payment-methods',
+  'vat-return',
+  'journal',
+  'trial-balance',
+  'profit-loss',
+] as const;
+export type ReportKind = (typeof REPORT_KINDS)[number];
+/** Max inclusive length of a report's from..to range, in days. */
+export const REPORT_MAX_DAYS = 366;
+/**
+ * Roles allowed (with amr=pwd) on the dashboard, expenses, GET /accounts, GET /reports/meta and
+ * every report kind EXCEPT the accounting ones below.
+ */
+export const REPORT_ROLES = ['owner', 'admin', 'manager'] as const satisfies readonly Role[];
+/** Journal-based reports: owner|admin only (user decision 2026-11-19, decision #110). */
+export const ACCOUNTING_REPORT_KINDS = [
+  'journal',
+  'trial-balance',
+  'profit-loss',
+] as const satisfies readonly ReportKind[];
+export type AccountingReportKind = (typeof ACCOUNTING_REPORT_KINDS)[number];
+export const ACCOUNTING_REPORT_ROLES = ['owner', 'admin'] as const satisfies readonly Role[];
+/** Roles allowed per report kind (server route guards, web nav/report picker/route guard). */
+export const REPORT_KIND_ROLES: Record<ReportKind, readonly Role[]> = {
+  'sales-summary': REPORT_ROLES,
+  'sales-by-item': REPORT_ROLES,
+  'sales-by-category': REPORT_ROLES,
+  'payment-methods': REPORT_ROLES,
+  'vat-return': REPORT_ROLES,
+  journal: ACCOUNTING_REPORT_ROLES,
+  'trial-balance': ACCOUNTING_REPORT_ROLES,
+  'profit-loss': ACCOUNTING_REPORT_ROLES,
+};
+
 export const CURRENCY = 'SAR';
 /** Tenant default; business dates and receipt times are computed in the tenant's timezone. */
 export const DEFAULT_TIMEZONE = 'Asia/Riyadh';

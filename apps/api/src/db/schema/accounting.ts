@@ -100,9 +100,12 @@ export const expenses = pgTable(
     createdBy: uuid()
       .notNull()
       .references(() => users.id),
+    /** M4.0: who soft-deleted it (DELETE /expenses/:id); set iff deleted_at is set. */
+    deletedBy: uuid().references(() => users.id),
   },
   (t) => [
     inCheck('expenses_paid_from_check', t.paidFrom, PAID_FROM),
+    check('expenses_deleted_by_check', sql`(${t.deletedAt} IS NULL) = (${t.deletedBy} IS NULL)`),
     check(
       'expenses_total_check',
       sql`${t.total} > 0 AND ${t.total} = ${t.netAmount} + ${t.vatAmount}`,

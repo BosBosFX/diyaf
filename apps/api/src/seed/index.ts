@@ -1,12 +1,16 @@
 import { pathToFileURL } from 'node:url';
-import { newId } from '@diyaf/shared';
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { businessDateOf, newId } from '@diyaf/shared';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { nextChangeSeq } from '../db/change-seq';
 import { createDb, type Db } from '../db/client';
 import { branches, tenants, users } from '../db/schema';
 import { parseEnv, type Env } from '../env';
 import { hashPassword, hashPin } from '../lib/passwords';
+import { backfillPostings } from '../scripts/backfill-postings';
+import { seedChartOfAccounts } from './chart-of-accounts';
+import { seedDemoExpenses } from './demo-expenses';
 import { seedDemoMenu } from './demo-menu';
+import { seedOpeningBalances } from './opening-balances';
 
 export const DEMO_SLUG = 'demo';
 /** 15 digits, starts and ends with 3 (PRD). */
@@ -81,7 +85,7 @@ export async function seedDemo(db: Db, env: Env): Promise<SeedResult> {
     })),
   );
 
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const created: string[] = [];
     const changeSeq = await nextChangeSeq(tx, await ensureTenant(tx, created));
     const [tenant] = await tx.select().from(tenants).where(eq(tenants.slug, DEMO_SLUG)).limit(1);
@@ -169,6 +173,20 @@ export async function seedDemo(db: Db, env: Env): Promise<SeedResult> {
     const menu = await seedDemoMenu(tx, env, tenant.id, branch.id, changeSeq);
     created.push(`menu: ${menu.summary}`);
 
+    const coa = await seedChartOfAccounts(tx, tenant.id);
+    if (coa.created > 0) created.push(`chart of accounts: ${coa.created} accounts`);
+    const owner = await ownerId(tx, tenant.id);
+    const today = businessDateOf(new Date(), tenant.timezone);
+    if (await seedOpeningBalances(tx, { tenantId: tenant.id, branchId: branch.id, today }))
+      created.push('opening balances');
+    const demoExpenses = await seedDemoExpenses(tx, {
+      tenantId: tenant.id,
+      branchId: branch.id,
+      createdBy: owner,
+      today,
+    });
+    if (demoExpenses > 0) created.push(`demo expenses: ${demoExpenses}`);
+
     return {
       tenantId: tenant.id,
       branchId: branch.id,
@@ -182,6 +200,21 @@ export async function seedDemo(db: Db, env: Env): Promise<SeedResult> {
       })),
     };
   });
+  // Post anything that predates posting (M2/M3 demo sales) now that the chart exists (#108).
+  const backfill = await backfillPostings(db, { tenantId: result.tenantId });
+  if (backfill.posted > 0) result.created.push(`journal entries backfilled: ${backfill.posted}`);
+  return result;
+}
+
+async function ownerId(tx: Tx, tenantId: string): Promise<string> {
+  const [o] = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.tenantId, tenantId), eq(users.role, 'owner'), isNull(users.deletedAt)))
+    .orderBy(asc(users.createdAt), asc(users.id))
+    .limit(1);
+  if (!o) throw new Error('demo owner missing');
+  return o.id;
 }
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
