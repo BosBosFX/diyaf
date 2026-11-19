@@ -19,6 +19,7 @@ import {
   isoDateTimeSchema,
   uuidSchema,
 } from './common';
+import { shiftReportSchema } from './shift-report';
 
 /*
  * Sales contracts (M2.0). ARCHITECTURE §2.2 (tables), §5.3 (push), §5.4 (sales rules).
@@ -139,15 +140,32 @@ const shiftShape = {
   countedCash: money.nullable(),
   /** counted − expected; may be negative. */
   variance: signedMoney.nullable(),
-  /** Z report snapshot; shape defined in M3.3 (shared ShiftReport). */
-  zSummary: z.unknown().nullable(),
+  /**
+   * M3: approver (owner|admin|manager, manager PIN) of a close whose variance ≠ 0. Required iff
+   * status 'closed' and variance ≠ 0; null otherwise (a balanced close needs no PIN).
+   */
+  closeApprovedBy: idOrNull,
+  /** Z report snapshot (shared computeShiftReport, kind 'z'); set iff status 'closed'. */
+  zSummary: shiftReportSchema.nullable(),
+  /** 1 when opened, 2 after the close (cash movements do not bump it). */
   version: z.number().int().min(1),
 };
+/** Unrefined object (for `.omit`/`.extend` in read DTOs). Validate with `shiftDtoSchema`. */
 export const shiftDtoObject = z.object(shiftShape);
-/** open ⇒ all close fields null; closed ⇒ all set and variance = counted − expected. */
+/**
+ * open ⇒ all close fields null; closed ⇒ all set (zSummary too), variance = counted − expected,
+ * closeApprovedBy iff variance ≠ 0.
+ */
 export const shiftDtoSchema = shiftDtoObject.superRefine((s, ctx) => {
-  const closeFields = [s.closedBy, s.closedAt, s.expectedCash, s.countedCash, s.variance];
-  if (s.status === 'open' && closeFields.some((v) => v !== null)) {
+  const closeFields = [
+    s.closedBy,
+    s.closedAt,
+    s.expectedCash,
+    s.countedCash,
+    s.variance,
+    s.zSummary,
+  ];
+  if (s.status === 'open' && (closeFields.some((v) => v !== null) || s.closeApprovedBy !== null)) {
     fail(ctx, ['status'], 'open_shift_has_close_fields');
   }
   if (s.status === 'closed') {
@@ -155,24 +173,50 @@ export const shiftDtoSchema = shiftDtoObject.superRefine((s, ctx) => {
     else if (s.variance !== (s.countedCash ?? 0) - (s.expectedCash ?? 0)) {
       fail(ctx, ['variance'], 'variance_mismatch');
     }
+    if ((s.variance !== null && s.variance !== 0) !== (s.closeApprovedBy !== null)) {
+      fail(ctx, ['closeApprovedBy'], 'close_approval_iff_variance');
+    }
   }
 });
 export type ShiftDto = z.infer<typeof shiftDtoSchema>;
 
 // ───────────────────────────── cash movements (M3.3) ─────────────────────────────
 
-export const cashMovementDtoSchema = z.object({
+/** Max single cash movement: 100,000.00 SAR (catches typos). */
+export const MAX_CASH_MOVEMENT = 10_000_000;
+
+/** Unrefined object (for `.omit` in the push payload). Validate with `cashMovementDtoSchema`. */
+export const cashMovementDtoObject = z.object({
   id,
   branchId: id,
   deviceId: id,
   shiftId: id,
+  /** The signed-in user who recorded it. */
   userId: id,
   type: cashMovementTypeSchema,
-  amount: positiveMoney,
+  amount: positiveMoney.max(MAX_CASH_MOVEMENT),
   reason: str(REASON_MAX),
+  /**
+   * M3: approver (owner|admin|manager, manager PIN; may equal userId) of a cash-out. Required iff
+   * type 'out'; null for 'in' (user decision 2026-11-19).
+   */
+  approvedBy: idOrNull,
+  /** The shift's businessDate. */
   businessDate: businessDateSchema,
   createdAt: ts,
 });
+/** type 'out' ⇔ approvedBy set. */
+export function refineCashMovement(
+  m: { type: 'in' | 'out'; approvedBy: string | null },
+  ctx: Ctx,
+): void {
+  if ((m.type === 'out') !== (m.approvedBy !== null)) {
+    fail(ctx, ['approvedBy'], 'approval_iff_cash_out');
+  }
+}
+export const cashMovementDtoSchema = cashMovementDtoObject.superRefine((m, ctx) =>
+  refineCashMovement(m, ctx),
+);
 export type CashMovementDto = z.infer<typeof cashMovementDtoSchema>;
 
 // ───────────────────────────── orders ─────────────────────────────

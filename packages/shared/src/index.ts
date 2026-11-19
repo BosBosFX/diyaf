@@ -5,5 +5,6 @@ export * from './id';
 export * from './time';
 export * from './schemas';
 export * from './order';
+export * from './kds';
 export * from './zatca';
 export * from './receipt';

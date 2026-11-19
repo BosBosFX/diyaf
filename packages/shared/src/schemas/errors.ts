@@ -57,6 +57,7 @@ export const CONFLICT_REASONS = [
   'duplicate', // unique field taken (users.email, tables.name per branch)
   'id_exists', // POST with a client id that already exists
   'last_owner', // would leave the tenant without an active owner
+  'order_cancelled', // M3: kitchen status change on a cancelled order
 ] as const;
 export type ConflictReason = (typeof CONFLICT_REASONS)[number];
 export type ConflictDetails =
@@ -67,13 +68,15 @@ export type ConflictDetails =
     }
   | { reason: 'duplicate'; field: string }
   | { reason: 'id_exists' }
-  | { reason: 'last_owner' };
+  | { reason: 'last_owner' }
+  | { reason: 'order_cancelled' };
 
 export const FORBIDDEN_REASONS = [
   'self_change', // delete/deactivate yourself, or change your own role/branch
   'role_hierarchy', // an admin touching an owner/admin, or granting owner/admin
   'branch_scope', // a branch-bound user addressing another branch
   'tenant_settings', // a branch-bound admin editing the tenant section of /settings
+  'user_not_allowed', // M3: body userId not a live, active KDS_ROLES user of the device's branch
 ] as const;
 export type ForbiddenReason = (typeof FORBIDDEN_REASONS)[number];
 export type ForbiddenDetails = { reason: ForbiddenReason };

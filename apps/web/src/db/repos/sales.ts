@@ -87,7 +87,12 @@ export const SALES_ERROR_CODES = [
   'PAYMENT_INCOMPLETE', // planPayments(...).complete is false
   'SELLER_VAT_MISSING', // tenant.vatNumber is null: invoices cannot be issued
   'ALREADY_REFUNDED',
-  'REASON_REQUIRED', // cancel/refund without a reason
+  'REASON_REQUIRED', // cancel/refund/cash movement without a reason
+  // M3 (shiftRepo, apps/web/src/db/repos/shifts.ts)
+  'ACTIVE_ORDERS', // closeShift while open|held|billed orders exist (details: { count })
+  'STALE_SHIFT', // closeShift: expected cash changed since the preview (re-preview)
+  'INVALID_AMOUNT', // cash movement / counted cash not integer halalas in range
+  'CASH_OUT_EXCEEDS_DRAWER', // cash-out larger than the current expected cash (details: { expected })
 ] as const;
 export type SalesErrorCode = (typeof SALES_ERROR_CODES)[number];
 
@@ -188,16 +193,20 @@ export interface TableOccupancy {
 type OrderStatus = OrderDto['status'];
 type PersistMode = 'save' | 'send' | 'hold' | 'bill';
 
-interface SalesCtx {
+/** @internal Shared with ./shifts.ts and ./kitchen.ts (same owner); not re-exported by ./index. */
+export interface SalesCtx {
   device: DeviceInfo;
   tenant: TenantDto;
   branchId: string;
 }
 
-const nowIso = () => new Date().toISOString();
+/** @internal */
+export const nowIso = () => new Date().toISOString();
 
-/** Every store a sales mutation may touch: one rw transaction, so mutations serialise. */
-function salesTables() {
+/**
+ * @internal Every store a sales mutation may touch: one rw transaction, so mutations serialise.
+ */
+export function salesTables() {
   return [
     db.orders,
     db.orderLines,
@@ -213,11 +222,13 @@ function salesTables() {
   ];
 }
 
-async function readDevice(): Promise<DeviceInfo | undefined> {
+/** @internal */
+export async function readDevice(): Promise<DeviceInfo | undefined> {
   return (await db.meta.get('device'))?.value as DeviceInfo | undefined;
 }
 
-async function loadCtx(): Promise<SalesCtx> {
+/** @internal */
+export async function loadCtx(): Promise<SalesCtx> {
   const device = await readDevice();
   if (!device) throw new SalesError('DEVICE_NOT_BOUND');
   const [tenant, branch, deviceRow] = await Promise.all([
@@ -232,7 +243,8 @@ async function loadCtx(): Promise<SalesCtx> {
   return { device, tenant, branchId };
 }
 
-async function findOpenShift(deviceId: string | undefined): Promise<ShiftDto | undefined> {
+/** @internal */
+export async function findOpenShift(deviceId: string | undefined): Promise<ShiftDto | undefined> {
   return db.shifts
     .where('status')
     .equals('open')
@@ -240,7 +252,8 @@ async function findOpenShift(deviceId: string | undefined): Promise<ShiftDto | u
     .first();
 }
 
-async function requireOpenShift(ctx: SalesCtx): Promise<ShiftDto> {
+/** @internal */
+export async function requireOpenShift(ctx: SalesCtx): Promise<ShiftDto> {
   const shift = await findOpenShift(ctx.device.id);
   if (!shift) throw new SalesError('NO_OPEN_SHIFT');
   return shift;
@@ -328,7 +341,11 @@ async function assertTableFree(tableId: string | null, orderId: string): Promise
   if (other) throw new SalesError('TABLE_OCCUPIED', undefined, { orderId: other.id });
 }
 
-async function isApprover(userId: string, opts: { requireActive: boolean }): Promise<boolean> {
+/** @internal */
+export async function isApprover(
+  userId: string,
+  opts: { requireActive: boolean },
+): Promise<boolean> {
   const u = await db.users.get(userId);
   if (!u) return false;
   if (opts.requireActive && !u.isActive) return false;
@@ -571,7 +588,8 @@ function issueNext(chain: InvoiceChainState, input: IssueInvoiceInput) {
   return res;
 }
 
-function trimReason(reason: string): string {
+/** @internal */
+export function trimReason(reason: string): string {
   const r = reason.trim();
   if (!r) throw new SalesError('REASON_REQUIRED');
   return r.slice(0, REASON_MAX);
@@ -616,6 +634,7 @@ export const salesRepo = {
         expectedCash: null,
         countedCash: null,
         variance: null,
+        closeApprovedBy: null,
         zSummary: null,
         version: 1,
       };

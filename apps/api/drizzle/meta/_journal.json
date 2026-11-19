@@ -22,6 +22,13 @@
       "when": 1795079021235,
       "tag": "0002_futuristic_hellfire_club",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795109416935,
+      "tag": "0003_useful_jack_murdock",
+      "breakpoints": true
     }
   ]
 }

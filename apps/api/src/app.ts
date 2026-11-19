@@ -19,9 +19,11 @@ import deviceRoutes from './routes/devices';
 import healthRoutes from './routes/health';
 import invoicesRoutes from './routes/invoices';
 import itemsRoutes from './routes/items';
+import kdsRoutes from './routes/kds';
 import modifierGroupsRoutes from './routes/modifier-groups';
 import ordersRoutes from './routes/orders';
 import settingsRoutes from './routes/settings';
+import shiftsRoutes from './routes/shifts';
 import stationsRoutes from './routes/stations';
 import syncRoutes from './routes/sync';
 import tablesRoutes from './routes/tables';
@@ -104,6 +106,8 @@ export async function buildApp(opts: BuildAppOpts = {}): Promise<FastifyInstance
       await api.register(syncRoutes);
       await api.register(ordersRoutes);
       await api.register(invoicesRoutes);
+      await api.register(kdsRoutes);
+      await api.register(shiftsRoutes);
     },
     { prefix: '/api/v1' },
   );

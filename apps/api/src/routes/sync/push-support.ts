@@ -118,8 +118,17 @@ export async function assertUsers(
   }
 }
 
-/** This device's OPEN shift (§5.4.12): NOT_FOUND outside the tenant, DEVICE_MISMATCH on another device. */
-export async function assertOpenShift(tx: Tx, ctx: PushCtx, shiftId: string): Promise<string> {
+/**
+ * This device's OPEN shift (§5.4.12): NOT_FOUND outside the tenant, DEVICE_MISMATCH on another
+ * device. With `allowClosed` (settle, refund, cash movement; decision #91) a closed shift of this
+ * device is accepted and `SHIFT_CLOSED_LATE` is appended to the given warnings.
+ */
+export async function assertOpenShift(
+  tx: Tx,
+  ctx: PushCtx,
+  shiftId: string,
+  opts: { allowClosed?: OpWarning[] } = {},
+): Promise<string> {
   const [s] = await tx
     .select({
       deviceId: shifts.deviceId,
@@ -133,7 +142,10 @@ export async function assertOpenShift(tx: Tx, ctx: PushCtx, shiftId: string): Pr
   if (!s) throw new OpRejected('NOT_FOUND', 'shift not found');
   if (s.deviceId !== ctx.deviceId || s.branchId !== ctx.branchId)
     throw new OpRejected('DEVICE_MISMATCH', 'shift belongs to another device');
-  if (s.status !== 'open') throw new OpRejected('SHIFT_NOT_OPEN', 'shift is not open');
+  if (s.status !== 'open') {
+    if (!opts.allowClosed) throw new OpRejected('SHIFT_NOT_OPEN', 'shift is not open');
+    opts.allowClosed.push({ code: 'SHIFT_CLOSED_LATE', field: 'shiftId', detail: shiftId });
+  }
   return s.businessDate;
 }
 

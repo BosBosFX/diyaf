@@ -14,7 +14,8 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Stepper } from '../../components/ui/Stepper';
-import { useNextTicketNo } from '../../db/repos';
+import { useNextTicketNo, useOrderKitchenSummary } from '../../db/repos';
+import { KitchenBadge } from '../kds/KitchenBadge';
 import { useDeviceStore } from '../../stores/device-store';
 import { useName } from '../admin/shared';
 import { useCartStore } from './cart/cart-store';
@@ -46,9 +47,11 @@ export function CartPanel({
   const lines = useCartStore((s) => s.lines);
   const status = useCartStore((s) => s.status);
   const ticketNo = useCartStore((s) => s.ticketNo);
+  const orderId = useCartStore((s) => s.orderId);
   const persisted = useCartStore((s) => s.expectedVersion !== null);
   const { setType, patchHeader, patchLine, removeLine } = useCartStore.getState();
   const nextTicket = useNextTicketNo();
+  const kitchen = useOrderKitchenSummary(persisted ? orderId : null);
   const tableNames = useTableNames();
   const { totals, error } = useCartTotals();
   const [noteLine, setNoteLine] = useState<OrderLineDraft | null>(null);
@@ -106,6 +109,7 @@ export function CartPanel({
           {status && status !== 'open' && (
             <Badge tone="sand">{t(`pos.orders.status.${status}`)}</Badge>
           )}
+          <KitchenBadge state={kitchen?.state} />
           <button
             type="button"
             disabled={busy || (!persisted && lines.length === 0)}

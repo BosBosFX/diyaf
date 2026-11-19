@@ -31,6 +31,8 @@ const m = vi.hoisted(() => ({
   floorRepo: { listAreas: vi.fn(), listTablesByArea: vi.fn() },
   settingsRepo: { getTenant: vi.fn() },
   useNextTicketNo: vi.fn(),
+  useOrderKitchenSummary: vi.fn(() => null),
+  useKitchenSummaries: vi.fn(() => ({})),
   useTableOccupancy: vi.fn(),
 }));
 

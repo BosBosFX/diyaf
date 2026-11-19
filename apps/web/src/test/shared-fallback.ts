@@ -193,9 +193,191 @@ function fakes(a: S) {
   const buildReceiptModel: S['buildReceiptModel'] = (input) =>
     ({ fake: true, input }) as unknown as ReturnType<S['buildReceiptModel']>;
 
+  // ── M3 (shared order/shift.ts and kds/tickets.ts, M3.3a) ──
+  const expectedCash: S['expectedCash'] = (i) => {
+    const pay = i.payments.filter((p) => p.shiftId === i.shiftId && p.method === 'cash');
+    const cm = i.cashMovements.filter((m) => m.shiftId === i.shiftId);
+    const sum = (xs: readonly { amount: number }[]) => xs.reduce((s, x) => s + x.amount, 0);
+    return (
+      i.openingFloat +
+      sum(pay.filter((p) => p.kind === 'payment')) -
+      sum(pay.filter((p) => p.kind === 'refund')) +
+      sum(cm.filter((m) => m.type === 'in')) -
+      sum(cm.filter((m) => m.type === 'out'))
+    );
+  };
+
+  const closeVariance: S['closeVariance'] = (expected, counted) => {
+    const variance = counted - expected;
+    return { variance, needsApproval: variance !== 0 };
+  };
+
+  const computeShiftReport: S['computeShiftReport'] = (i) => {
+    const sid = i.shift.id;
+    if ((i.kind === 'z') !== (i.close !== undefined)) throw new RangeError('close iff z');
+    const user = (id: string) => ({ id, ...(i.users.get(id) ?? { nameAr: '—', nameEn: '—' }) });
+    const inv = i.invoices.filter((x) => x.shiftId === sid);
+    const sales = inv.filter((x) => x.type === 'simplified');
+    const credits = inv.filter((x) => x.type === 'credit_note');
+    const sum = <T>(xs: readonly T[], f: (x: T) => number) => xs.reduce((s, x) => s + f(x), 0);
+    const pays = i.payments.filter((p) => p.shiftId === sid);
+    const cms = i.cashMovements.filter((m) => m.shiftId === sid);
+    const orders = i.orders.filter((o) => o.shiftId === sid);
+    const cashPay = pays.filter((p) => p.method === 'cash' && p.kind === 'payment');
+    const cashRef = pays.filter((p) => p.method === 'cash' && p.kind === 'refund');
+    const expected = expectedCash({
+      shiftId: sid,
+      openingFloat: i.shift.openingFloat,
+      payments: pays,
+      cashMovements: cms,
+    });
+    const counted = i.close ? i.close.countedCash : null;
+    const variance = counted === null ? null : counted - expected;
+    const s = {
+      count: sales.length,
+      gross: sum(sales, (x) => x.grossTotal),
+      discounts: sum(sales, (x) => x.discountTotal),
+      total: sum(sales, (x) => x.total),
+      vat: sum(sales, (x) => x.vatTotal),
+      net: sum(sales, (x) => x.netTotal),
+    };
+    const r = {
+      count: credits.length,
+      total: sum(credits, (x) => x.total),
+      vat: sum(credits, (x) => x.vatTotal),
+      net: sum(credits, (x) => x.netTotal),
+    };
+    const docs = [...inv].sort((a, b) => a.counter - b.counter);
+    const typeOf = (orderId: string) => orders.find((o) => o.id === orderId)?.type ?? 'takeaway';
+    return {
+      kind: i.kind,
+      shiftId: sid,
+      branchId: i.shift.branchId,
+      deviceId: i.shift.deviceId,
+      deviceCode: i.deviceCode,
+      businessDate: i.shift.businessDate,
+      openedAt: i.shift.openedAt,
+      openedBy: user(i.shift.openedBy),
+      closedAt: i.close?.closedAt ?? null,
+      closedBy: i.close ? user(i.close.closedBy) : null,
+      closeApprovedBy: i.close?.closeApprovedBy ? user(i.close.closeApprovedBy) : null,
+      generatedAt: i.generatedAt,
+      currency: 'SAR',
+      sales: s,
+      refunds: r,
+      netSales: { total: s.total - r.total, vat: s.vat - r.vat, net: s.net - r.net },
+      orders: {
+        paid: orders.filter((o) => o.status === 'paid' || o.status === 'refunded').length,
+        cancelled: orders.filter((o) => o.status === 'cancelled').length,
+        cancelledTotal: sum(
+          orders.filter((o) => o.status === 'cancelled'),
+          (o) => o.total,
+        ),
+        active: orders.filter((o) => a.isActiveOrderStatus(o.status)).length,
+        averageTicket: s.count ? a.roundHalfUpDiv(s.total, s.count) : 0,
+      },
+      byOrderType: a.ORDER_TYPES.map((type) => {
+        const xs = sales.filter((x) => typeOf(x.orderId) === type);
+        return { type, count: xs.length, total: sum(xs, (x) => x.total) };
+      }),
+      payments: a.PAYMENT_METHODS.map((method) => {
+        const p = pays.filter((x) => x.method === method && x.kind === 'payment');
+        const q = pays.filter((x) => x.method === method && x.kind === 'refund');
+        const amount = sum(p, (x) => x.amount);
+        const refunds = sum(q, (x) => x.amount);
+        return {
+          method,
+          count: p.length,
+          amount,
+          refundCount: q.length,
+          refunds,
+          net: amount - refunds,
+        };
+      }),
+      cash: {
+        openingFloat: i.shift.openingFloat,
+        sales: sum(cashPay, (x) => x.amount),
+        refunds: sum(cashRef, (x) => x.amount),
+        cashIn: sum(
+          cms.filter((m) => m.type === 'in'),
+          (m) => m.amount,
+        ),
+        cashOut: sum(
+          cms.filter((m) => m.type === 'out'),
+          (m) => m.amount,
+        ),
+        expected,
+        counted,
+        variance,
+        tendered: sum(cashPay, (x) => x.tendered ?? 0),
+        changeGiven: sum(cashPay, (x) => x.changeGiven ?? 0),
+      },
+      cashMovements: [...cms]
+        .sort((x, y) =>
+          x.createdAt === y.createdAt ? (x.id < y.id ? -1 : 1) : x.createdAt < y.createdAt ? -1 : 1,
+        )
+        .map((m) => ({
+          id: m.id,
+          type: m.type,
+          amount: m.amount,
+          reason: m.reason,
+          createdAt: m.createdAt,
+          user: user(m.userId),
+          approvedBy: m.approvedBy ? user(m.approvedBy) : null,
+        })),
+      documents: {
+        first: docs[0]?.invoiceNumber ?? null,
+        last: docs[docs.length - 1]?.invoiceNumber ?? null,
+        count: docs.length,
+      },
+      byCashier: [...new Set(sales.map((x) => x.receivedBy))].map((id) => {
+        const xs = sales.filter((x) => x.receivedBy === id);
+        return { user: user(id), count: xs.length, total: sum(xs, (x) => x.total) };
+      }),
+    };
+  };
+
+  const RANK = { new: 0, preparing: 1, ready: 2 } as const;
+  const deriveKdsTicketStatus: S['deriveKdsTicketStatus'] = (st) => {
+    if (!st.length) throw new RangeError('empty');
+    return st.reduce((m, x) => (RANK[x] < RANK[m] ? x : m));
+  };
+  const kdsClearAt: S['kdsClearAt'] = (t) => {
+    if (t.status !== 'ready') return null;
+    if (!t.readyAt) throw new RangeError('readyAt');
+    if (t.paidAt && Date.parse(t.paidAt) >= Date.parse(t.readyAt)) return t.paidAt;
+    return new Date(Date.parse(t.readyAt) + a.KDS_READY_CLEAR_MS).toISOString();
+  };
+  const isKdsTicketCleared: S['isKdsTicketCleared'] = (t, now) =>
+    t.clearAt !== null && now >= Date.parse(t.clearAt);
+  const kdsTicketMatchesStation: S['kdsTicketMatchesStation'] = (t, f) =>
+    f === null || t.stationId === null || t.stationId === f;
+  const orderKitchenSummary: S['orderKitchenSummary'] = (lines) => {
+    const sent = lines.filter((l) => l.sentAt !== null && l.kitchenStatus !== 'pending');
+    if (!sent.length) return { state: 'none', sentCount: 0, readyCount: 0, readyAt: null };
+    const state = deriveKdsTicketStatus(sent.map((l) => l.kitchenStatus as keyof typeof RANK));
+    const ready = sent.filter((l) => l.kitchenStatus === 'ready');
+    const readyAt =
+      state === 'ready'
+        ? ready.reduce<string | null>(
+            (m, l) => (l.readyAt && (!m || l.readyAt > m) ? l.readyAt : m),
+            null,
+          )
+        : null;
+    return { state, sentCount: sent.length, readyCount: ready.length, readyAt };
+  };
+
   return {
     businessDateOf,
     nextTicketSeq,
+    expectedCash,
+    closeVariance,
+    computeShiftReport,
+    deriveKdsTicketStatus,
+    kdsClearAt,
+    isKdsTicketCleared,
+    kdsTicketMatchesStation,
+    orderKitchenSummary,
     recomputeOrder,
     requiresManagerApproval,
     planPayments,

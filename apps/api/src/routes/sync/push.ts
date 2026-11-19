@@ -22,6 +22,7 @@ import {
   applyOrderUpsert,
   applyShiftOpen,
 } from './push-orders';
+import { applyCashMovementCreate, applyShiftClose } from './push-shifts';
 import { isTransientError, OpRejected, pgInfo, type OpOutcome } from './push-support';
 
 /** Parses `x-diyaf-pending-ops`: a non-negative integer, else ignored (decision #62). */
@@ -53,7 +54,7 @@ export async function recordPendingOps(
 
 type Ctx = Pick<DeviceAuth, 'tenantId' | 'branchId' | 'deviceId'>;
 
-/** Dispatch by (entity, action). shift.close and cash_movement.create are M3.3 (contract only). */
+/** Dispatch by (entity, action). */
 async function apply(tx: Tx, ctx: Ctx, op: SyncOp): Promise<OpOutcome> {
   switch (op.action) {
     case 'open':
@@ -65,8 +66,9 @@ async function apply(tx: Tx, ctx: Ctx, op: SyncOp): Promise<OpOutcome> {
     case 'refund':
       return applyOrderRefund(tx, ctx, op.payload);
     case 'close':
+      return applyShiftClose(tx, ctx, op.payload);
     case 'create':
-      throw new OpRejected('UNKNOWN_OP', `${op.entity}.${op.action} is not supported yet (M3)`);
+      return applyCashMovementCreate(tx, ctx, op.payload);
   }
 }
 

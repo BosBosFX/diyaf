@@ -52,6 +52,22 @@ export const POS_ROLES = [
   'cashier',
 ] as const satisfies readonly Role[];
 
+// ───────────────────────────── M3 (KDS, shifts) ─────────────────────────────
+
+/**
+ * Roles whose user id may change kitchen status (POST /kds/tickets/:orderId/status, `userId` in
+ * the body, checked by the server). Cashiers cannot bump tickets.
+ */
+export const KDS_ROLES = [
+  'owner',
+  'admin',
+  'manager',
+  'kitchen',
+] as const satisfies readonly Role[];
+/** X = mid-shift report (computed live, not stored); Z = closing report (stored as shifts.z_summary). */
+export const SHIFT_REPORT_KINDS = ['x', 'z'] as const;
+export type ShiftReportKind = (typeof SHIFT_REPORT_KINDS)[number];
+
 export const CURRENCY = 'SAR';
 /** Tenant default; business dates and receipt times are computed in the tenant's timezone. */
 export const DEFAULT_TIMEZONE = 'Asia/Riyadh';

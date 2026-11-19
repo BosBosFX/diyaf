@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { loginSlot } from './support/m2';
 
 /**
  * Demo step 6 groundwork. Runs in the "pwa" project against `vite preview` of a production build,
@@ -14,8 +15,12 @@ async function pressPin(page: Page, pin: string) {
   await page.getByRole('button', { name: 'دخول', exact: true }).last().click();
 }
 
+// loginSlot() may wait up to ~60 s for a free login slot.
+test.setTimeout(120_000);
+
 test('register a POS device, pull data, then work fully offline', async ({ page, context }) => {
   // 1. admin signs in and registers this device through the UI
+  await loginSlot();
   await page.goto('/login');
   await page.getByLabel('البريد الإلكتروني').fill(OWNER);
   await page.getByLabel('كلمة المرور').fill(PASSWORD);

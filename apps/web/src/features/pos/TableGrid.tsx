@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TableDto } from '@diyaf/shared';
 import { Amount } from '../../components/ui/Amount';
-import { useTableOccupancy, type TableOccupancy } from '../../db/repos';
+import { useKitchenSummaries, useTableOccupancy, type TableOccupancy } from '../../db/repos';
+import { KitchenBadge } from '../kds/KitchenBadge';
 import { useName } from '../admin/shared';
 import { useAreaTables, useAreas } from './data';
 
@@ -27,6 +28,7 @@ export function TableGrid({
   const nameOf = useName();
   const areas = useAreas();
   const occupancy = useTableOccupancy();
+  const kitchen = useKitchenSummaries();
   const [picked, setPicked] = useState<string | null>(null);
   const areaId = picked ?? areas?.[0]?.id ?? null;
   const tables = useAreaTables(areaId);
@@ -84,6 +86,7 @@ export function TableGrid({
                 )}
               </span>
               <span className="text-sm font-medium">{t(`pos.tables.${state}`)}</span>
+              {occ && <KitchenBadge state={kitchen?.[occ.orderId]?.state} />}
             </button>
           );
         })}

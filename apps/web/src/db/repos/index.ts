@@ -18,3 +18,13 @@ export {
   type TableOccupancy,
 } from './sales';
 export * from './sales-hooks';
+// M3 (contract M3.0; implemented by offline-sync-engineer in M3.3b)
+export {
+  shiftRepo,
+  type CashMovementInput,
+  type ClosePreview,
+  type CloseShiftInput,
+  type CloseShiftResult,
+} from './shifts';
+export * from './shifts-hooks';
+export * from './kitchen-hooks';

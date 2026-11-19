@@ -1,8 +1,11 @@
+import { useEffect } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Logo } from '../../components/Logo';
 import { LangToggle } from '../../components/LangToggle';
 import { Toaster } from '../../components/ui/Toaster';
+import { useKitchenFeed, subscribeKitchenReady } from '../../sync/kitchen-feed';
+import { toast } from '../../stores/toast-store';
 import { useAuthStore } from '../../stores/auth-store';
 import { useDeviceStore } from '../../stores/device-store';
 import { SyncPill } from './SyncPill';
@@ -12,6 +15,7 @@ const NAV = [
   { to: '/pos/tables', key: 'tables' },
   { to: '/pos/orders', key: 'orders' },
   { to: '/pos/sales', key: 'sales' },
+  { to: '/pos/shift', key: 'shift' },
 ] as const;
 
 /** POS shell (ARCHITECTURE §11.1): device, cashier, sync pill, nav, language, lock. */
@@ -20,6 +24,14 @@ export function PosLayout() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const device = useDeviceStore((s) => s.info);
+  useKitchenFeed();
+  useEffect(
+    () =>
+      subscribeKitchenReady((n) =>
+        toast.success(t('pos.kitchen.readyToast', { label: n.ticketLabel })),
+      ),
+    [t],
+  );
   const name = user ? (i18n.language === 'ar' ? user.nameAr : user.nameEn) : '';
 
   const lock = () => {

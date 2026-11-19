@@ -1,9 +1,14 @@
 import { expect, test } from '@playwright/test';
+import { loginSlot } from './support/m2';
 
 const OWNER = process.env.SEED_OWNER_EMAIL ?? 'owner@diyaf.demo';
 const PASSWORD = process.env.SEED_OWNER_PASSWORD ?? 'Diyaf@2026';
 
+// loginSlot() may wait up to ~60 s for a free login slot.
+test.setTimeout(120_000);
+
 test('owner signs in to the Arabic RTL back office, then toggles to English', async ({ page }) => {
+  await loginSlot();
   await page.goto('/login');
   const html = page.locator('html');
   await expect(html).toHaveAttribute('dir', 'rtl');
@@ -37,6 +42,7 @@ test('owner signs in to the Arabic RTL back office, then toggles to English', as
 });
 
 test('wrong password shows an error and stays on the login page', async ({ page }) => {
+  await loginSlot();
   await page.goto('/login');
   await page.getByLabel('البريد الإلكتروني').fill(OWNER);
   await page.getByLabel('كلمة المرور').fill('Wrong-password-1');

@@ -5,3 +5,4 @@ export * from './discounts';
 export * from './payments';
 export * from './status';
 export * from './ticket';
+export * from './shift';

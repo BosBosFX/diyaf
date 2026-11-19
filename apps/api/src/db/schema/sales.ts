@@ -52,10 +52,16 @@ export const shifts = pgTable(
     expectedCash: money(),
     countedCash: money(),
     variance: money(),
+    /** M3: manager approver of a close with variance ≠ 0 (decision #90). */
+    closeApprovedBy: userRef(),
     zSummary: jsonb(),
   },
   (t) => [
     inCheck('shifts_status_check', t.status, SHIFT_STATUSES),
+    check(
+      'shifts_close_approval_check',
+      sql`(${t.closeApprovedBy} IS NULL OR (${t.status} = 'closed' AND ${t.variance} <> 0)) AND (${t.status} <> 'closed' OR ${t.variance} = 0 OR ${t.closeApprovedBy} IS NOT NULL)`,
+    ),
     uniqueIndex('shifts_open_per_device_uq')
       .on(t.tenantId, t.deviceId)
       .where(sql`${t.status} = 'open'`),
@@ -78,11 +84,17 @@ export const cashMovements = pgTable(
     type: text().notNull(),
     amount: money().notNull(),
     reason: text().notNull(),
+    /** M3: manager approver, required iff type = 'out' (decision #90). */
+    approvedBy: userRef(),
     businessDate: date({ mode: 'string' }).notNull(),
   },
   (t) => [
     inCheck('cash_movements_type_check', t.type, CASH_MOVEMENT_TYPES),
     check('cash_movements_amount_check', sql`${t.amount} > 0`),
+    check(
+      'cash_movements_approval_check',
+      sql`(${t.type} = 'out') = (${t.approvedBy} IS NOT NULL)`,
+    ),
     index('cash_movements_tenant_shift_idx').on(t.tenantId, t.shiftId),
   ],
 );

@@ -6,7 +6,8 @@ import { Amount } from '../../components/ui/Amount';
 import { Badge, type BadgeTone } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { salesRepo, useOpenOrders } from '../../db/repos';
+import { salesRepo, useKitchenSummaries, useOpenOrders } from '../../db/repos';
+import { KitchenBadge } from '../kds/KitchenBadge';
 import { formatDateTime } from '../../lib/format';
 import { toast } from '../../stores/toast-store';
 import { useDeviceStore } from '../../stores/device-store';
@@ -21,6 +22,7 @@ export function OrdersPage() {
   const navigate = useNavigate();
   const orders = useOpenOrders();
   const tableNames = useTableNames();
+  const kitchen = useKitchenSummaries();
   const code = useDeviceStore((s) => s.info?.code ?? '');
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -61,6 +63,7 @@ export function OrdersPage() {
                   <Badge tone={statusTone[o.status] ?? 'gray'}>
                     {t(`pos.orders.status.${o.status}`)}
                   </Badge>
+                  <KitchenBadge state={kitchen?.[o.id]?.state} />
                 </div>
                 <div className="mt-1 text-base text-ink-soft">
                   {t(`pos.type.${o.type}`)}

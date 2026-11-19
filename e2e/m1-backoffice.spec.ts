@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { loginSlot } from './support/m2';
 
 /** Demo acceptance step 1: branded Arabic back office, edit a menu item, switch to English. */
 
@@ -6,6 +7,7 @@ const OWNER = process.env.SEED_OWNER_EMAIL ?? 'owner@diyaf.demo';
 const PASSWORD = process.env.SEED_OWNER_PASSWORD ?? 'Diyaf@2026';
 
 async function login(page: Page) {
+  await loginSlot();
   await page.goto('/login');
   await page.getByLabel('البريد الإلكتروني').fill(OWNER);
   await page.getByLabel('كلمة المرور').fill(PASSWORD);
@@ -15,6 +17,9 @@ async function login(page: Page) {
 
 const nav = (page: Page, name: string) =>
   page.getByRole('navigation').getByText(name, { exact: true });
+
+// loginSlot() may wait up to ~60 s for a free login slot.
+test.setTimeout(120_000);
 
 test('edit Chicken Kabsa price, persists after reload, switch to English, images load', async ({
   page,

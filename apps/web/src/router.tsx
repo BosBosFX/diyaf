@@ -13,12 +13,15 @@ import { AdminLogin } from './features/auth/AdminLogin';
 import { DeviceRevoked } from './features/auth/DeviceRevoked';
 import { PinLogin } from './features/auth/PinLogin';
 import { RegisterDevice } from './features/auth/RegisterDevice';
-import { KdsPage } from './features/pos/Stations';
+import { KdsPage } from './features/kds/KdsPage';
 import { OpenShiftPage } from './features/pos/OpenShiftPage';
 import { OrdersPage } from './features/pos/OrdersPage';
 import { PayPage } from './features/pos/pay/PayPage';
 import { ReceiptPage } from './features/pos/receipt/ReceiptPage';
 import { SalesPage } from './features/pos/sales/SalesPage';
+import { ShiftClosePage } from './features/shifts/ShiftClosePage';
+import { ShiftPage } from './features/shifts/ShiftPage';
+import { ShiftReportPage } from './features/shifts/ShiftReportPage';
 import { PosLayout } from './features/pos/PosLayout';
 import { SellPage } from './features/pos/SellPage';
 import { TablesPage } from './features/pos/TablesPage';
@@ -61,6 +64,8 @@ export const router = createBrowserRouter([
     children: [
       // Receipt: session only (no shift, no POS header) so a reprint works after the shift closes.
       { path: '/pos/receipt/:invoiceId', element: <ReceiptPage /> },
+      // Shift report (X/Z): session only, outside the shell, so the Z can print after the close.
+      { path: '/pos/shift/report/:shiftId', element: <ShiftReportPage /> },
       {
         path: '/pos',
         element: <PosLayout />,
@@ -75,6 +80,8 @@ export const router = createBrowserRouter([
               { path: 'orders', element: <OrdersPage /> },
               { path: 'pay/:orderId', element: <PayPage /> },
               { path: 'sales', element: <SalesPage /> },
+              { path: 'shift', element: <ShiftPage /> },
+              { path: 'shift/close', element: <ShiftClosePage /> },
             ],
           },
         ],

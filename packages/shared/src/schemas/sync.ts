@@ -1,14 +1,16 @@
 import { z } from 'zod';
 import { UPSERT_ORDER_STATUSES } from '../constants';
 import { businessDateSchema, halalasSchema, isoDateTimeSchema, uuidSchema } from './common';
+import { shiftReportSchema, signedHalalasSchema } from './shift-report';
 import {
-  cashMovementDtoSchema,
+  cashMovementDtoObject,
   invoiceDtoSchema,
   MAX_OPENING_FLOAT,
   MAX_ORDER_PAYMENTS,
   orderDtoSchema,
   orderLinesSchema,
   paymentDtoSchema,
+  refineCashMovement,
   refineOrderAggregate,
   type InvoiceDto,
   type PaymentDto,
@@ -143,31 +145,51 @@ export const shiftOpenPayloadSchema = z.object({
 });
 export type ShiftOpenPayload = z.infer<typeof shiftOpenPayloadSchema>;
 
-/** shift.close (contract only; implemented in M3.3). `version` = the shift's new version. */
+/**
+ * shift.close (M3, ARCHITECTURE §12.4). `version` = the shift's new version (2). The device
+ * computed `zSummary` with shared computeShiftReport (kind 'z') at close; expectedCash,
+ * countedCash, variance, closedBy, closedAt and closeApprovedBy must equal the report's.
+ * closeApprovedBy is required iff variance ≠ 0 (manager PIN, user decision 2026-11-19).
+ */
 export const shiftClosePayloadSchema = z
   .object({
     id: uuidSchema,
     closedBy: uuidSchema,
     closedAt: isoDateTimeSchema,
-    expectedCash: z.number().int().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER),
+    expectedCash: signedHalalasSchema,
     countedCash: halalasSchema,
-    variance: z.number().int().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER),
-    /** shared ShiftReport (M3.3). */
-    zSummary: z.unknown(),
+    variance: signedHalalasSchema,
+    closeApprovedBy: uuidSchema.nullable(),
+    zSummary: shiftReportSchema,
     version: z.number().int().min(2),
   })
   .superRefine((p, ctx) => {
-    if (p.variance !== p.countedCash - p.expectedCash) {
-      ctx.addIssue({ code: 'custom', message: 'variance_mismatch', path: ['variance'] });
-    }
+    const fail = (path: PropertyKey[], message: string) =>
+      ctx.addIssue({ code: 'custom', message, path });
+    if (p.variance !== p.countedCash - p.expectedCash) fail(['variance'], 'variance_mismatch');
+    if ((p.variance !== 0) !== (p.closeApprovedBy !== null))
+      fail(['closeApprovedBy'], 'close_approval_iff_variance');
+    const rep = p.zSummary;
+    if (rep.kind !== 'z') fail(['zSummary', 'kind'], 'must_be_z');
+    if (rep.shiftId !== p.id) fail(['zSummary', 'shiftId'], 'shift_mismatch');
+    if (rep.closedBy?.id !== p.closedBy) fail(['zSummary', 'closedBy'], 'closed_by_mismatch');
+    if (rep.closedAt !== p.closedAt) fail(['zSummary', 'closedAt'], 'closed_at_mismatch');
+    if ((rep.closeApprovedBy?.id ?? null) !== p.closeApprovedBy)
+      fail(['zSummary', 'closeApprovedBy'], 'close_approved_by_mismatch');
+    if (rep.cash.expected !== p.expectedCash)
+      fail(['zSummary', 'cash', 'expected'], 'cash_mismatch');
+    if (rep.cash.counted !== p.countedCash) fail(['zSummary', 'cash', 'counted'], 'cash_mismatch');
+    if (rep.cash.variance !== p.variance) fail(['zSummary', 'cash', 'variance'], 'cash_mismatch');
   });
 export type ShiftClosePayload = z.infer<typeof shiftClosePayloadSchema>;
 
-/** cash_movement.create (contract only; implemented in M3.3). */
-export const cashMovementCreatePayloadSchema = cashMovementDtoSchema.omit({
-  branchId: true,
-  deviceId: true,
-});
+/**
+ * cash_movement.create (M3, ARCHITECTURE §12.4): the CashMovementDto minus branchId/deviceId
+ * (taken from the token). approvedBy required iff type 'out'.
+ */
+export const cashMovementCreatePayloadSchema = cashMovementDtoObject
+  .omit({ branchId: true, deviceId: true })
+  .superRefine((m, ctx) => refineCashMovement(m, ctx));
 export type CashMovementCreatePayload = z.infer<typeof cashMovementCreatePayloadSchema>;
 
 /**

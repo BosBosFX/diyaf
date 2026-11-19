@@ -76,6 +76,19 @@ export interface MetaMap {
   lastPushedAt: string;
   /** Set once the M0 `diyaf-meta` database was copied in. */
   legacyMigrated: true;
+  /**
+   * M3 blind count (decision #90): the FIRST count revealed for the open shift. Written by
+   * shiftRepo.previewClose, deleted by closeShift. Survives reloads so a recount after the reveal
+   * always needs the manager PIN.
+   */
+  closeReveal: CloseReveal;
+}
+
+export interface CloseReveal {
+  shiftId: string;
+  /** Halalas: the count entered before the expected cash was first shown. */
+  firstCount: number;
+  revealedAt: string;
 }
 export type MetaKey = keyof MetaMap;
 

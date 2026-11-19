@@ -1,0 +1,6 @@
+ALTER TABLE "cash_movements" ADD COLUMN "approved_by" uuid;--> statement-breakpoint
+ALTER TABLE "shifts" ADD COLUMN "close_approved_by" uuid;--> statement-breakpoint
+ALTER TABLE "cash_movements" ADD CONSTRAINT "cash_movements_approved_by_users_id_fk" FOREIGN KEY ("approved_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "shifts" ADD CONSTRAINT "shifts_close_approved_by_users_id_fk" FOREIGN KEY ("close_approved_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "cash_movements" ADD CONSTRAINT "cash_movements_approval_check" CHECK (("cash_movements"."type" = 'out') = ("cash_movements"."approved_by" IS NOT NULL));--> statement-breakpoint
+ALTER TABLE "shifts" ADD CONSTRAINT "shifts_close_approval_check" CHECK (("shifts"."close_approved_by" IS NULL OR ("shifts"."status" = 'closed' AND "shifts"."variance" <> 0)) AND ("shifts"."status" <> 'closed' OR "shifts"."variance" = 0 OR "shifts"."close_approved_by" IS NOT NULL));

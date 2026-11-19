@@ -50,7 +50,7 @@ Decisions (user, 2026-11-19): delivery needs name + Saudi mobile; cancelling a s
 Carry-overs found during M2:
 - Rounding (by design): order VAT = Σ rounded line VAT; it can exceed VAT-on-total by ≤ ⌊n/2⌋ halalas (ten 0.04 lines → 0.10 vs 0.05). Phase 2: verify against ZATCA XML per-category VAT tolerance rules before switching hash_scheme (accounting-zatca-specialist).
 - TLV QR values are capped at 255 UTF-8 bytes (≈127 Arabic letters) per ZATCA Security Features v1.2 §4.1; the seller name must stay under it (settings validation could enforce it).
-- M3: `shift.close` and `cash_movement.create` are currently rejected as `UNKNOWN_OP` by `/sync/push`; implement them in M3.3.
+- ~~M3: `shift.close` and `cash_movement.create` are currently rejected as `UNKNOWN_OP` by `/sync/push`; implement them in M3.3.~~ (done in M3)
 - POS polish (M5.1): POS item tiles without an image show a blank box (use the admin placeholder icon); cart shows only 2-3 lines at 800px height; toasts keep the language they were created in; `/pos/orders` has no Paid/Closed tabs (refunds live on /pos/sales); editing a line's modifiers = remove and re-add; no "device never reported" revoke warning.
 - e2e fragility: `POST /auth/login` is limited to 10/min/IP and the e2e suite uses ~8; helpers reuse UI-login tokens. Add an e2e-only `LOGIN_RATE_LIMIT` env (or a test bypass) before adding more UI-login specs (devops/qa-tester).
 - Minor: add a shared currency label to `RECEIPT_LABELS` instead of deriving it in Receipt80mm (accounting-zatca-specialist).
@@ -68,10 +68,21 @@ Carry-overs found during M2:
 - [x] M2.8 Review — `reviewer`
 
 ## M3: Kitchen display and shifts
-- [ ] M3.1 SSE ticket stream per branch/station, status updates API — `backend-dev`
-- [ ] M3.2 KDS screen: tickets, timers, bump, station filter — `frontend-dev`
-- [ ] M3.3 Shifts: close (open is done in M2), cash in/out, expected vs counted, X/Z report (offline-capable) — `offline-sync-engineer` + `frontend-dev`
-- [ ] M3.4 Tests + review — `qa-tester`, `reviewer`
+Decisions (user, 2026-11-19): shift close uses a **blind count** (expected cash and variance shown only after the count is entered); **manager PIN** for every cash-out and for a close with variance ≠ 0 (cash-in and a balanced close need none); KDS has **3 columns New / Preparing / Ready**, Ready tickets auto-clear after ~5 min or when the order is paid, plus a Recall button; the POS gets kitchen status **live via SSE** when online (Ready badges on orders/tables + toast), resyncing on reconnect. After M3.0: X report needs a manager PIN; cash-out is capped at expected drawer cash; items with no station show on every KDS (decisions #84–#93).
+Carry-overs found during M3:
+- Audit: a recount approved at final variance 0 is verified on the device but not stored (`closeApprovedBy` is allowed only when variance ≠ 0 by the zod schema + DB CHECK; decision #95). Relax the CHECK and the payload schema if the client wants it recorded (architect + backend-dev).
+- M4.2: the posting hook still has no entries for `cash_in`/`cash_out`/`shift_variance`; M4 posts and backfills them like sales/refunds.
+- Untested server paths: the SSE 20 s ping, the 5-min revoke check, and the `raw.destroyed` guard when a client aborts during stream auth (backend-dev/qa-tester).
+- An approver signed in on the POS opens the X report without re-entering a PIN (decision #90); cashiers always get the PIN gate. The X-report gate is screen-only (`getShiftReport` takes no approver).
+- SSE backpressure: a client with >1 MB unsent is dropped and reconnects to a fresh snapshot.
+- M3.4 review fixes applied: recount PIN can't be bypassed by leaving/reloading (reveal persisted, #95); `/kds` works on a POS device (`?view=kds`, #94); stream close-listener leak; Recall keeps tickets paid long after ready; USER_INACTIVE warnings on close/cash ops; no ghost ticket after bump vs removal race; e2e login-throttle timeouts.
+- [x] M3.0 Contracts: KDS ticket DTO, SSE event payloads, status API rules, POS kitchen feed, ShiftReport (X/Z) shape + shared stubs, close/cash-movement rules, `GET /shifts` shapes, Dexie shift repo + KDS/SSE hook signatures, routes — `architect`
+- [x] M3.1 SSE ticket stream per branch/station, status updates API, `shift.close` + `cash_movement.create` push handlers, `GET /shifts` — `backend-dev`
+- [x] M3.2 KDS screen: tickets, timers, bump, station filter — `frontend-dev`
+- [x] M3.3a Shift report math (expected cash, X/Z) + KDS ticket helpers (`shared/kds/tickets.ts`) in shared, with tests — `accounting-zatca-specialist`
+- [x] M3.3b Shifts offline: Dexie close/cash repos, report hooks, fetch-SSE client, POS kitchen feed — `offline-sync-engineer`
+- [x] M3.3c Shift screens: cash in/out, close (blind count), X/Z print — `frontend-dev`
+- [x] M3.4 Tests + review — `qa-tester`, `reviewer`
 
 ## M4: Accounting and reports
 - [ ] M4.1 Chart of accounts seed + posting rules for all events, with balance tests — `accounting-zatca-specialist`

@@ -144,8 +144,9 @@ describe('envelope and auth', () => {
     expect(r.results[2]?.error?.code).toBe('UNKNOWN_OP');
   });
 
-  it('shift.close and cash_movement.create are not supported until M3 (rejected UNKNOWN_OP)', async () => {
+  it('shift.close and cash_movement.create are M3 ops: validated, applied (details in m3-push-shifts.test.ts)', async () => {
     const fx = await fresh('M3');
+    // an incomplete zSummary fails the shared zod contract, it is no longer UNKNOWN_OP
     const close = op('shift', 'close', {
       id: fx.shiftId,
       closedBy: fx.tenant.cashierId,
@@ -153,6 +154,7 @@ describe('envelope and auth', () => {
       expectedCash: 100,
       countedCash: 100,
       variance: 0,
+      closeApprovedBy: null,
       zSummary: {},
       version: 2,
     });
@@ -163,13 +165,14 @@ describe('envelope and auth', () => {
       type: 'in',
       amount: 100,
       reason: 'float',
+      approvedBy: null,
       businessDate: '2026-11-19',
       createdAt: new Date().toISOString(),
     });
     const r = await pushOps(ctx.app, fx.dev, [close, cash]);
     expect(r.results.map((x) => [x.status, x.error?.code])).toEqual([
-      ['rejected', 'UNKNOWN_OP'],
-      ['rejected', 'UNKNOWN_OP'],
+      ['rejected', 'VALIDATION_FAILED'],
+      ['applied', undefined],
     ]);
     const [s] = await ctx.db.select().from(shifts).where(eq(shifts.id, fx.shiftId));
     expect(s?.status).toBe('open');
@@ -946,15 +949,20 @@ describe('order.refund (credit note)', () => {
     expect((await orderRow(s.order.id))?.status).toBe('paid');
     expect((await counterRow(fx))?.lastCounter).toBe(1);
 
-    // the credit note must be issued in an OPEN shift of this device
+    // a credit note for an unknown shift is NOT_FOUND; one for a closed shift of this device is
+    // accepted with SHIFT_CLOSED_LATE (decision #91, see m3-push-shifts.test.ts)
+    const unknownShift = makeRefund(fx, s, 2, { shiftId: newId() });
+    expect(
+      (await pushOps(ctx.app, fx.dev, [op('order', 'refund', unknownShift)])).results[0]?.error
+        ?.code,
+    ).toBe('NOT_FOUND');
     await ctx.db
       .update(shifts)
       .set({ status: 'closed', closedAt: new Date() })
       .where(eq(shifts.id, fx.shiftId));
     const closed = makeRefund(fx, s, 2);
-    expect(
-      (await pushOps(ctx.app, fx.dev, [op('order', 'refund', closed)])).results[0]?.error?.code,
-    ).toBe('SHIFT_NOT_OPEN');
+    const late = await pushOps(ctx.app, fx.dev, [op('order', 'refund', closed)]);
+    expect(late.results[0]?.status).toBe('applied');
   });
 
   it('the credit note may be issued in a later shift than the sale', async () => {

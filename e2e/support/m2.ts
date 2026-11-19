@@ -1,5 +1,7 @@
 // Shared e2e helpers for the M2 POS specs (register device, PIN login, cart, API reads, QR decode).
 import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
@@ -19,8 +21,34 @@ export async function pressPin(page: Page, pin: string, scope = page.locator('bo
   await scope.getByRole('button', { name: 'دخول', exact: true }).last().click();
 }
 
+// POST /auth/login is limited to 10/min/IP and the whole suite shares one API. Recent UI logins are
+// kept in a tmp file (module state is lost when Playwright restarts the worker after a failure or
+// between projects). Every login takes a slot first: at most 6 per rolling minute, leaving headroom
+// for the specs that log in by hand. A slot can take up to ~60 s, so every spec file that calls
+// this sets a test timeout of at least 120 s.
+const LOGIN_LOG = path.join(tmpdir(), 'diyaf-e2e-logins.json');
+export async function loginSlot(max = 6, windowMs = 60_000): Promise<void> {
+  for (;;) {
+    const now = Date.now();
+    let times: number[] = [];
+    try {
+      times = (JSON.parse(readFileSync(LOGIN_LOG, 'utf8')) as number[]).filter(
+        (t) => now - t <= windowMs,
+      );
+    } catch {
+      /* first login of the run */
+    }
+    if (times.length < max) {
+      writeFileSync(LOGIN_LOG, JSON.stringify([...times, now]));
+      return;
+    }
+    await new Promise((r) => setTimeout(r, times[0]! + windowMs - now + 250));
+  }
+}
+
 /** Admin signs in, registers this browser as a POS device through the UI; returns the device code. */
 export async function registerPosDevice(page: Page, name: string): Promise<string> {
+  await loginSlot();
   await page.goto('/login');
   await page.getByLabel('البريد الإلكتروني').fill(OWNER);
   await page.getByLabel('كلمة المرور').fill(PASSWORD);

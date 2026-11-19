@@ -645,8 +645,8 @@ export async function applyOrderSettle(
     throw new OpRejected('INVALID_TRANSITION', `order is already ${existing.status}`);
 
   await assertInvoiceNumber(tx, ctx, inv);
-  const shiftDate = await assertOpenShift(tx, ctx, o.shiftId);
   const warnings: OpWarning[] = [];
+  const shiftDate = await assertOpenShift(tx, ctx, o.shiftId, { allowClosed: warnings });
   await assertAggregateRefs(tx, ctx, o, lines, warnings);
   await assertUsers(
     tx,
@@ -746,7 +746,7 @@ export async function applyOrderRefund(
     warnings,
   );
   // The credit note is issued in the CURRENT shift, which may differ from the order's.
-  const shiftDate = await assertOpenShift(tx, ctx, inv.shiftId);
+  const shiftDate = await assertOpenShift(tx, ctx, inv.shiftId, { allowClosed: warnings });
   checkBusinessDate(inv, shiftDate, warnings);
 
   // Refund payments should mirror the original payments (method + amount multiset), #81.

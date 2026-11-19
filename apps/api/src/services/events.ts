@@ -28,7 +28,17 @@ export type DomainEvent =
       orderId: string;
       invoiceId: string;
     }
-  | { type: 'shift.opened'; tenantId: string; branchId: string; shiftId: string; deviceId: string };
+  | { type: 'shift.opened'; tenantId: string; branchId: string; shiftId: string; deviceId: string }
+  | { type: 'shift.closed'; tenantId: string; branchId: string; shiftId: string; deviceId: string }
+  | {
+      type: 'cash_movement.created';
+      tenantId: string;
+      branchId: string;
+      shiftId: string;
+      cashMovementId: string;
+    }
+  /** The status API changed kitchen lines of an order (the projector re-reads the DB, §12.2). */
+  | { type: 'kitchen.changed'; tenantId: string; branchId: string; orderId: string };
 
 export const domainEvents = new EventEmitter();
 domainEvents.setMaxListeners(100);
