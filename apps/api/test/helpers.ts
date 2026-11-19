@@ -152,17 +152,18 @@ const SECRET_KEY = /^(hash|tokenhash|passwordhash|pinhash|password|pin)$/i;
 const BCRYPT = /\$2[aby]\$\d\d\$/;
 
 /** Returns a path to the first leaked secret in a JSON value, or null. */
-export function findSecretLeak(value: unknown, path = '$'): string | null {
+export function findSecretLeak(value: unknown, path = '$', allowHash = false): string | null {
   if (typeof value === 'string') return BCRYPT.test(value) ? `${path} (bcrypt string)` : null;
   if (Array.isArray(value)) {
     for (let i = 0; i < value.length; i++) {
-      const r = findSecretLeak(value[i], `${path}[${i}]`);
+      const r = findSecretLeak(value[i], `${path}[${i}]`, allowHash);
       if (r) return r;
     }
   } else if (value && typeof value === 'object') {
     for (const [k, v] of Object.entries(value)) {
-      if (SECRET_KEY.test(k)) return `${path}.${k}`;
-      const r = findSecretLeak(v, `${path}.${k}`);
+      // `hash` is the fiscal invoice hash (ZATCA chain) on invoice payloads, not a credential.
+      if (SECRET_KEY.test(k) && !(allowHash && k === 'hash')) return `${path}.${k}`;
+      const r = findSecretLeak(v, `${path}.${k}`, allowHash);
       if (r) return r;
     }
   }
@@ -185,7 +186,11 @@ function guardResponses(app: FastifyInstance) {
       String(res.headers['content-type'] ?? '').includes('json') &&
       res.body
     ) {
-      const leak = findSecretLeak(JSON.parse(res.body));
+      const leak = findSecretLeak(
+        JSON.parse(res.body),
+        '$',
+        /\/(invoices|orders)(\/|\?|$)/.test(url),
+      );
       if (leak) throw new Error(`secret leaked in response at ${leak}`);
     }
     return res;

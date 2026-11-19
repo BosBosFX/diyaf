@@ -104,7 +104,14 @@
   "sync": {
     "firstPull": "Downloading staff and menu for this device…",
     "offlineNoData": "No staff on this device yet. Connect to the internet once to download them.",
-    "unsyncedBlocksRegister": "This device has unsynced sales; sync before re-registering."
+    "unsyncedBlocksRegister": "This device has unsynced sales; sync before re-registering.",
+    "stuckTitle": "This device was deactivated",
+    "stuckSales": "{{count}} unsynced sales are stuck on this device; contact your admin.",
+    "stuckOps": "Unsynced operations on this device: {{count}}",
+    "stuckKeepData": "Do not clear this browser's data: these sales exist only on this device.",
+    "revokedBody": "An admin deactivated this tablet. Ask an admin to register it again.",
+    "rebindBlocked": "Registering this tablet again is blocked until these operations reach the server.",
+    "registerAgain": "Register this tablet again (admin)"
   },
   "errors": {
     "VALIDATION_FAILED": "Some of the entered data is invalid",
@@ -402,6 +409,267 @@
     "revoke": "Revoke",
     "revokeTitle": "Revoke device",
     "revokeBody": "The device “{{name}}” ({{code}}) will stop working and this cannot be undone. Register a new device to replace it.",
-    "revoked": "Device revoked"
+    "revoked": "Device revoked",
+    "revokeAnyway": "Revoke anyway",
+    "pendingWarning": "Warning: this device reported {{count}} unsynced operation(s) at {{at}}. Revoking it may lose those sales.",
+    "neverReported": "Warning: this device never reported its sync state, so it may have unsynced sales.",
+    "staleReport": "Warning: this device last reported its sync state {{minutes}} minutes ago; it may have unsynced sales."
+  },
+  "pos": {
+    "all": "All",
+    "categories": "Categories",
+    "items": "Menu items",
+    "noItems": "No items in this category",
+    "lock": "Lock",
+    "held": "Order put on hold",
+    "sentToKitchen": "Sent to the kitchen",
+    "nav": {
+      "label": "POS sections",
+      "sell": "Sell",
+      "tables": "Tables",
+      "orders": "Orders",
+      "sales": "Sales"
+    },
+    "sync": {
+      "offline": "Offline",
+      "pending": "Pending: {{count}}",
+      "failed": "Sync failed: {{count}}",
+      "synced": "Synced",
+      "failedTitle": "Operations that did not sync",
+      "failedBody": "These operations were rejected or stopped. Retry them, or contact support if they keep failing.",
+      "retry": "Retry",
+      "retried": "Retrying {{count}} operation(s)",
+      "reason": "Reason: {{reason}}",
+      "noReason": "Unknown reason",
+      "reasonUnknown": "Couldn't sync. Contact admin",
+      "reasons": {
+        "VALIDATION_FAILED": "The data was not accepted by the server",
+        "UNKNOWN_OP": "The server does not recognise this operation",
+        "DEVICE_MISMATCH": "This record belongs to another device",
+        "NOT_FOUND": "Something it refers to no longer exists (menu item, table or user)",
+        "USER_NOT_ALLOWED": "The approver or user is not allowed for this branch",
+        "SHIFT_NOT_OPEN": "The shift was already closed",
+        "SHIFT_ALREADY_OPEN": "Another shift was already open",
+        "INVALID_TRANSITION": "The order status change is not allowed",
+        "TOTALS_MISMATCH": "The order totals do not add up",
+        "INVOICE_CONFLICT": "The invoice number is already used",
+        "INVOICE_NUMBER_MISMATCH": "The invoice number does not match this device",
+        "INTERNAL_OP_ERROR": "Server error while saving. Contact admin",
+        "RETRY_LIMIT": "Stopped after too many failed attempts",
+        "REQUEST_REJECTED": "The server refused the request"
+      },
+      "action": {
+        "upsert": "Order",
+        "settle": "Payment",
+        "refund": "Refund",
+        "open": "Open shift",
+        "close": "Close shift",
+        "create": "Cash movement"
+      }
+    },
+    "type": {
+      "label": "Order type",
+      "dine_in": "Dine-in",
+      "takeaway": "Takeaway",
+      "delivery": "Delivery"
+    },
+    "shift": {
+      "title": "Open shift",
+      "subtitle": "Enter the cash in the drawer to start selling.",
+      "float": "Opening float",
+      "floatHint": "Opening float:",
+      "open": "Open shift"
+    },
+    "cart": {
+      "title": "Order",
+      "lines": "Order lines",
+      "empty": "Tap an item to start the order",
+      "qty": "Quantity",
+      "increase": "Increase",
+      "decrease": "Decrease",
+      "note": "Note",
+      "lineDiscount": "Line discount",
+      "sent": "Sent to kitchen",
+      "table": "Table {{name}}",
+      "chooseTable": "Choose a table",
+      "guests": "Guests",
+      "send": "Send to kitchen",
+      "hold": "Hold",
+      "bill": "Bill",
+      "pay": "Pay",
+      "cancel": "Cancel order",
+      "resume": "Resume",
+      "reopen": "Reopen"
+    },
+    "totals": {
+      "gross": "Subtotal",
+      "discount": "Discount",
+      "vat": "VAT 15% (included)",
+      "total": "Total"
+    },
+    "customer": {
+      "name": "Customer name",
+      "phone": "Mobile number",
+      "phoneInvalid": "Enter a Saudi mobile number (e.g. 05XXXXXXXX)"
+    },
+    "modifiers": {
+      "required": "Required",
+      "optional": "Optional",
+      "chooseOne": "Choose 1",
+      "chooseOneOptional": "Choose up to 1",
+      "chooseRange": "Choose {{min}} to {{max}}",
+      "chooseUpTo": "Choose up to {{max}}",
+      "add": "Add to order"
+    },
+    "discount": {
+      "add": "Add order discount",
+      "orderApplied": "Discount: {{reason}} (tap to edit)",
+      "orderTitle": "Order discount",
+      "lineTitle": "Line discount",
+      "type": "Discount type",
+      "percent": "Percent",
+      "amount": "Amount",
+      "reason": "Reason",
+      "apply": "Apply",
+      "remove": "Remove discount",
+      "invalidValue": "Enter a valid discount value",
+      "issue": {
+        "percent_out_of_range": "Percent must be between 0 and 100",
+        "amount_not_positive": "Amount must be greater than zero",
+        "exceeds_base": "The discount is larger than the amount it applies to"
+      }
+    },
+    "approval": {
+      "title": "Manager approval",
+      "pick": "Choose who is approving",
+      "enterPin": "Enter the manager PIN",
+      "changeApprover": "Choose another approver",
+      "none": "No manager with a PIN is available on this device."
+    },
+    "cancel": {
+      "title": "Cancel order",
+      "body": "This order will be cancelled and cannot be reopened.",
+      "needsApproval": "This order was already sent to the kitchen. A manager PIN is required.",
+      "reason": "Cancellation reason",
+      "keep": "Keep order",
+      "confirm": "Cancel order",
+      "approvalTitle": "Approve cancellation",
+      "done": "Order cancelled"
+    },
+    "clear": {
+      "title": "Clear order",
+      "body": "Remove everything from this order?",
+      "confirm": "Clear"
+    },
+    "readonly": {
+      "held": "This order is on hold. Resume it to edit.",
+      "billed": "The bill was printed. Reopen the order to edit, or pay."
+    },
+    "tables": {
+      "pick": "Choose a table",
+      "none": "No tables are set up yet.",
+      "seats": "{{count}} seats",
+      "free": "Free",
+      "occupied": "Occupied",
+      "awaiting_payment": "Awaiting payment"
+    },
+    "orders": {
+      "title": "Open orders",
+      "emptyTitle": "No open orders",
+      "emptyBody": "Orders you hold or send will appear here.",
+      "continue": "Continue",
+      "resume": "Resume",
+      "status": {
+        "open": "Open",
+        "held": "On hold",
+        "billed": "Awaiting payment",
+        "paid": "Paid",
+        "cancelled": "Cancelled",
+        "refunded": "Refunded"
+      }
+    },
+    "pay": {
+      "title": "Payment",
+      "due": "Amount due",
+      "cash": "Cash",
+      "card": "Card",
+      "addCash": "Add cash",
+      "addCard": "Add card",
+      "remove": "Remove",
+      "amount": "Amount",
+      "tendered": "Cash received",
+      "cardRef": "Card reference / last 4 digits (optional)",
+      "exact": "Exact",
+      "remaining": "Remaining",
+      "change": "Change due",
+      "confirm": "Confirm payment",
+      "paying": "Paying…",
+      "autoprint": "Print receipt automatically",
+      "back": "Back to order",
+      "notPayable": "This order cannot be paid in its current state.",
+      "viewReceipt": "View receipt",
+      "pickRow": "Pick a payment row, then type the amount",
+      "issues": {
+        "amount_not_positive": "Enter a valid amount",
+        "multiple_cash": "Only one cash payment is allowed",
+        "card_exceeds_due": "The card amount is more than what remains",
+        "nothing_due": "Nothing is left to pay",
+        "too_many_payments": "Too many payments"
+      }
+    },
+    "receipt": {
+      "print": "Print",
+      "reprint": "Reprint",
+      "newOrder": "New order",
+      "back": "Back",
+      "loading": "Loading receipt…",
+      "notFound": "This receipt is not on this device.",
+      "logoAlt": "Restaurant logo",
+      "qrAlt": "E-invoice QR code"
+    },
+    "sales": {
+      "title": "Recent sales",
+      "search": "Search by invoice number",
+      "empty": "No sales in this shift yet.",
+      "noMatch": "No matching invoice.",
+      "paid": "Paid",
+      "refunded": "Refunded",
+      "receipt": "Receipt",
+      "creditNote": "Credit note",
+      "refund": "Refund",
+      "refundTitle": "Full refund of invoice {{number}}",
+      "reason": "Refund reason",
+      "reasonHint": "The reason is printed on the credit note.",
+      "continue": "Continue to manager approval",
+      "approveTitle": "Manager approval for refund",
+      "done": "Refund completed"
+    },
+    "errors": {
+      "UNKNOWN": "Something went wrong. Try again.",
+      "draftNotSaved": "The order could not be saved and was kept in the cart",
+      "DEVICE_NOT_BOUND": "This device is not registered",
+      "NO_OPEN_SHIFT": "Open a shift first",
+      "SHIFT_ALREADY_OPEN": "A shift is already open",
+      "ORDER_NOT_FOUND": "Order not found",
+      "STALE_ORDER": "This order was changed elsewhere. Reload it.",
+      "INVALID_TRANSITION": "This action is not allowed for the order's status",
+      "EMPTY_ORDER": "The order has no items",
+      "TABLE_REQUIRED": "Choose a table for dine-in",
+      "TABLE_OCCUPIED": "This table already has an open order",
+      "CUSTOMER_REQUIRED": "Delivery needs the customer's name and mobile number",
+      "APPROVAL_REQUIRED": "A manager approval is required",
+      "NOT_AN_APPROVER": "This user cannot approve",
+      "PAYMENT_INCOMPLETE": "Payment is incomplete",
+      "SELLER_VAT_MISSING": "Set the VAT number in settings first",
+      "ALREADY_REFUNDED": "Already refunded",
+      "REASON_REQUIRED": "A reason is required",
+      "percent_out_of_range": "Percent must be between 0 and 100",
+      "amount_not_positive": "Amount must be greater than zero",
+      "line_discount_exceeds_gross": "The line discount is larger than the line",
+      "order_discount_exceeds_base": "The order discount is larger than the order",
+      "invalid_modifiers": "Choose the required options",
+      "invalid_qty": "Invalid quantity",
+      "empty_order": "The order has no items"
+    }
   }
 }

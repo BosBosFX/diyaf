@@ -2,7 +2,7 @@ import {
   DEFAULT_PIH,
   createDeviceBodySchema,
   createDeviceResponseSchema,
-  deviceDtoSchema,
+  deviceAdminDtoSchema,
   deviceMeResponseSchema,
   deviceStaffResponseSchema,
   listSchema,
@@ -35,7 +35,7 @@ const devicesRoutes: FastifyPluginAsyncZod = async (app) => {
     '/devices',
     {
       preHandler: app.requireRole(...backOffice),
-      schema: { response: { 200: listSchema(deviceDtoSchema) } },
+      schema: { response: { 200: listSchema(deviceAdminDtoSchema) } },
     },
     async (request) => ({ items: await listDevices(app.db, userAuth(request)) }),
   );
@@ -44,7 +44,10 @@ const devicesRoutes: FastifyPluginAsyncZod = async (app) => {
     '/devices/:id/revoke',
     {
       preHandler: app.requireRole(...backOffice),
-      schema: { params: z.object({ id: z.string().uuid() }), response: { 200: deviceDtoSchema } },
+      schema: {
+        params: z.object({ id: z.string().uuid() }),
+        response: { 200: deviceAdminDtoSchema },
+      },
     },
     async (request) => revokeDevice(app.db, userAuth(request), request.params.id),
   );

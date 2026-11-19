@@ -1,4 +1,10 @@
-import { DEFAULT_PIH, newId, type CreateDeviceBody, type DeviceDto } from '@diyaf/shared';
+import {
+  DEFAULT_PIH,
+  newId,
+  type CreateDeviceBody,
+  type DeviceAdminDto,
+  type DeviceDto,
+} from '@diyaf/shared';
 import { and, asc, eq, isNotNull, isNull, like, or, sql } from 'drizzle-orm';
 import { nextChangeSeq } from '../../db/change-seq';
 import type { Db } from '../../db/client';
@@ -28,6 +34,14 @@ export function toDeviceDto(d: DeviceRow): DeviceDto {
     lastSeenAt: d.lastSeenAt?.toISOString() ?? null,
     revokedAt: d.revokedAt?.toISOString() ?? null,
     version: d.version,
+  };
+}
+
+export function toDeviceAdminDto(d: DeviceRow): DeviceAdminDto {
+  return {
+    ...toDeviceDto(d),
+    pendingOps: d.pendingOps,
+    pendingReportedAt: d.pendingReportedAt?.toISOString() ?? null,
   };
 }
 
@@ -87,16 +101,16 @@ export async function createDevice(
   return { device: toDeviceDto(row), deviceToken };
 }
 
-export async function listDevices(db: Db, auth: UserAuth): Promise<DeviceDto[]> {
+export async function listDevices(db: Db, auth: UserAuth): Promise<DeviceAdminDto[]> {
   const rows = await db
     .select()
     .from(devices)
     .where(and(eq(devices.tenantId, auth.tenantId), isNull(devices.deletedAt), branchScope(auth)))
     .orderBy(asc(devices.code));
-  return rows.map(toDeviceDto);
+  return rows.map(toDeviceAdminDto);
 }
 
-export async function revokeDevice(db: Db, auth: UserAuth, id: string): Promise<DeviceDto> {
+export async function revokeDevice(db: Db, auth: UserAuth, id: string): Promise<DeviceAdminDto> {
   return db.transaction(async (tx) => {
     const [existing] = await tx
       .select()
@@ -111,7 +125,7 @@ export async function revokeDevice(db: Db, auth: UserAuth, id: string): Promise<
       )
       .limit(1);
     if (!existing) throw new AppError('NOT_FOUND', 'Device not found');
-    if (existing.revokedAt) return toDeviceDto(existing);
+    if (existing.revokedAt) return toDeviceAdminDto(existing);
     const changeSeq = await nextChangeSeq(tx, auth.tenantId);
     const [updated] = await tx
       .update(devices)
@@ -119,7 +133,7 @@ export async function revokeDevice(db: Db, auth: UserAuth, id: string): Promise<
       .where(and(eq(devices.id, id), eq(devices.tenantId, auth.tenantId)))
       .returning();
     if (!updated) throw new AppError('INTERNAL');
-    return toDeviceDto(updated);
+    return toDeviceAdminDto(updated);
   });
 }
 

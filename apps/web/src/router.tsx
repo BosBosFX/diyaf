@@ -1,6 +1,6 @@
 import { createBrowserRouter } from 'react-router';
 import { AdminLayout } from './components/layout/AdminLayout';
-import { BootGate, Home, RequireAdminAuth, RequireSession } from './app/guards';
+import { BootGate, Home, RequireAdminAuth, RequireOpenShift, RequireSession } from './app/guards';
 import { DevicesPage } from './features/admin/DevicesPage';
 import { FloorPage } from './features/admin/FloorPage';
 import { MenuPage } from './features/admin/MenuPage';
@@ -10,14 +10,25 @@ import { StaffPage } from './features/admin/StaffPage';
 import { StationsPage } from './features/admin/StationsPage';
 import { Placeholder } from './features/admin/Placeholder';
 import { AdminLogin } from './features/auth/AdminLogin';
+import { DeviceRevoked } from './features/auth/DeviceRevoked';
 import { PinLogin } from './features/auth/PinLogin';
 import { RegisterDevice } from './features/auth/RegisterDevice';
-import { KdsPage, PosPage } from './features/pos/Stations';
+import { KdsPage } from './features/pos/Stations';
+import { OpenShiftPage } from './features/pos/OpenShiftPage';
+import { OrdersPage } from './features/pos/OrdersPage';
+import { PayPage } from './features/pos/pay/PayPage';
+import { ReceiptPage } from './features/pos/receipt/ReceiptPage';
+import { SalesPage } from './features/pos/sales/SalesPage';
+import { PosLayout } from './features/pos/PosLayout';
+import { SellPage } from './features/pos/SellPage';
+import { TablesPage } from './features/pos/TablesPage';
 
 const page = (titleKey: string) => <Placeholder titleKey={titleKey} />;
 
 export const router = createBrowserRouter([
   { path: '/', element: <Home /> },
+  // Public: shown after DEVICE_REVOKED, no session needed (decision #62).
+  { path: '/device-revoked', element: <DeviceRevoked /> },
   {
     element: <BootGate />,
     children: [
@@ -47,7 +58,28 @@ export const router = createBrowserRouter([
   },
   {
     element: <RequireSession amr="pin" roles={['cashier', 'manager', 'owner', 'admin']} />,
-    children: [{ path: '/pos', element: <PosPage /> }],
+    children: [
+      // Receipt: session only (no shift, no POS header) so a reprint works after the shift closes.
+      { path: '/pos/receipt/:invoiceId', element: <ReceiptPage /> },
+      {
+        path: '/pos',
+        element: <PosLayout />,
+        children: [
+          { path: 'shift/open', element: <OpenShiftPage /> },
+          {
+            element: <RequireOpenShift />,
+            children: [
+              { index: true, element: <SellPage /> },
+              { path: 'order/:orderId', element: <SellPage /> },
+              { path: 'tables', element: <TablesPage /> },
+              { path: 'orders', element: <OrdersPage /> },
+              { path: 'pay/:orderId', element: <PayPage /> },
+              { path: 'sales', element: <SalesPage /> },
+            ],
+          },
+        ],
+      },
+    ],
   },
   {
     element: <RequireSession amr="pin" roles={['kitchen', 'manager', 'owner', 'admin']} />,

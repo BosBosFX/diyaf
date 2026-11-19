@@ -7,7 +7,12 @@ import './i18n';
 import { router } from './router';
 import { bootstrapSession } from './lib/session';
 import { initAuthBroadcast } from './lib/api-client';
-import { setDeviceRevokedHandler } from './sync/revoked';
+import {
+  DEVICE_REVOKED_PATH,
+  isRevokedWithUnsyncedOps,
+  setDeviceRevokedHandler,
+  shouldRedirectToRevoked,
+} from './sync/revoked';
 import { startPullScheduler } from './sync/scheduler';
 
 const queryClient = new QueryClient({
@@ -15,10 +20,17 @@ const queryClient = new QueryClient({
 });
 
 initAuthBroadcast();
-setDeviceRevokedHandler(() => void router.navigate('/device-setup', { replace: true }));
+setDeviceRevokedHandler(() => void router.navigate(DEVICE_REVOKED_PATH, { replace: true }));
 // Pulls as soon as bootstrapSession has loaded a device token, then on `online` and every 60 s.
 startPullScheduler();
-void bootstrapSession();
+void bootstrapSession().then(async () => {
+  if (
+    (await isRevokedWithUnsyncedOps().catch(() => false)) &&
+    shouldRedirectToRevoked(router.state.location.pathname)
+  ) {
+    await router.navigate(DEVICE_REVOKED_PATH, { replace: true });
+  }
+});
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

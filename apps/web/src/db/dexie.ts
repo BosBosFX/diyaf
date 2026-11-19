@@ -2,6 +2,7 @@ import Dexie, { type EntityTable, type Table } from 'dexie';
 import type {
   AreaDto,
   BranchDto,
+  CashMovementDto,
   CategoryDto,
   DeviceDto,
   DeviceType,
@@ -9,8 +10,13 @@ import type {
   ItemModifierGroupDto,
   ModifierDto,
   ModifierGroupDto,
+  InvoiceDto,
+  OrderDto,
+  OrderLineWithModifiers,
+  PaymentDto,
   PullEntities,
   PullEntityKey,
+  ShiftDto,
   StaffDto,
   StationDto,
   TableDto,
@@ -64,6 +70,10 @@ export interface MetaMap {
   lastPulledAt: string;
   invoiceChain: InvoiceChain;
   ticketSeq: TicketSeq;
+  /** sync/push.ts fallback lock (no navigator.locks). */
+  pushLease: PushLease;
+  /** ISO time of the last push that got a response. */
+  lastPushedAt: string;
   /** Set once the M0 `diyaf-meta` database was copied in. */
   legacyMigrated: true;
 }
@@ -84,8 +94,14 @@ export interface OutboxRow {
   payload: unknown;
   /** ISO device clock when the op was created. */
   clientTs: string;
+  /** Failed push attempts (not_processed answers and transport errors). */
   attempts: number;
   lastError: { code: string; message: string } | null;
+  /**
+   * Times the server answered `not_processed` with this op at the head of the queue (a healthy
+   * server choking on this op). At PUSH_POISON_LIMIT the op is parked in outboxFailed.
+   */
+  headFailures?: number;
 }
 
 export interface OutboxFailedRow extends OutboxRow {
@@ -94,44 +110,22 @@ export interface OutboxFailedRow extends OutboxRow {
 }
 
 /*
- * DEV row shapes are owned by M2 (OrderDto, PaymentDto, InvoiceDto in @diyaf/shared). Only the
- * indexed fields are pinned here; M2 narrows these types without a schema change.
+ * DEV rows (ARCHITECTURE §5.4.13): the shared DTOs, stored as-is (Dexie row = push payload = read
+ * API shape, decision #43). Order line modifiers are embedded in the `orderLines` row. Only
+ * this device's rows are ever stored here.
  */
-interface DevRow {
-  id: string;
-  [field: string]: unknown;
-}
-export interface LocalShift extends DevRow {
-  deviceId: string;
-  status: 'open' | 'closed';
-  businessDate: string;
-}
-export interface LocalCashMovement extends DevRow {
-  shiftId: string;
-}
-export interface LocalOrder extends DevRow {
-  shiftId: string;
-  status: string;
-  tableId: string | null;
-  businessDate: string;
-  ticketNo: number;
-}
-export interface LocalOrderLine extends DevRow {
-  orderId: string;
-  lineNo: number;
-}
-export interface LocalPayment extends DevRow {
-  orderId: string;
-  invoiceId: string;
-  shiftId: string;
-}
-export interface LocalInvoice extends DevRow {
-  orderId: string;
-  shiftId: string;
-  deviceId: string;
-  counter: number;
-  invoiceNumber: string;
-  businessDate: string;
+export type LocalShift = ShiftDto;
+export type LocalCashMovement = CashMovementDto;
+export type LocalOrder = OrderDto;
+export type LocalOrderLine = OrderLineWithModifiers;
+export type LocalPayment = PaymentDto;
+export type LocalInvoice = InvoiceDto;
+
+/** Cross-tab push mutex used only where the Web Locks API is unavailable (insecure origins). */
+export interface PushLease {
+  owner: string;
+  /** Epoch ms after which the lease may be taken over. */
+  until: number;
 }
 
 // ─────────────────────────────── schema ───────────────────────────────
@@ -280,21 +274,20 @@ export async function clearDeviceBinding(): Promise<void> {
 }
 
 /**
- * Stores whose rows belong to the currently bound device and would be orphaned by a re-bind:
- * outbox ops must be pushed with that device's token (push requires deviceId = auth.deviceId),
- * and DEV rows carry its deviceId and invoice chain.
- * Until M2 defines a per-row "synced" marker, ANY row in these stores blocks a re-bind (the safe
- * choice: a fully synced device that must re-register is cleared via browser storage reset).
+ * Stores that block a re-bind (decision #57): outbox ops must be pushed with the bound device's
+ * token (push requires deviceId = auth.deviceId). Empty outboxes prove every DEV row is on the
+ * server, so DEV rows alone never block; bindDevice clears them.
  */
-export const BIND_BLOCKING_STORES = [
-  'outbox',
-  'outboxFailed',
-  'invoices',
-  'payments',
-  'orders',
-  'orderLines',
+export const BIND_BLOCKING_STORES = ['outbox', 'outboxFailed'] as const;
+
+/** DEV stores: this device's own rows, cleared by a re-bind once the outboxes are empty. */
+export const DEV_STORE_NAMES = [
   'shifts',
   'cashMovements',
+  'orders',
+  'orderLines',
+  'payments',
+  'invoices',
 ] as const;
 
 /** Thrown by bindDevice/assertCanBindDevice when local data belongs to another device binding. */
@@ -334,24 +327,37 @@ export async function assertCanBindDevice(): Promise<void> {
 
 /**
  * Bind this browser to a newly registered device. Clears REF data and the cursor (the new device
- * may belong to another branch) and stores the server's invoice chain for the new device.
- * Refuses (UnsyncedDataError, nothing written) while any BIND_BLOCKING_STORES row exists; this
- * also covers a revoked device whose binding was cleared but whose outbox/DEV rows were kept.
+ * may belong to another branch), the previous binding's DEV rows (all on the server, since the
+ * outboxes are empty) and ticketSeq, and stores the server's invoice chain for the new device
+ * (no chain → the next invoice starts a fresh chain at counter 1 / DEFAULT_PIH).
+ * Refuses (UnsyncedDataError, nothing written) while any outbox/outboxFailed row exists; this
+ * also covers a revoked device whose binding was cleared but whose outbox was kept.
  */
 export async function bindDevice(
   token: string,
   device: DeviceInfo,
   invoiceChain?: InvoiceChain,
 ): Promise<void> {
-  await db.transaction('rw', [...db.refTables(), db.meta, ...BIND_BLOCKING_STORES], async () => {
-    const counts = await blockingCounts();
-    if (counts) throw new UnsyncedDataError(counts);
-    await Promise.all(db.refTables().map((t) => t.clear()));
-    await db.meta.bulkDelete(['pullCursor', 'lastPulledAt'] as MetaKey[]);
-    await db.meta.bulkPut([
-      { key: 'deviceToken', value: token },
-      { key: 'device', value: device },
-      ...(invoiceChain ? [{ key: 'invoiceChain', value: invoiceChain }] : []),
-    ]);
-  });
+  const devTables = DEV_STORE_NAMES.map((n) => db.table(n));
+  await db.transaction(
+    'rw',
+    [...db.refTables(), db.meta, ...BIND_BLOCKING_STORES, ...devTables],
+    async () => {
+      const counts = await blockingCounts();
+      if (counts) throw new UnsyncedDataError(counts);
+      await Promise.all([...db.refTables(), ...devTables].map((t) => t.clear()));
+      await db.meta.bulkDelete([
+        'pullCursor',
+        'lastPulledAt',
+        'ticketSeq',
+        'invoiceChain',
+        'lastPushedAt',
+      ] as MetaKey[]);
+      await db.meta.bulkPut([
+        { key: 'deviceToken', value: token },
+        { key: 'device', value: device },
+        ...(invoiceChain ? [{ key: 'invoiceChain', value: invoiceChain }] : []),
+      ]);
+    },
+  );
 }

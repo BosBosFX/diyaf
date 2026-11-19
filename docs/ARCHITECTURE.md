@@ -43,11 +43,15 @@ npm workspaces, ESM everywhere (`"type": "module"` in every package.json). Runti
 │     ├─ money/                 index.ts, money.test.ts            (M0.5)
 │     ├─ vat/                   index.ts, vat.test.ts              (M0.5)
 │     ├─ id/                    index.ts, id.test.ts               (M0.5)
-│     ├─ zatca/                 qr.ts, hash.ts, invoice-number.ts, *.test.ts   (M2.1)
-│     ├─ order/                 totals.ts, discounts.ts, shift.ts, *.test.ts   (M2.2, M3.3)
+│     ├─ time/                  index.ts: businessDateOf, localDateTimeParts   (M2.2)
+│     ├─ zatca/                 qr.ts, hash.ts, invoice-number.ts, issue.ts, *.test.ts   (M2.1)
+│     ├─ receipt/               labels.ts (bilingual fiscal wording), model.ts (buildReceiptModel)   (M2.1)
+│     ├─ order/                 types, lines, totals, discounts, payments, status, ticket, *.test.ts   (M2.2; shift.ts M3.3)
+│     ├─ internal/              not-implemented.ts (stub marker, not exported)
 │     ├─ posting/               chart-of-accounts.ts, rules.ts, *.test.ts      (M4.1)
 │     └─ schemas/               zod: common.ts, errors.ts, auth.ts, devices.ts, catalog.ts,
-│                               floor.ts, staff.ts, settings.ts, uploads.ts, sync.ts, kds.ts, reports.ts, expenses.ts
+│                               floor.ts, staff.ts, settings.ts, uploads.ts, sales.ts, orders.ts, sync.ts,
+│                               kds.ts, reports.ts, expenses.ts
 ├─ apps/api/
 │  ├─ package.json  tsconfig.json  tsup.config.ts  drizzle.config.ts
 │  ├─ drizzle/                  generated SQL migrations + meta (drizzle-kit generate), committed
@@ -85,7 +89,7 @@ npm workspaces, ESM everywhere (`"type": "module"` in every package.json). Runti
 │     │  ├─ kds/                stream.ts, tickets.ts                                                (M3.1)
 │     │  ├─ shifts/ reports/ expenses/ accounts/ dashboard/                                          (M3, M4)
 │     │  └─ (each module: index.ts = fastify plugin registering routes; service.ts = DB logic; *.test.ts)
-│     ├─ services/posting.ts    runs shared posting rules inside the sync/expense txn (M4.2)
+│     ├─ services/posting.ts    postEvent() hook: no-op in M2 (§5.4.11), shared posting rules inside the sync/expense txn (M4.2)
 │     └─ seed/
 │        ├─ index.ts            `npm run db:seed` (idempotent): demo tenant, branch, owner, staff, CoA
 │        ├─ chart-of-accounts.ts  inserts from @diyaf/shared posting/chart-of-accounts
@@ -102,9 +106,9 @@ npm workspaces, ESM everywhere (`"type": "module"` in every package.json). Runti
       ├─ components/            ui/ (Button, Input, Dialog, Sheet, Badge, NumPad, …), layout/
       ├─ lib/                   api-client.ts (fetch + envelope + auth header), format.ts, sse.ts (fetch-stream SSE reader)
       ├─ stores/                auth-store.ts, device-store.ts, ui-store.ts (Zustand)
-      ├─ db/                    dexie.ts (schema + versions), repos/                                   (M1.3)
-      ├─ sync/                  pull.ts, outbox.ts, push.ts, status-store.ts, use-sync-status.ts       (M1.3, M2.3)
-      ├─ print/                 Receipt80mm.tsx, ShiftReport.tsx, print.css
+      ├─ db/                    dexie.ts (schema + versions), repos/ (+ sales.ts, sales-hooks.ts: the POS seam, §11.5)   (M1.3, M2.3b)
+      ├─ sync/                  pull.ts, outbox.ts, push.ts, scheduler.ts, status.ts (useSyncStatus)   (M1.3, M2.3b)
+      ├─ print/                 ShiftReport.tsx (M3.3); the M2 receipt lives in features/pos/receipt/ (Receipt80mm, QrSvg, print.ts; #83)
       └─ features/
          ├─ auth/               AdminLogin, RegisterDevice, PinPad (user pick + PIN)
          ├─ admin/              settings/, menu/, modifiers/, floor/, staff/, devices/
@@ -177,6 +181,7 @@ devices                                   REF (own row only)
   station_id uuid NULL FK kitchen_stations   KDS filter; NULL = all stations
   token_hash text NOT NULL      sha256 hex of the device token
   token_issued_at timestamptz NOT NULL, last_seen_at timestamptz NULL, revoked_at timestamptz NULL
+  pending_ops integer NULL CHECK >= 0, pending_reported_at timestamptz NULL   last unsynced-op count reported by the device (M2, decision #62; no change_seq bump)
   UNIQUE (tenant_id, code), UNIQUE (token_hash)
 
 refresh_tokens                            (no version/deleted_at/updated_at)
@@ -262,6 +267,7 @@ orders                                    DEV, branch-scoped
   total bigint NOT NULL             gross_total − discount_total (VAT-inclusive, payable)
   vat_total bigint NOT NULL, net_total bigint NOT NULL    CHECK total = net_total + vat_total
   sent_at, billed_at, paid_at, cancelled_at timestamptz NULL; cancel_reason text NULL
+  cancel_approved_by uuid NULL FK users   approver of a cancel after a kitchen send; CHECK: only when cancelled, required when cancelled AND sent_at IS NOT NULL (M2, decision #61)
   business_date date NOT NULL
   INDEX (tenant_id, branch_id, status), INDEX (tenant_id, branch_id, business_date), INDEX (tenant_id, shift_id)
 
@@ -305,6 +311,7 @@ invoices                                  DEV, branch-scoped   (simplified tax i
   type text NOT NULL CHECK IN (simplified,credit_note)
   original_invoice_id uuid NULL FK invoices    required iff credit_note (CHECK)
   credit_reason text NULL                       required iff credit_note
+  approved_by uuid NULL FK users                required iff credit_note (CHECK): the approver whose PIN allowed the refund (M2, decision #45)
   counter integer NOT NULL                      ICV, per device, shared by both types, starts at 1
   invoice_number text NOT NULL                  '<deviceCode>-<counter zero-padded to 6>', e.g. 'P01-000042'
   issued_at timestamptz NOT NULL                device clock; this exact value is encoded in the QR
@@ -426,8 +433,8 @@ Device code assignment: next free `P##`/`K##` per tenant (`P01`, `P02`, …), in
 ### 3.2 Endpoint map M1–M4 (shapes are defined in their milestones; M1 in §3.3)
 - **M1 catalog/admin** (owner|admin, amr=pwd): `GET|PATCH /settings` (tenant + current branch fields), CRUD `/stations`, `/categories`, `/items`, `/modifier-groups`, `/modifier-groups/:id/modifiers`, `PUT /items/:id/modifier-groups` (`{ groups: [{groupId, sortOrder}] }` replaces the set), CRUD `/areas`, `/tables`, `/users` (`pin` and `password` are write-only and hashed server-side), `/devices` (above), `POST /uploads` (multipart image ≤ 2 MB, jpeg/png/webp → `{ url }`, served from `/uploads/*`).
 - **M1.3 sync**: `GET /sync/pull` (device token). See §5.
-- **M2.3 sync**: `POST /sync/push` (device token). See §5.
-- **M2/M3 orders**: `GET /orders/open` (device token, branch open/held/billed orders, full snapshot, used after reconnect), `GET /orders`, `GET /orders/:id`, `GET /invoices`, `GET /invoices/:id` (admin, paginated).
+- **M2.3 sync**: `POST /sync/push` (device token). See §5.3, §5.4 and §3.4.
+- **M2/M3 orders**: `GET /orders/open` (device token, branch open/held/billed orders, full snapshot, used after reconnect), `GET /orders`, `GET /orders/:id`, `GET /invoices`, `GET /invoices/:id` (admin, paginated). Shapes in §3.4.
 - **M3 KDS**: `GET /kds/stream` (device token, SSE; events `ticket`, `ticket_removed`, `kitchen_status`, plus a `: ping` comment every 20s), `GET /kds/tickets?stationId=` (snapshot), `POST /kds/tickets/:orderId/status` (user JWT, role kitchen|manager|admin|owner, `{ stationId: uuid|null, lineIds?: uuid[], status: 'preparing'|'ready' }`). Browsers' `EventSource` cannot send headers, so the web app reads SSE with `fetch` + `ReadableStream` (`lib/sse.ts`). Tokens never go in URLs. Fan-out uses an in-process event bus per branch (decision #22).
 - **M3 shifts**: `GET /shifts`, `GET /shifts/:id` (incl. computed X/Z report). Opening and closing go through sync push.
 - **M4**: `GET /accounts`; CRUD `/expenses` (owner|admin|manager pwd; posts `expense` on create, reversal on delete); reports `GET /reports/{sales-summary,sales-by-item,sales-by-category,payment-methods,vat-return,journal,trial-balance,profit-loss}?from=YYYY-MM-DD&to=YYYY-MM-DD`; `GET /dashboard/summary` (today, orders, average ticket, top items, 7-day trend).
@@ -568,6 +575,25 @@ Algorithm and scoping: see §5.2. DTOs: `tenantDtoSchema`, `branchDtoSchema`, `d
 
 **Devices**: unchanged from §3.1 (`POST /devices`, `GET /devices`, `POST /devices/:id/revoke`). Station `DELETE` checks devices (above).
 
+### 3.4 M2 endpoints
+Schema files: `schemas/sales.ts` (DTOs: `shiftDtoSchema`, `cashMovementDtoSchema`, `orderDtoSchema`, `orderLineDtoSchema`, `orderLineModifierDtoSchema`, `orderLineWithModifiersSchema`, `orderAggregateSchema`, `paymentDtoSchema`, `invoiceDtoSchema`), `schemas/sync.ts` (push), `schemas/orders.ts` (reads). One DTO tier for device-owned rows: the same shape lives in Dexie, travels in push payloads and is returned by reads (decision #43).
+
+| Method/path | Auth | Request | Response | Errors |
+|---|---|---|---|---|
+| `POST /sync/push` | device token, `deviceType = 'pos'` | body `pushRequestSchema` (1..50 ops, body limit 1 MiB) | `200 pushResponseSchema`: one `OpResult` per op, same order | `400 VALIDATION_FAILED` (bad envelope, duplicate `opId`s, body over 1 MiB: Fastify's 413 is mapped to 400 by the errors plugin), `401 UNAUTHENTICATED`/`DEVICE_REVOKED`, `403 FORBIDDEN` (user token or KDS device), `403 TENANT_MISMATCH` (`deviceId` ≠ token), `5xx` only when the request fails before op processing starts (auth/DB unreachable); once the op loop runs the answer is always `200`, even if every op is `not_processed` (decision #78 supersedes #73) |
+| `GET /orders/open` | device token (pos or kds) | – | `200 openOrdersResponseSchema` | 401, `403 FORBIDDEN` (user token) |
+| `GET /orders` | BO | query `ordersQuerySchema` | `200 ordersPageSchema` | 404 (branch), 403 `branch_scope`, 400 (bad cursor) |
+| `GET /orders/:id` | BO | – | `200 orderDetailSchema` | 404 |
+| `GET /invoices` | BO | query `invoicesQuerySchema` | `200 invoicesPageSchema` | 404 (branch), 403 `branch_scope`, 400 (bad cursor) |
+| `GET /invoices/:id` | BO | – | `200 invoiceDetailSchema` | 404 |
+
+- **Push**: per-op outcomes are never HTTP errors. Op error codes are `SYNC_OP_ERROR_CODES` (strings on the wire). The algorithm and the per-op table are in §5.3 and §5.4.10. Ops are validated in two levels: the request schema checks only the envelope, then each op is validated with `syncOpSchema`, so one bad op is rejected alone and never blocks the batch (decision #44).
+- **`/orders/open`**: every live order of the device's branch with status open/held/billed, from **all** devices, with live lines and modifiers, unpaginated, ordered by `created_at`. Nothing in M2 writes these to Dexie (§5.4.13). Consumers arrive in M3 (cross-device table occupancy, reconnect snapshot).
+- **Admin reads**: tenant-scoped, branch via `resolveBranchId` (`?branchId=`), live rows. Keyset on `id DESC` (UUIDv7 ⇒ newest first); cursor `'v1:<last id>'`; a malformed cursor → `400 VALIDATION_FAILED`. `from`/`to` filter `business_date` inclusively. `:id` routes → 404 for another tenant, or another branch for a branch-bound actor. `lineCount`/`invoiceNumber`/`tableName`/`deviceCode`/`chainOk` come from joins. No back-office screen uses these in M2 (e2e and M4 do).
+- **`DELETE /tables/:id`** (M1 route) now also returns `409 CONFLICT has_dependants { dependants: { orders: n } }` while live orders with status open/held/billed reference the table.
+- **Devices (M2 change)**: `GET /devices` → `{ items: DeviceAdminDto[] }` and `POST /devices/:id/revoke` → `DeviceAdminDto` (`deviceAdminDtoSchema` = DeviceDto + `pendingOps: number | null`, `pendingReportedAt: string | null`). Pull and `/device/me` keep the plain `DeviceDto`. Pull and push read the `x-diyaf-pending-ops` header (§5.4.12).
+- **Migration**: `invoices.approved_by`, `orders.cancel_approved_by`, `devices.pending_ops`, `devices.pending_reported_at` (+ their CHECKs) were added to the Drizzle schema in M2.0. backend-dev runs `npm run db:generate` in M2.3a.
+
 ---
 
 ## 4. Auth
@@ -641,27 +667,133 @@ type OpResult = {
 };
 type PushResponse = { results: OpResult[]; serverTime: string };
 ```
-**Payloads** (all ids client-generated; tenant/branch/device are taken from the token):
+**Payloads** (all ids client-generated; tenant/branch/device are taken from the token). zod: `shiftOpenPayloadSchema`, `shiftClosePayloadSchema`, `cashMovementCreatePayloadSchema`, `orderUpsertPayloadSchema`, `orderSettlePayloadSchema`, `orderRefundPayloadSchema`, combined in `syncOpSchema` (discriminated by `action`, whose values are unique; `entity` must match):
 | entity.action | payload |
 |---|---|
-| `shift.open` | `{ id, businessDate, openedBy, openedAt, openingFloat }` |
-| `shift.close` | `{ id, closedBy, closedAt, expectedCash, countedCash, variance, zSummary, version }` → server posts `shift_variance` if ≠ 0 |
-| `cash_movement.create` | `{ id, shiftId, userId, type, amount, reason, businessDate, createdAt }` → posts `cash_in`/`cash_out` |
-| `order.upsert` | full aggregate `{ order: OrderDto, lines: (OrderLineDto & { modifiers: OrderLineModifierDto[] })[] }`, including `version`. Used for create/edit/send/hold/bill/cancel (status `open`/`held`/`billed`/`cancelled`) |
-| `order.settle` | `{ order (status 'paid', full aggregate as above), payments: PaymentDto[] (kind 'payment'), invoice: InvoiceDto (type 'simplified') }` → applied atomically, posts `sale` |
-| `order.refund` | `{ orderId, orderVersion, invoice: InvoiceDto (credit_note), payments: PaymentDto[] (kind 'refund'), approvedBy }` → order status `refunded`, posts `refund` |
+| `shift.open` (M2) | `{ id, businessDate, openedBy, openedAt, openingFloat }` |
+| `shift.close` (M3.3) | `{ id, closedBy, closedAt, expectedCash, countedCash, variance, zSummary, version }` → server posts `shift_variance` if ≠ 0 |
+| `cash_movement.create` (M3.3) | `{ id, shiftId, userId, type, amount, reason, businessDate, createdAt }` → posts `cash_in`/`cash_out` |
+| `order.upsert` | full aggregate `{ order: OrderDto, lines: OrderLineWithModifiers[] }`, including `version`. Used for create/edit/send/hold/resume/bill/reopen/cancel (status `open`/`held`/`billed`/`cancelled`). A cancel of a sent order carries `order.cancelApprovedBy` |
+| `order.settle` | `{ order: OrderDto (status 'paid'), lines, payments: PaymentDto[] (kind 'payment'), invoice: InvoiceDto (type 'simplified') }`: the aggregate flattened into the payload (same `order`/`lines` keys as upsert, decision #46) → applied atomically, posts `sale` |
+| `order.refund` | `{ orderId, orderVersion, invoice: InvoiceDto (credit_note, with `approvedBy`), payments: PaymentDto[] (kind 'refund') }` → order status `refunded`, posts `refund`. The approver travels as `invoice.approvedBy` (decision #45) |
 
 **Server algorithm**, ops processed sequentially in array order:
 1. Look up `sync_ops (device_id, op_id)`. If found → return `duplicate` (for an earlier `rejected`, return `rejected` again with the same error).
-2. Validate the payload (zod) and ownership (`assertOwned` for itemId, tableId, userIds, shiftId, …). On failure → in a separate small transaction, insert `sync_ops(status 'rejected')` and return `rejected`.
-3. In **one DB transaction**: apply the op, run server posting (M4), insert `sync_ops(status 'applied'|'stale')`, then emit SSE events after commit.
-4. **Versioning** for `order.upsert`: apply only if `payload.order.version > stored.version`, else `stale` (the client treats it as success). Lines missing from the snapshot are soft-deleted. `kitchen_status` and `preparing_at`/`ready_at` are **server-owned**: an upsert sets `kitchen_status` only on the transition `pending → new` (line `sentAt` present) and never otherwise.
-5. **Invoices**: always accepted (fiscal documents are never rejected for chain issues). The server compares with `invoice_counters`: if `counter ≠ last_counter + 1` or `previous_hash ≠ last_hash`, set `chain_ok = false`. It then advances the counter to `max(last_counter, counter)` and records `last_hash`.
-6. On an unexpected/transient error (DB down, deadlock), stop. That op and all later ones return `not_processed`, and the client retries the batch later.
+2. Validate the op with `syncOpSchema` (unknown entity/action → `UNKNOWN_OP`; zod failure → `VALIDATION_FAILED`, message = first issue `path: message`). Until M3.3, `shift.close` and `cash_movement.create` are also rejected `UNKNOWN_OP` ("not supported yet", decision #69). On failure → in a separate small transaction, insert `sync_ops(status 'rejected')` and return `rejected`.
+3. In **one DB transaction**: lock the affected row (order/shift `FOR UPDATE`; for fiscal ops also the device's `invoice_counters` row), run the state, ownership and integrity checks of §5.4.10/§5.4.12, apply the op, call the posting hook (§5.4.11), insert `sync_ops(status 'applied'|'stale')`, then emit SSE events after commit (M3). A business-rule failure rolls back and is recorded as in step 2.
+4. **Versioning** for `order.upsert`: apply only if `payload.order.version > stored.version`, else `stale` (the client treats it as success). Lines missing from the snapshot are soft-deleted (deletions are applied before inserts, because of the live `(order_id, line_no)` unique index). `kitchen_status` and `preparing_at`/`ready_at` are **server-owned**: an upsert sets `kitchen_status` only on the transition `pending → new` (line `sentAt` present) and never otherwise.
+5. **Invoices**: always accepted (fiscal documents are never rejected for chain issues). The server compares with `invoice_counters`: if `counter ≠ last_counter + 1` or `previous_hash ≠ last_hash`, set `chain_ok = false`. If `counter > last_counter` it sets `last_counter = counter`, `last_hash = hash`, `last_invoice_id = id`; an older counter arriving late never moves the mirror back. The only fiscal rejection is `INVOICE_CONFLICT` (the `(device, counter)` or number is already taken by another invoice id, which cannot be stored).
+6. **Error classification (decision #77)**. An error thrown while applying an op is either:
+   - **transient** → stop: that op and all later ones return `not_processed`, the client retries later. Transient = a connection-level error (no SQLSTATE and a Node/pg connection error: `ECONNREFUSED`, `ECONNRESET`, `ETIMEDOUT`, `EPIPE`, pool connect timeout, "Connection terminated") or SQLSTATE class `08` (connection), `40001` (serialization), `40P01` (deadlock), `55P03` (lock not available), class `53` (resources), `57` (operator intervention, e.g. shutdown), `58` (system/IO). Helper `isTransientError(err)` in `routes/sync/push-support.ts`;
+   - **deterministic** (everything else) → the op alone is `rejected` and recorded, the batch continues: SQLSTATE class `22` (data, e.g. a NUL byte) or `23` (integrity, #71) → `VALIDATION_FAILED` ("invalid data: <code>" / "constraint violated: <constraint>"); any other exception from the handler (a bug) → `INTERNAL_OP_ERROR` with a safe message (`internal error, request <requestId>`; no stack or SQL) and an `error`-level log with opId and stack.
+   A rejected op parks in the device's `outboxFailed` (visible, with Retry), so no deterministic failure can jam the queue.
 
 **Ordering guarantees**: the client pushes outbox ops in creation order (UUIDv7 `opId` order), with **one push in flight per device** (Web Locks API `navigator.locks.request('diyaf-push')`). It removes an outbox row only on `applied | duplicate | stale`. It moves a `rejected` row to an `outboxFailed` store that the UI shows (pending/failed counter). The server applies within a batch in order. Across devices there is no ordering, because each device owns its own rows. In MVP an order is editable only on the device that created it.
 
-**Dexie (M1.3/M2.3 own the full schema), minimum requirements**: REF stores mirror the `entities` keys (the `tables` store keeps that name, but code accesses it as `db.diningTables`, a getter for `db.table('tables')`, because Dexie reserves `db.tables` for its list of all stores); DEV stores are `shifts, cashMovements, orders, orderLines, payments, invoices`; plus `outbox` (`opId` PK, entity, action, payload, clientTs, attempts, lastError) and `outboxFailed`; plus `meta` (`deviceToken`, `device`, `pullCursor`, `invoiceChain {lastCounter, lastHash}`, `ticketSeq`). A sale writes order + payments + invoice + `invoiceChain` + outbox row in **one Dexie transaction**.
+**Dexie (M1.3/M2.3 own the full schema), minimum requirements**: REF stores mirror the `entities` keys (the `tables` store keeps that name, but code accesses it as `db.diningTables`, a getter for `db.table('tables')`, because Dexie reserves `db.tables` for its list of all stores); DEV stores are `shifts, cashMovements, orders, orderLines, payments, invoices`; plus `outbox` (`opId` PK, entity, action, payload, clientTs, attempts, lastError) and `outboxFailed`; plus `meta` (`deviceToken`, `device`, `pullCursor`, `invoiceChain {lastCounter, lastHash}`, `ticketSeq`). A sale writes order + payments + invoice + `invoiceChain` + outbox row in **one Dexie transaction**. M2 row types and rules: §5.4.13.
+
+### 5.4 Sales rules (M2)
+Pure logic lives in `@diyaf/shared` (`order/`, `zatca/`, `receipt/`, `time/`); the web sales repo (`apps/web/src/db/repos/sales.ts`) orchestrates it in Dexie transactions; the server re-validates on push.
+
+#### 5.4.1 Order status machine
+`ORDER_TRANSITIONS` in `shared/order/status.ts`:
+| From | To | Repo call | Notes |
+|---|---|---|---|
+| (draft) | `open` / `held` / `billed` | `saveOrder` / `sendToKitchen` / `holdOrder` / `billOrder` | first persist; ticket number allocated |
+| `open` | `held` | `holdOrder` | held orders are read-only |
+| `held` | `open` | `resumeOrder` | |
+| `open` | `billed` | `billOrder` | `billedAt` set; table shows "awaiting payment" |
+| `billed` | `open` | `reopenOrder` | `billedAt` cleared, editable again |
+| `open`, `billed` | `paid` | `settleOrder` | via `order.settle` |
+| `open`, `held`, `billed` | `cancelled` | `cancelOrder` | reason required; before payment only; **manager PIN required iff the order was ever sent to the kitchen** (`order.sentAt` set) → `order.cancelApprovedBy` (decision #61) |
+| `paid` | `refunded` | `refundOrder` | manager PIN; via `order.refund` |
+
+`cancelled` and `refunded` are terminal. Lines, header and discounts change only in `open`.
+**Who**: every transition happens on the device that created the order (`order.deviceId`), by any signed-in POS user (`POS_ROLES`). Other devices never edit it (MVP; decision #47). The server does not replay the machine: it trusts the device for its own orders and only refuses writes into a terminal or settled order (§5.4.10).
+
+#### 5.4.2 Business date
+`shift.businessDate = businessDateOf(shift.openedAt, tenant.timezone)` (Asia/Riyadh, shared `time/`). Every order, payment, invoice and cash movement created in that shift copies the **shift's** businessDate, even after midnight. A credit note uses the businessDate of the shift open when it is issued, not the original sale's (decision #48).
+
+#### 5.4.3 Versions and persistence
+- The cart is an in-memory draft until its first persist (§11.3). From then on, every repo mutation does `version = stored.version + 1` and enqueues exactly one op carrying the full aggregate. Pending, not-in-flight `order.upsert` ops of the same order may be coalesced.
+- `expectedVersion` on every mutation guards against a stale screen (two tabs) → `STALE_ORDER`.
+- Orders carry snapshots (names, prices, station, VAT rate). The server never re-prices from the catalog; snapshots are authoritative (items may have changed or been deleted while offline).
+
+#### 5.4.4 Kitchen send
+- A line is `pending` (sentAt null) until sent. `sendToKitchen` sets `sentAt = now`, `kitchenStatus = 'new'` on every pending line and `order.sentAt` if null, in one version bump. The device writes only `pending` or `new`; `preparing`/`ready` and their timestamps come from the server (M3) and are copied, never changed, by the device.
+- Sent lines cannot be edited (qty, modifiers, note). They can be removed (soft-deleted server-side; the KDS drops them in M3). To change a sent item, remove it and add a new line.
+- `settleOrder` auto-sends any pending lines, so a pay-first takeaway reaches the kitchen (decision #56).
+- Line numbers: new lines take `max(lineNo) + 1` of the current lines (`nextLineNo`).
+
+#### 5.4.5 Ticket numbers
+Per device, reset per shift: `meta.ticketSeq = { shiftId, last }`, reset to `{ shiftId, last: 0 }` by `openShift`, advanced by `nextTicketSeq` when a draft is first persisted. Cancelled orders keep their number. Displayed as `formatTicketLabel(deviceCode, ticketNo)` = `'P01-7'`.
+
+#### 5.4.6 Discounts and manager approval
+- Line discount: `percent` (bp of the line gross) or `amount` (halalas, ≤ gross), with a reason. Order discount: same types on the base `Σ (gross − lineDiscount)`; percent → `percentOf(base, bp)`; allocated to lines with `allocateProportionally` by `gross − lineDiscount`; then VAT per line (algorithm in `shared/order/totals.ts`). Order VAT = Σ rounded line VAT, which may exceed `splitVatInclusive(order total)` by at most ⌊n/2⌋ halalas for n lines (decision #75).
+- **Approval rule** (`requiresManagerApproval`): `discountTotal × 10000 > discountApprovalBp × grossTotal`, i.e. **all** discounts (line + order) as a share of the order gross, strictly above the tenant threshold (default 1000 = 10 %; exactly 10 % needs no approval). The approver is any active owner/admin/manager (`APPROVER_ROLES`) who enters their PIN in the manager-PIN dialog (local bcrypt, §4); their id goes to `order.discountApprovedBy`. The cart clears `discountApprovedBy` whenever any discount changes.
+- The repo enforces the rule on every persist and on settle (`APPROVAL_REQUIRED`). The server checks only that `discountApprovedBy`, when set, is an approver-role user of the tenant/branch (`USER_NOT_ALLOWED`); it does **not** re-apply the threshold, because the setting may change while a device is offline (decision #49).
+
+#### 5.4.7 Payments
+`planPayments(total, tenders)`: cards first (each ≤ amount still due, no change from card), then at most one cash tender (applied = min(tendered, due), change = tendered − applied). Σ payment amounts = order total exactly. Cash rows store `tendered` and `changeGiven` (`tendered = amount + changeGiven`); card rows may store a `reference`. A zero-total order (100 % discount) settles with **no** payment rows (decision #60). No partial payments across devices.
+
+#### 5.4.8 Refunds (credit notes)
+- Full refunds only, of a `paid` order, on the **device that settled it**, from its local Dexie data (works offline). Requires an open shift on that device, a reason, and a manager PIN (`invoice.approvedBy`).
+- The credit note takes the **next counter on that device's chain** (shared with invoices), `shiftId`/`businessDate` of the **current** shift, `originalInvoiceId` = the order's simplified invoice, totals and lines equal to the original (positive amounts).
+- Refund payments mirror the original payments (`planRefundPayments`): same methods and applied amounts (cash refunds the applied amount, not the tendered cash), `kind 'refund'`, `invoiceId` = the credit note.
+- Order → `refunded`, version + 1, op `order.refund`. A second refund is impossible (`UNIQUE (tenant_id, original_invoice_id) WHERE credit_note`).
+
+#### 5.4.9 Shifts
+- **Open (M2)**: offline-capable; one open shift per **device** (not per user: cashiers switch with their PIN and the shift continues); any POS role; opening float 0..100,000 SAR. The POS refuses sale actions without one (`NO_OPEN_SHIFT`, route guard §11.1).
+- **Close (M3.3, contract)**: allowed only when the device has no active (open/held/billed) orders, so every order belongs to an open shift when it is pushed.
+
+#### 5.4.10 Server outcome per op
+Checks run inside the op transaction after locking (§5.3 step 3). `stale` returns `serverVersion` where a version exists.
+| Op | applied | stale | rejected (code) | chain |
+|---|---|---|---|---|
+| `shift.open` | id new and no other open shift for the device | a shift with this id exists | `SHIFT_ALREADY_OPEN`; `USER_NOT_ALLOWED` (openedBy) | – |
+| `shift.close` (M3.3) | shift open, `version > stored` | already closed or `version ≤ stored` | `DEVICE_MISMATCH`, `NOT_FOUND`, `USER_NOT_ALLOWED` | – |
+| `cash_movement.create` (M3.3) | id new | id exists | `SHIFT_NOT_OPEN`, `DEVICE_MISMATCH`, `USER_NOT_ALLOWED` | – |
+| `order.upsert` | id new (insert), or `version > stored` and stored status active | `version ≤ stored.version` | `DEVICE_MISMATCH` (other device's order or payload branch/device ≠ token); `INVALID_TRANSITION` (stored status paid/refunded/cancelled and `version > stored`); `SHIFT_NOT_OPEN`; `NOT_FOUND`; `USER_NOT_ALLOWED`; `TOTALS_MISMATCH` | – |
+| `order.settle` | stored order absent or active, invoice id new; order row overwritten with the paid snapshot, lines diffed, payments + invoice inserted | the invoice id is already stored for this order | `INVALID_TRANSITION` (stored is cancelled/refunded, or paid with another invoice); `INVOICE_CONFLICT`; `INVOICE_NUMBER_MISMATCH`; plus every upsert code, except that user role/branch/active failures are warnings (#80) | `chain_ok` computed (+ hash recompute, #82) |
+| `order.refund` | stored status `paid`; credit note id new; `originalInvoiceId` = the order's simplified invoice; credit-note totals = original's | the credit note id is already stored | `INVALID_TRANSITION` (not paid); `NOT_FOUND` (original invoice); `USER_NOT_ALLOWED` (a user ref not in the tenant; role/branch/active changes are warnings, #80); `SHIFT_NOT_OPEN` (credit note's shift); `VALIDATION_FAILED` (totals ≠ original); `INVOICE_CONFLICT`; `INVOICE_NUMBER_MISMATCH` | `chain_ok` computed (+ hash recompute, #82) |
+
+- **Integrity (decision #50)**: zod checks the arithmetic invariants (sums and identities); then for `order.upsert` and `order.settle` the server runs shared `orderAggregateIssues(aggregate)` (recompute discounts, allocation, per-line VAT) → `TOTALS_MISMATCH` if non-empty. Both sides run the same shared code, so a mismatch means a bug or tampering, and it surfaces in the device's failed counter.
+- **Order writes**: payload `version` and `createdAt` are stored as sent; `updated_at` is the server clock. Kitchen fields per §5.3 step 4. For the order row the device is authoritative for everything except kitchen fields.
+
+#### 5.4.11 Server posting hook and M4 backfill
+- M2.3a creates `apps/api/src/services/posting.ts`:
+  ```ts
+  export type PostingEvent =
+    | { sourceType: 'sale' | 'refund'; invoiceId: string }
+    | { sourceType: 'cash_in' | 'cash_out'; cashMovementId: string }
+    | { sourceType: 'shift_variance'; shiftId: string };
+  /** M2: returns immediately. M4.2: builds the entry with shared post() and inserts it ON CONFLICT DO NOTHING. */
+  export async function postEvent(tx: Tx, auth: { tenantId: string; branchId: string }, event: PostingEvent): Promise<void>;
+  ```
+  Push handlers call it inside the op transaction after their writes: `settle` → `sale`, `refund` → `refund` (M3.3: cash movements, shift variance).
+- Post-commit events: push handlers return events that `push` emits after commit on the in-process branch bus `apps/api/src/services/events.ts` (decision #74); M3.1's SSE stream subscribes to it.
+- **Backfill (M4.2)**: invoices synced before posting existed have no journal entry. M4.2 adds `npm run db:backfill-postings`, which selects every source (invoices, cash movements, closed shifts with variance ≠ 0) with no `journal_entries` row for `(tenant_id, source_type, source_id)` (anti-join), oldest first, and posts each in its own transaction. It is idempotent (the unique key) and safe to rerun; the reset/seed scripts call it.
+
+#### 5.4.12 Server ownership checks (push)
+- Payload `branchId`/`deviceId` (order, lines, payments, invoice) must equal the token's → `DEVICE_MISMATCH`. An existing order/shift with another `device_id` → `DEVICE_MISMATCH`.
+- These checks are dedicated push helpers (`routes/sync/push-support.ts`), not `assertOwned`, because they must accept soft-deleted referenced rows (decision #72).
+- `shiftId`: this device's shift with status `open` → else `SHIFT_NOT_OPEN`; another device's shift → `DEVICE_MISMATCH`; not in the tenant → `NOT_FOUND`.
+- `itemId`, `modifierId`, `groupId`: exist in the tenant (soft-deleted allowed). `tableId`: exists in the tenant and the device's branch (soft-deleted allowed) → `NOT_FOUND`.
+- User refs (`openedBy`, `createdBy`, `receivedBy`, `userId`, `closedBy`): exist in the tenant with `branch_id` null or the device's branch; soft-deleted/inactive users are accepted (orders taken offline before a deactivation must sync) → `USER_NOT_ALLOWED`. Approver refs (`discountApprovedBy`, `invoice.approvedBy`): additionally role ∈ `APPROVER_ROLES`.
+- **Fiscal ops are soft on user state (decision #80)**. For `order.settle` and `order.refund`, every user ref in the payload (order `createdBy`, `discountApprovedBy`, invoice/payment `receivedBy`, credit-note `approvedBy`) must still **exist in the tenant** (any branch, soft-deleted allowed) → otherwise `USER_NOT_ALLOWED` (tenancy is never relaxed). Branch, role, approver-role, POS-role and active checks become **warnings**: the op is applied and the server appends `{ code, field, userId }` to `sync_ops.result.warnings` and logs at `warn` level. Codes: `USER_OTHER_BRANCH`, `APPROVER_ROLE_CHANGED`, `USER_ROLE_CHANGED`, `USER_INACTIVE`. Warnings are server-side only (not in `OpResult`). Non-fiscal ops (`order.upsert` incl. cancel, `shift.open`) keep the hard checks below.
+- **Refund consistency (decision #81)**: hard: `originalInvoiceId` is this order's simplified invoice, and credit-note totals equal the original's (`VALIDATION_FAILED`). Warnings (applied anyway): refund payments do not mirror the original payments' methods and amounts as a multiset (`REFUND_METHODS_DIFFER`); for settle and refund, the document's `businessDate` ≠ its shift's `business_date` (`BUSINESS_DATE_MISMATCH`).
+- **Invoice number and hash (decision #82)**: for settle and refund, `invoiceNumber` must equal `formatInvoiceNumber(<token device's code>, counter)`, else `rejected INVOICE_NUMBER_MISMATCH` (a number that doesn't match its device and counter isn't a valid fiscal document and could take another invoice's number). The server recomputes `computeInvoiceHash({ invoice, lines, payments })` from the payload; on a mismatch it stores the invoice with `chain_ok = false` and the warning `HASH_MISMATCH` (never rejects). New op codes `INTERNAL_OP_ERROR` and `INVOICE_NUMBER_MISMATCH` are added to `SYNC_OP_ERROR_CODES`.
+- `order.cancelApprovedBy` (on an `order.upsert` with status `cancelled`): role ∈ `APPROVER_ROLES`, same tenant, `branch_id` null or the device's branch, **live and active** (user-confirmed rule; a cancel approved by a manager deactivated before the push is rejected `USER_NOT_ALLOWED`). zod already requires it iff `status = 'cancelled'` and `sentAt` is set; the DB CHECK `orders_cancel_approval_check` mirrors that.
+- Request header `x-diyaf-pending-ops` (`PENDING_OPS_HEADER`) on pull and push: a non-negative integer (else ignored) stored in `devices.pending_ops` + `pending_reported_at = now()` without bumping `change_seq` (bookkeeping, like `last_seen_at`). For a push the stored value is `header − (ops answered applied|duplicate|stale)`, min 0 (decision #62).
+
+#### 5.4.13 Dexie in M2 (offline-sync-engineer)
+- Row types narrow to the shared DTOs without a schema version bump: `shifts: ShiftDto`, `cashMovements: CashMovementDto`, `orders: OrderDto`, `orderLines: OrderLineWithModifiers` (modifiers embedded; there is no modifiers store), `payments: PaymentDto`, `invoices: InvoiceDto`. Existing indexes cover every repo read.
+- DEV stores contain only **this device's** rows. Other devices' orders (`/orders/open`) are never written to Dexie.
+- **Bind guard relaxed (decision #57)**: an empty `outbox` and `outboxFailed` means every DEV row is on the server, so only those two stores block a re-bind (`BIND_BLOCKING_STORES`). `bindDevice` then clears the DEV stores, `ticketSeq` and `invoiceChain` in the same transaction and stores the new device's `invoiceChain` if the server sent one (otherwise the next invoice starts at counter 1 / `DEFAULT_PIH`, decision #67). No per-row "synced" flag is needed.
+- Push client: one push in flight (`navigator.locks` `'diyaf-push'`, or a Dexie lease in `meta.pushLease` (60 s) where Web Locks are unavailable, decision #65), batches of ≤ 50 ops in `opId` order (every new `opId` is generated above the outbox's highest key, decision #66); triggered after every repo commit (debounced), on `online`, on start, and every 15 s while `pending > 0` (exponential backoff on transport errors, max 5 min). `applied|duplicate|stale` → delete the outbox row; `rejected` → move it to `outboxFailed` with the error; `not_processed`/transport error → keep it and increment `attempts`. Poison control: the head op is parked as `RETRY_LIMIT` after 5 server-answered `not_processed` in a row (decision #63). Only `not_processed` inside a `200` response counts; 5xx responses (even with an error envelope) and network errors never count, because a DB outage answers 5xx from the auth hook and must not park good ops. With server-side classification (#77) and always-200 (#78) this is a safety net, not the main defence (decision #79); a 400/413 to a batch is bisected down to the single culprit op, parked as `REQUEST_REJECTED` (decision #64). A pull follows each successful push. `useSyncStatus` fields `pending`/`failed` are kept live from the two stores (§11.4).
+- `401 DEVICE_REVOKED` during push: the binding is cleared as for pull, the outbox is kept (never wiped), and the app navigates to the public route `/device-revoked` (no login needed, decision #68), a blocking screen: when `salesRepo.getUnsyncedCounts().sales > 0` it reads "N unsynced sales are stuck on this device; contact your admin" (plus the op count), otherwise the normal re-register prompt. Re-registration stays blocked by the bind guard while those rows exist. Recovery of unsynced data on a revoked device is post-MVP (decision #62).
+- Every pull and push request carries `x-diyaf-pending-ops: <outbox + outboxFailed rows>`.
+- **Admin warning before revoke (M2, frontend-dev + backend-dev)**: `GET /devices` and `POST /devices/:id/revoke` return `deviceAdminDtoSchema` (= DeviceDto + `pendingOps`, `pendingReportedAt`). The Devices page's revoke confirmation shows a warning when `pendingOps > 0` ("N unsynced operations as of <pendingReportedAt>") and an "unknown" warning when `pendingReportedAt` is null or older than 10 minutes (the device may have taken sales offline since; `lastSeenAt` is shown). Revoke stays allowed: the warning informs, it doesn't block.
 
 ---
 
@@ -741,7 +873,54 @@ Pure function `post(event) -> JournalEntryDraft` that throws if the entry is unb
 
 ## 9. ZATCA
 - Phase 1 QR: TLV (tags 1–5) in `packages/shared/src/zatca/qr.ts`, tested against known vectors. Tag 3 is `issued_at` in ISO-8601. Tags 4 and 5 are `total` and `vat_total` formatted as `'123.45'`.
-- Hash: SHA-256 of the canonical invoice payload (`hash_scheme 'json-v1'`, defined in M2.1), PIH chained per device, first PIH = `DEFAULT_PIH`. Counter (ICV) and chain live on the device. The server mirrors them in `invoice_counters` and flags breaks (`chain_ok`).
+- Hash: SHA-256 of the canonical invoice payload (`hash_scheme 'json-v1'`, §9.1), PIH chained per device, first PIH = `DEFAULT_PIH`. Counter (ICV) and chain live on the device. The server mirrors them in `invoice_counters` and flags breaks (`chain_ok`).
+- `issueInvoice(chain, input) → { invoice, nextChainState }` (`shared/zatca/issue.ts`) is the only code that assigns counter, number, PIH, hash and QR (decision #51).
+
+### 9.1 Canonical payload `json-v1`
+`hash = base64(SHA-256(UTF-8(canonicalInvoiceJson(input))))`: standard base64 with padding of the raw 32-byte digest (44 chars), the same form as a ZATCA invoice hash. `previousHash` of counter 1 is `DEFAULT_PIH`.
+
+**Serialisation**: one JSON object, keys exactly in the order below, no whitespace, built as an object literal in that order and serialised with `JSON.stringify` (ECMA-262 escaping; no Unicode normalisation; ids lower-case as stored). Money, counts and rates are JSON **integers** (halalas, bp). Absent optional values are `null`, never omitted.
+
+| # | Key | Value |
+|---|---|---|
+| 1 | `scheme` | `"json-v1"` |
+| 2 | `id` | invoice id (the ZATCA UUID) |
+| 3 | `type` | `"simplified"` \| `"credit_note"` |
+| 4 | `invoiceNumber` | `"P01-000042"` |
+| 5 | `counter` | integer |
+| 6 | `issuedAt` | `formatZatcaTimestamp(issuedAt)`: UTC, whole seconds, `"YYYY-MM-DDTHH:mm:ssZ"` (same string as QR tag 3) |
+| 7 | `businessDate` | `"YYYY-MM-DD"` |
+| 8 | `sellerName` | snapshot (tenant `nameAr`) |
+| 9 | `sellerVatNumber` | 15 digits |
+| 10 | `orderId` | |
+| 11 | `originalInvoiceId` | credit note: the original invoice id; else `null` |
+| 12 | `creditReason` | credit note: the reason; else `null` |
+| 13 | `currency` | `"SAR"` |
+| 14–18 | `grossTotal`, `discountTotal`, `netTotal`, `vatTotal`, `total` | integers |
+| 19 | `lines` | array sorted by `lineNo` ascending; each `{lineNo, itemId, nameAr, nameEn, qty, unitPrice, modifiersUnitTotal, modifiers, gross, lineDiscount, orderDiscountShare, vatRateBp, net, vat, total}` in that key order; `modifiers` sorted by `modifierId` ascending, each `{modifierId, nameAr, nameEn, priceDelta, qty}` |
+| 20 | `payments` | this document's payments sorted by payment `id` ascending, each `{method, amount}` |
+| 21 | `previousHash` | PIH (base64) |
+
+Not hashed: `hash`, `qrBase64`, `hashScheme` (implied by `scheme`), `chainOk`, `approvedBy`, `receivedBy`, `shiftId`, notes and discount reasons.
+**Credit notes** differ only in: `type`, their own `counter`/`invoiceNumber`/`issuedAt`/`businessDate`, `originalInvoiceId` and `creditReason` set, `payments` = the refund payments, and `previousHash` = the chain head at issue time. `lines` and totals are the original order's (positive).
+
+**Worked example** (counter 1, so PIH = `DEFAULT_PIH`). Chicken shawarma 18.00 SAR + extra cheese 3.00 SAR, qty 2 → gross 4200; 10 % order discount → 420 (exactly the default threshold, so no approval needed); total 3780; VAT = round(3780 × 1500 / 11500) = round(493.04) = 493; net 3287. Paid 20.00 by card and 20.00 cash (applied 17.80, change 2.20). The canonical string (shown wrapped here; the real string is one line with no whitespace between tokens):
+```
+{"scheme":"json-v1","id":"01936a4e-8f00-7c3a-9b2e-5d1f0a7c4e21","type":"simplified","invoiceNumber":"P01-000001",
+"counter":1,"issuedAt":"2026-11-19T15:04:05Z","businessDate":"2026-11-19","sellerName":"مطعم ضياف",
+"sellerVatNumber":"300000000000003","orderId":"01936a4d-1a20-7e11-8c40-2b7d9e3f6a10","originalInvoiceId":null,
+"creditReason":null,"currency":"SAR","grossTotal":4200,"discountTotal":420,"netTotal":3287,"vatTotal":493,"total":3780,
+"lines":[{"lineNo":1,"itemId":"01935f00-0000-7000-8000-000000000101","nameAr":"شاورما دجاج","nameEn":"Chicken Shawarma",
+"qty":2,"unitPrice":1800,"modifiersUnitTotal":300,"modifiers":[{"modifierId":"01935f00-0000-7000-8000-000000000201",
+"nameAr":"جبنة إضافية","nameEn":"Extra cheese","priceDelta":300,"qty":1}],"gross":4200,"lineDiscount":0,
+"orderDiscountShare":420,"vatRateBp":1500,"net":3287,"vat":493,"total":3780}],
+"payments":[{"method":"card","amount":2000},{"method":"cash","amount":1780}],
+"previousHash":"NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ=="}
+```
+(card payment id `…0001` < cash payment id `…0002`). M2.1 pins this exact string and its SHA-256 as the first test vector and appends the resulting hash here: `hash = +rV73Q7QyNlansZSxu9PfnloGcV0bTMnLhv3jl/KdYM=`.
+
+### 9.2 QR (Phase 1)
+`buildQrTlv` → for tags 1..5: `[tag][len][UTF-8 value]` with a one-byte length (each value ≤ 255 UTF-8 bytes per ZATCA Security Features v1.2 §4.1; longer values throw `RangeError`, decision #76), concatenated and base64-encoded; the QR symbol encodes that base64 text. Values: 1 = `invoice.sellerName`, 2 = `invoice.sellerVatNumber`, 3 = `formatZatcaTimestamp(issuedAt)`, 4 = `formatZatcaAmount(total)`, 5 = `formatZatcaAmount(vatTotal)` (`'37.80'`, `'4.93'`: dot decimal, 2 places, no grouping). Credit notes use the same tags with their own (positive) totals. For the example above: tag 1 is 17 bytes (`مطعم ضياف`), tag 2 15, tag 3 20 (`2026-11-19T15:04:05Z`), tag 4 5 (`37.80`), tag 5 4 (`4.93`). `parseQrTlv` is the inverse (tests and the e2e QR check).
 
 ## 10. Offline shell
 Workbox `generateSW` via vite-plugin-pwa (`apps/web/vite.config.ts`, `registerType: 'autoUpdate'`):
@@ -752,6 +931,57 @@ Workbox `generateSW` via vite-plugin-pwa (`apps/web/vite.config.ts`, `registerTy
 - **Image warm-up**: after each successful pull, the app warms the `diyaf-images` cache with the item and category images (`apps/web/src/sync/image-cache.ts`), so the menu shows its pictures offline.
 
 Service workers require a **secure context** (HTTPS or `localhost`), which matters for the tablet demo (see the open question in the M0 report).
+
+## 11. POS screens (M2)
+Target: 10–11" landscape tablet, touch, Arabic RTL by default. All strings in i18n `pos` namespace; amounts via the `Amount` component; logical CSS only.
+
+### 11.1 Routes
+All under `RequireSession amr="pin" roles={POS_ROLES}`. `RequireOpenShift` (frontend) uses `useOpenShift()`: `undefined` → Splash, `null` → `<Navigate to="/pos/shift/open">`.
+| Route | Screen | Extra guard | Behaviour |
+|---|---|---|---|
+| `/pos/shift/open` | Open shift: opening float on a NumPad | redirects to `/pos` if a shift is open | `salesRepo.openShift` → `/pos` |
+| `/pos` | Sell: new draft | open shift | `?table=<tableId>` starts a dine-in draft on that table; default type takeaway |
+| `/pos/order/:orderId` | Sell with a persisted order in the cart | open shift | `open` → editable; `billed` → read-only with Reopen / Pay; `held` → read-only with Resume; paid/cancelled/refunded → redirect `/pos/orders` |
+| `/pos/tables` | Table grid by area | open shift | `useTableOccupancy()`: free / occupied / awaiting payment (billed); tap free → `/pos?table=`; tap occupied → `/pos/order/:id` |
+| `/pos/orders` | Active orders of this device (open/held/billed) | open shift | actions: open, resume, pay, cancel |
+| `/pos/pay/:orderId` | Payment | open shift | tenders + NumPad + `suggestCashTenders`; live `planPayments`; Pay → `settleOrder` → `/pos/receipt/:invoiceId?autoprint=1` (auto-print is a per-device preference, default on) |
+| `/pos/sales` | This shift's paid and refunded invoices (search by number) | open shift | reprint (`/pos/receipt/:id?copy=1`); **Refund**: reason dialog + ManagerPinDialog → `refundOrder` → `/pos/receipt/:creditNoteId?autoprint=1`. There is no `/pos/refund/:orderId` route (decision #83) |
+| `/pos/receipt/:invoiceId` | Receipt preview + print | session only, outside the POS shell (reprint without a shift) | `?autoprint=1` (removed from the URL after printing once), `?copy=1`; buttons Back, Print, Reprint (COPY), New order (`/pos`, or `/pos/tables` after dine-in) |
+
+POS shell header (every route except the receipt): device code, user name, sync pill (§11.4), nav Sell · Tables · Orders, language toggle, Lock (back to `/pin`; the shift stays open).
+
+### 11.2 Sell screen layout
+Three columns in logical order: **category rail** (start, ~120 px, vertical, active categories) · **item grid** (centre, image tiles with name and `Amount`, 4–5 columns) · **cart panel** (end, ~360 px). Tap an item: no modifier groups → add a line (qty 1); with groups → modifier sheet (`defaultModifierSelection`, `modifierSelectionIssues` gate the Add button, `buildOrderLineDraft` builds the line). Cart panel: order type toggle (dine-in / takeaway / delivery; dine-in shows table + guests, delivery shows name + phone), ticket preview (`useNextTicketNo` or the persisted ticket), lines (qty stepper, line discount, note, remove; sent lines show a kitchen badge and only allow remove), order discount, totals from `computeOrderTotals` (subtotal, discount, VAT, total), actions **Send**, **Hold**, **Bill** (dine-in), **Pay**, **Cancel** (persisted orders: reason dialog, plus the ManagerPinDialog when `order.sentAt` is set, passing `approvedBy` to `cancelOrder`).
+
+### 11.3 Cart draft vs persisted order
+- Draft state lives **in memory** in a Zustand store owned by frontend-dev: `apps/web/src/features/pos/cart/cart-store.ts` with `{ orderId (newId() at draft start), expectedVersion: number | null, status: OrderStatus | null, ticketNo: number | null, header: OrderHeaderDraft, lines: OrderLineDraft[], dirty: boolean }`. Totals are derived with shared `computeOrderTotals` (selector), never stored or computed by hand.
+- A draft becomes a persisted order (`expectedVersion` null → number) on the **first** of: Send (`sendToKitchen`), Hold, Bill, Pay (`saveOrder`, then navigate to `/pos/pay/:id`), or **leaving the sell screen** with a dirty, non-empty draft (auto `saveOrder` before navigating within the POS). After every persist the cart reloads from the result (`toOrderDraft`, new version). A browser reload loses an unsaved draft (accepted, decision #54).
+- A persisted order with all lines removed cannot be saved (`EMPTY_ORDER`): the cart offers Cancel instead.
+- Approval: any discount change clears `header.discountApprovedBy`; before a persist or pay, if `requiresManagerApproval(totals, tenant.discountApprovalBp)` the ManagerPinDialog opens and sets it on success.
+- The frontend never writes Dexie; the repo never imports React components (seam: `apps/web/src/db/repos/sales.ts` + `sales-hooks.ts`).
+
+### 11.4 Offline badge and pending counter
+`useSyncStatus` (`apps/web/src/sync/status.ts`, Zustand): `{ online, pulling, lastPulledAt, error, revoked, pushing, pending, failed, lastPushedAt, pushError }`. The header pill shows: offline (Sand) when `!online`; "pending n" when `pending > 0` (spinner while `pushing`); a red "failed n" when `failed > 0`; otherwise a calm "synced" dot with `lastPushedAt`/`lastPulledAt` in a tooltip. Written only by `apps/web/src/sync/*`.
+
+### 11.5 Ownership split
+| Concern | Owner | Where |
+|---|---|---|
+| Money, discounts, VAT, allocation, payments plan, change, ticket seq, business date | accounting-zatca-specialist | `packages/shared/src/{order,time}` |
+| Counter, number, PIH, hash, QR, receipt model and wording | accounting-zatca-specialist | `packages/shared/src/{zatca,receipt}` |
+| Dexie transactions, outbox, push, status store, live hooks, approver PIN check | offline-sync-engineer | `apps/web/src/db/repos/sales*.ts`, `apps/web/src/sync/*`, `dexie.ts` |
+| Screens, cart store, dialogs, receipt layout, print trigger, route guards | frontend-dev | `apps/web/src/features/pos/**`, `apps/web/src/print/**`, `router.tsx` |
+| Push endpoint, handlers, chain mirror, reads, posting hook, migration | backend-dev | `apps/api/src/routes/{sync,orders,invoices}`, `services/posting.ts` |
+
+### 11.6 Printing the 80 mm receipt
+- As built (decision #83), in `apps/web/src/features/pos/receipt/`: `Receipt80mm.tsx` renders a `ReceiptModel` and nothing else (no math, no formatting of money or dates: the model has `text`; wording from the model and `RECEIPT_LABELS`).
+- `ReceiptPage.tsx` shows an on-screen preview card and also renders a second copy into a portal `<div id="receipt-print">` on `<body>`. `print.ts` `useReceiptPrintStyle()` appends a `<style>` to `<head>` only while the route is mounted: `@page { size: 80mm auto; margin: 0 }`; in print media `#root` is hidden and `#receipt-print` shown (body 80 mm, no margins); on screen `#receipt-print` is hidden. So only the receipt reaches the printer, and A4 printing elsewhere (M4 reports) is unaffected.
+- **Geometry**: paper 80 mm, printable width **72 mm** (receipt content 72 mm wide, centred, ~2 mm vertical padding), sizes in `mm`/`pt` only. Fonts: Tajawal; body 10 pt, secondary English labels 8.5 pt, title and "Total incl. VAT" 13 pt bold; line-height 1.3. Pure black on white: no brand colours, greys, backgrounds or shadows (thermal). Logo optional, greyscale, max height 18 mm. `break-inside: avoid` on the totals and QR blocks.
+- **Content order**: logo, seller names (AR then EN), branch, address, VAT No., CR No., phone · title (AR large, EN small) + COPY label · invoice no., date, time (Asia/Riyadh), order no., type, table/guests or customer, cashier · (credit note: original invoice no./date, reason) · lines (name AR bold, name EN small; `qty × unit` and amount; modifiers indented with `+`; line discount) · totals block (subtotal, discount, total excl. VAT, VAT 15 %, **total incl. VAT**) · payments (method, amount, tendered, change) · QR · "Prices include VAT" · footer AR/EN · thank you.
+- Direction: the receipt container is `dir="rtl"`; each label shows Arabic with English beneath or after a `/`; every amount and number sits in `<bdi dir="ltr">` with `tabular-nums` and Latin digits.
+- **QR** (`QrSvg.tsx`): a vector SVG path built from `QRCode.create(payload, { errorCorrectionLevel: 'M' })` modules, printed at **38 × 38 mm including the quiet zone** (≥ 30 mm for reliable phone scanning), centred. Inline SVG means nothing loads asynchronously at print time.
+- **Trigger** (`printReceipt()`): waits for `document.fonts.ready`, `decode()` of the images in `#receipt-print` and one animation frame, then calls `window.print()`. Called from the Print/Reprint buttons, or once on mount with `?autoprint=1` (ref-guarded, then the flag is removed from the URL). If the browser ignores it, the Print button remains.
+- **Demo target (user-confirmed): Android tablet, Chrome (installed PWA), thermal printer through the vendor's Android print-service plugin.** `window.print()` opens the Android print framework; paper size, margins and scaling come from the plugin. Setup (M5.3 demo guide): select the vendor printer, paper = 80 mm roll, margins None, scale 100 %. `size: 80mm auto` is the common recipe, but `auto` mixed with a length is not valid per the CSS spec and Android Chrome may fall back to the plugin's paper size, so the plugin must be set to 80 mm.
+- **Develop against Chrome's print preview at 80 mm** (desktop Chrome: More settings → paper/custom 80 mm, margins None) and verify on the real printer in M2.5. Avoid what Android Chrome printing ignores or renders badly: no reliance on `@page` margin boxes, named pages, `page-break` tricks, headers/footers or `print-color-adjust`; no background colours or images, transforms, fixed/sticky positioning, CSS columns or web fonts loaded at print time (Tajawal is precached and awaited via `document.fonts.ready`); the QR as inline SVG (not canvas); no `window.onafterprint` logic (unreliable on Android: the route never depends on it).
 
 ---
 
@@ -800,3 +1030,44 @@ Service workers require a **secure context** (HTTPS or `localhost`), which matte
 | 40 | 2026-11-19 | Input normalisation in shared zod: emails trimmed + lower-cased before validation (also login); nullable text/format fields map `''` → null; no zod `.default()` in inputs; `vatRateBp` read-only in M1; PIN/password are strict write-only (never `''`) | Forms send `''`; a `.default()` inside a `.partial()` PATCH schema would silently reset fields; a blank PIN field must not clear the PIN |
 | 41 | 2026-11-19 | `PUT /items/:id/modifier-groups` is last-write-wins (no version) and diffs the link rows (soft-delete / update / insert) | Simple for the item form; diffing keeps unchanged links' change_seq untouched so pulls stay small |
 | 42 | 2026-11-19 | No Workbox runtime route for `/api` (this replaces the planned `NetworkOnly` route): `/api` and `/uploads` stay in the `navigateFallback` denylist, so API calls bypass the service worker entirely | A `NetworkOnly` route adds a service-worker hop without any benefit (nothing is cached), and it can interfere with streaming responses (the M3 SSE stream) and with request aborts |
+| 43 | 2026-11-19 | One DTO tier for device-owned rows (Dexie = push payload = read API), with `branchId`/`deviceId` included and checked against the token; lines/modifiers carry no `version` (the order's version governs the aggregate); line modifiers are embedded in the Dexie `orderLines` row; wire strings are not trimmed | No mapping layers between three places; the device hashes exactly what it sends; aggregate-level versioning matches aggregate-level ops (#23) |
+| 44 | 2026-11-19 | Push validates in two levels: the request schema checks only the envelope, each op is validated by `syncOpSchema` (discriminated by `action`, whose values are unique) and rejected alone; op error codes are strings on the wire | A malformed op must not 400 the whole batch and block the outbox; new server codes must not break old clients (the M1 strict-enum lesson) |
+| 45 | 2026-11-19 | Add `invoices.approved_by` (required iff credit note, CHECK); the refund payload's `approvedBy` moves to `invoice.approvedBy` | §2.2 had nowhere to store the refund approver; the approver belongs on the fiscal document it authorised. Additive column, no sales rows exist yet |
+| 46 | 2026-11-19 | `order.settle` payload is `{ order, lines, payments, invoice }` (the aggregate flattened) | Same `order`/`lines` keys and validation as `order.upsert`; avoids `payload.order.order` |
+| 47 | 2026-11-19 | Order status machine `open/held/billed → paid → refunded`, `→ cancelled` before payment; only `open` is editable; every transition only on the creating device; the server refuses writes into settled/terminal orders but does not replay the machine | Device-owned data with one writer needs no cross-device conflict handling; the server still protects fiscal end states |
+| 48 | 2026-11-19 | `businessDate` = Asia/Riyadh date of the shift's `openedAt`, copied to every row of the shift; credit notes take the current shift's | Late-night sales stay in the shift's business day; refunds are reported when they happen |
+| 49 | 2026-11-19 | Approval rule: Σ all discounts × 10000 > threshold_bp × order gross (strictly above); approvers = owner/admin/manager by local PIN; the server checks the approver's role, not the threshold | One clear integer rule; a threshold changed while a device is offline must not reject valid offline sales |
+| 50 | 2026-11-19 | Server integrity on push: zod arithmetic invariants for all ops, plus shared `orderAggregateIssues` recompute for upsert/settle (`TOTALS_MISMATCH`); no re-pricing from the catalog | Same shared code on both sides, so a mismatch is a bug or tampering; snapshots are authoritative because the menu may change while offline |
+| 51 | 2026-11-19 | `json-v1` = canonical JSON with fixed key order, integer halalas, whole-second UTC `issuedAt`, sorted lines/modifiers/payments; hash = base64 of the raw SHA-256 digest; `issueInvoice` is the single place that numbers, chains, hashes and builds the QR | Deterministic across browser and Node; the hash format matches ZATCA's; the `hash_scheme` column lets Phase 2 switch to XML without breaking the chain |
+| 52 | 2026-11-19 | Receipt wording (titles, labels, order types, methods) is constant data in `shared/receipt/labels.ts`, and `buildReceiptModel` produces every printed value | The fiscal receipt always prints both languages regardless of UI language; the UI does no math or formatting, and the model is unit-testable |
+| 53 | 2026-11-19 | Full refunds only, on the device that settled the order, from its local data; the credit note takes the next counter on that device's chain and the current shift; refund payments mirror the original methods and applied amounts | Works offline with no server lookup; keeps one writer per order and one gap-free chain per device |
+| 54 | 2026-11-19 | Cart drafts live in memory (Zustand) until the first Send/Hold/Bill/Pay or leaving the sell screen; repo mutations take the draft (`SaveOrderInput`), not a finished aggregate | The repo owns ticket numbers, shift, business date and versions; no Dexie write per keystroke; a reload losing an unsaved draft is acceptable |
+| 55 | 2026-11-19 | Printing: a dedicated receipt route, `@page { size: 80mm auto; margin: 0 }` injected only while it is mounted, 72 mm content, inline-SVG QR at 35 mm, `window.print()` from a button or after fonts load with `?autoprint=1` | Browser printing only (PRD); scoping `@page` keeps A4 reports possible later; inline SVG avoids a race with image loading; ≥ 30 mm QR scans reliably |
+| 56 | 2026-11-19 | Kitchen: lines go `pending → new` with `sentAt` on Send; sent lines are immutable except removal; settle auto-sends pending lines | The KDS never sees silent edits; pay-first takeaway orders still reach the kitchen |
+| 57 | 2026-11-19 | Re-bind guard relaxed to `outbox` + `outboxFailed` only; a bind clears DEV stores and `ticketSeq` | Empty outboxes prove every DEV row is on the server, so no per-row synced flag is needed; DEV stores then only ever hold the bound device's rows |
+| 58 | 2026-11-19 | Push handlers call `postEvent()` (no-op in M2) inside the op transaction; M4.2 implements it and adds an idempotent `db:backfill-postings` for documents synced earlier | M2 ships without accounting while M4 needs no change to push handlers; the unique `(source_type, source_id)` key makes backfill and live posting safe together |
+| 59 | 2026-11-19 | Order type rules: dine-in needs a table (guests optional, dine-in only); takeaway/delivery have no table; delivery needs customer name **and** phone (user-confirmed); `customerPhone` must be a Saudi mobile (`SAUDI_MOBILE_PATTERN`, lenient: `05…`, `5…`, `966…`, `+966…`, `00966…`, spaces/dashes ignored); at most one active order per table per device | Matches the PRD and the user's answer; lenient matching accepts how cashiers type numbers without storing a reformatted value |
+| 60 | 2026-11-19 | A zero-total order settles with no payment rows (payments require amount > 0) | Avoids zero-amount payment rows while still issuing the invoice |
+| 61 | 2026-11-19 | User-confirmed: cancelling an order that was ever sent to the kitchen (`sentAt` set) needs a manager PIN, stored in new `orders.cancel_approved_by` (zod + DB CHECK); unsent orders cancel without a PIN. The server requires an active approver-role user of the tenant/branch | Food already in preparation is a loss to control; `order.sentAt` stays set even if sent lines were later removed, so the rule cannot be dodged by deleting lines first |
+| 62 | 2026-11-19 | User-confirmed: revoked-device recovery deferred past the MVP, with warnings. Devices report `x-diyaf-pending-ops` on every pull/push → `devices.pending_ops` + `pending_reported_at` (back-office `DeviceAdminDto`); the revoke dialog warns on pending > 0 or a stale/missing report. A revoked tablet never wipes its outbox and shows "N unsynced sales are stuck; contact admin" | The simplest honest signal: the count is exactly what the device last said, with its timestamp, and the UI states when it may be outdated; no new endpoint, no change_seq traffic |
+| 63 | 2026-11-19 | Push poison control (RETRY_LIMIT): the outbox head op is parked in `outboxFailed` after 5 consecutive server-answered `not_processed` (`PUSH_POISON_LIMIT`); transport errors and 5xx don't count | A healthy server that keeps choking on one op must not block the queue forever; a DB outage fails device auth with a 5xx first, so it never parks good ops |
+| 64 | 2026-11-19 | A 400/413 response to a push batch is bisected down to the single culprit op, which is parked as `REQUEST_REJECTED` | A whole-request refusal would otherwise block the outbox forever; bisecting keeps every other op flowing |
+| 65 | 2026-11-19 | Where Web Locks are unavailable (plain-http LAN origins), a Dexie lease (`meta.pushLease`, owner tab + 60 s expiry) keeps one push in flight across tabs | Preserves the "one push per device" guarantee of §5.3 on insecure origins |
+| 66 | 2026-11-19 | Every new `opId` is a UUIDv7 strictly greater than the outbox's highest key | Push order = commit order even across tabs and after a backward clock jump |
+| 67 | 2026-11-19 | Re-binding clears `invoiceChain`; a server-supplied chain is stored, otherwise the new device starts at counter 1 / `DEFAULT_PIH` | A new device code must never continue the old device's counters or PIH |
+| 68 | 2026-11-19 | Revoked device: public `/device-revoked` route (no login) shows the stuck counts; re-bind stays blocked while `outbox`/`outboxFailed` are non-empty; still no per-row synced marker (#57) | Implements #62's tablet warning even after the session and binding are gone; the outboxes remain the single source of "unsynced" |
+| 69 | 2026-11-19 | Until M3.3, the server rejects `shift.close` and `cash_movement.create` as `UNKNOWN_OP` ("not supported yet") | The schemas exist but handlers don't; an explicit rejection is visible on the device instead of silently storing half-supported data |
+| 70 | 2026-11-19 | Push bodies over 1 MiB return `400 VALIDATION_FAILED` (the errors plugin maps Fastify's 413) | One error code for every request-level refusal; the client's bisect (#64) handles 400 and 413 alike |
+| 71 | 2026-11-19 | A Postgres integrity violation (SQLSTATE class 23) during an op rejects that op (`VALIDATION_FAILED`, "constraint violated: <name>") instead of `not_processed` | Constraint failures are deterministic; retrying them forever would stall the outbox |
+| 72 | 2026-11-19 | Push ownership checks use dedicated helpers (`push-support.ts`) that accept soft-deleted referenced rows, not `assertOwned`; another device's shift → `DEVICE_MISMATCH` | Offline orders may reference items/tables/users deleted since; §5.4.12 |
+| 73 | 2026-11-19 | When every op of a push comes back `not_processed`, the response is `500 INTERNAL` | Matches §3.4: nothing was processed, so the client retries the whole batch with backoff, and it doesn't count toward RETRY_LIMIT (#63) |
+| 74 | 2026-11-19 | In-process branch event bus `apps/api/src/services/events.ts` (push emits after commit; M3 SSE subscribes); posting stays a no-op hook in `services/posting.ts` (#58) | Single API instance in MVP (#22); events only after commit, so the KDS never sees rolled-back data |
+| 75 | 2026-11-19 | Order VAT = Σ per-line rounded VAT; it may exceed the VAT computed on the order total by ≤ ⌊n/2⌋ halalas | Per-line VAT is the project rule (CLAUDE.md) and keeps lines and totals consistent; the small difference is expected, not an error |
+| 76 | 2026-11-19 | QR TLV values are capped at 255 UTF-8 bytes (one-byte length, ZATCA Security Features v1.2 §4.1); longer values throw | A truncated or multi-byte length would produce a QR that ZATCA readers reject; failing loudly is safer than printing a bad QR |
+| 77 | 2026-11-19 | Push error classification (M2.8 review): only infrastructure errors are transient (`not_processed`, batch stops): connection errors without SQLSTATE, classes 08/53/57/58, 40001, 40P01, 55P03. Classes 22/23 → `rejected VALIDATION_FAILED`; any other handler exception → `rejected INTERNAL_OP_ERROR` (safe message, full log). Extends #71 | A deterministic failure (bug, NUL byte) on the head op returned `not_processed` and blocked every later sale forever; rejected ops park visibly with a Retry button instead |
+| 78 | 2026-11-19 | **Supersedes #73**: once the push op loop has started, the response is always `200` with per-op results, even if all are `not_processed`; 5xx only for failures before processing (auth hook, DB unreachable) | The client's RETRY_LIMIT counts only 200-answered head failures; #73's 500 made it unreachable |
+| 79 | 2026-11-19 | Client RETRY_LIMIT keeps counting only `not_processed` inside a `200`; 5xx (with or without an envelope) and network errors never count. This deliberately does not follow the review's suggestion to count enveloped 5xx | Every 5xx from our server carries an envelope, including the DB-outage 5xx from the auth hook, so counting them would park good ops during an outage; #77/#78 already move deterministic failures into `rejected` |
+| 80 | 2026-11-19 | For `order.settle`/`order.refund`, user refs need only exist in the tenant (hard); branch/role/approver-role/active failures are warnings in `sync_ops.result.warnings` (+ `warn` log) and the op is applied. Non-fiscal ops keep hard checks | Admin changes made after an offline sale (demoting the approving manager) must not reject a printed fiscal receipt (spirit of #23); tenancy stays non-negotiable |
+| 81 | 2026-11-19 | Refund checks: original-invoice link and credit-note totals = original are hard; refund method/amount mirroring and document businessDate = shift businessDate (settle and refund) are warnings | Totals mismatch is a data-integrity error; method mix and business date are recordable anomalies on an already-issued fiscal document |
+| 82 | 2026-11-19 | Server rejects `invoiceNumber ≠ formatInvoiceNumber(token device code, counter)` as `INVOICE_NUMBER_MISMATCH`; it recomputes the json-v1 hash on settle/refund and on mismatch stores the invoice with `chain_ok = false` + warning `HASH_MISMATCH` (no reject) | A malformed number could take another invoice's number and get the real one rejected, so it isn't a valid document. A hash mismatch is a chain-integrity signal like a PIH break (#23), so it is flagged, not refused |
+| 83 | 2026-11-19 | As built: refunds and reprints live on `/pos/sales` (no `/pos/refund/:orderId`); `/pos/orders` lists active orders only; the receipt prints from a `#receipt-print` body portal with print CSS injected by `useReceiptPrintStyle` while mounted (hides `#root`); QR 38 mm incl. quiet zone as an SVG path; auto-print is a per-device preference plus `?autoprint=1`. Supersedes the route/print details of #55 | One place for settled sales (search, reprint, refund) fits the cashier flow; a portal keeps the app shell out of the printout without per-element print classes; 38 mm keeps ≥ 30 mm of modules with the quiet zone |

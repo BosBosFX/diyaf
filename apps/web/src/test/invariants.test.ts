@@ -38,7 +38,10 @@ describe('logical CSS only', () => {
             hits.push(`${path.relative(SRC, f)}:${i + 1}  "${m[0]}"  ${line.trim().slice(0, 100)}`);
         });
     }
-    expect(hits, `use ms-/me-/ps-/pe-/start-/end-/text-start/text-end/rounded-s/e/border-s/e:\n${hits.join('\n')}`).toEqual([]);
+    expect(
+      hits,
+      `use ms-/me-/ps-/pe-/start-/end-/text-start/text-end/rounded-s/e/border-s/e:\n${hits.join('\n')}`,
+    ).toEqual([]);
   });
 
   it('no physical left/right properties in plain CSS', () => {
@@ -47,7 +50,11 @@ describe('logical CSS only', () => {
       readFileSync(f, 'utf8')
         .split('\n')
         .forEach((line, i) => {
-          if (/^\s*(margin|padding|border)-(left|right)\s*:|^\s*(left|right)\s*:|text-align\s*:\s*(left|right)/.test(line))
+          if (
+            /^\s*(margin|padding|border)-(left|right)\s*:|^\s*(left|right)\s*:|text-align\s*:\s*(left|right)/.test(
+              line,
+            )
+          )
             hits.push(`${path.relative(SRC, f)}:${i + 1}  ${line.trim()}`);
         });
     }
@@ -65,15 +72,23 @@ describe('i18n locales', () => {
   const en = flat(load('en.json')).sort();
 
   it('ar.json and en.json have identical key sets', () => {
-    expect(ar.filter((k) => !en.includes(k)), 'only in ar').toEqual([]);
-    expect(en.filter((k) => !ar.includes(k)), 'only in en').toEqual([]);
+    expect(
+      ar.filter((k) => !en.includes(k)),
+      'only in ar',
+    ).toEqual([]);
+    expect(
+      en.filter((k) => !ar.includes(k)),
+      'only in en',
+    ).toEqual([]);
   });
 
   it('no empty translations', () => {
     const empty = (o: unknown, prefix = ''): string[] =>
       o && typeof o === 'object'
         ? Object.entries(o).flatMap(([k, v]) => empty(v, prefix ? `${prefix}.${k}` : k))
-        : o === '' ? [prefix] : [];
+        : o === ''
+          ? [prefix]
+          : [];
     expect(empty(load('ar.json'))).toEqual([]);
     expect(empty(load('en.json'))).toEqual([]);
   });

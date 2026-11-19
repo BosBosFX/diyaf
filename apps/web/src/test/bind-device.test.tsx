@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router';
 import i18n from '../i18n';
 import {
   BIND_BLOCKING_STORES,
+  DEV_STORE_NAMES,
   UnsyncedDataError,
   bindDevice,
   db,
@@ -58,10 +59,7 @@ describe('bindDevice guard (unsynced data)', () => {
       );
       await setMeta('pullCursor', 'v1:5');
       await db.items.put(fullPull().entities.items[0]!);
-      const row = store.startsWith('outbox')
-        ? op()
-        : { id: 'r1', orderId: 'o1', counter: 1, deviceId: 'd', invoiceNumber: 'P01-1' };
-      await db.table(store).put(store === 'outboxFailed' ? { ...op(), failedAt: 'x' } : row);
+      await db.table(store).put(store === 'outboxFailed' ? { ...op(), failedAt: 'x' } : op());
 
       const err = await useDeviceStore
         .getState()
@@ -77,6 +75,36 @@ describe('bindDevice guard (unsynced data)', () => {
       expect(useDeviceStore.getState().deviceToken).toBe(TOKEN);
     },
   );
+
+  it('synced DEV rows (empty outboxes) do not block: the bind clears them and ticketSeq', async () => {
+    expect([...BIND_BLOCKING_STORES]).toEqual(['outbox', 'outboxFailed']);
+    await useDeviceStore
+      .getState()
+      .register(TOKEN, { ...info, id: ids.device }, { lastCounter: 7, lastHash: 'h7' });
+    for (const store of DEV_STORE_NAMES) {
+      await db.table(store).put({
+        id: `r-${store}`,
+        orderId: 'o1',
+        counter: 1,
+        deviceId: 'd',
+        invoiceNumber: 'P01-1',
+      });
+    }
+    await setMeta('ticketSeq', { shiftId: 's1', last: 4 });
+    await useDeviceStore.getState().register('dvt_new', info, chain);
+    for (const store of DEV_STORE_NAMES) expect(await db.table(store).count()).toBe(0);
+    expect(await getMeta('ticketSeq')).toBeUndefined();
+    expect(await getMeta('invoiceChain')).toEqual(chain);
+    expect(await getMeta('deviceToken')).toBe('dvt_new');
+  });
+
+  it('a re-bind without a server chain does not continue the old device chain', async () => {
+    await useDeviceStore
+      .getState()
+      .register(TOKEN, { ...info, id: ids.device }, { lastCounter: 7, lastHash: 'h7' });
+    await useDeviceStore.getState().register('dvt_new', info);
+    expect(await getMeta('invoiceChain')).toBeUndefined();
+  });
 
   it('a revoked device that still has outbox rows cannot re-bind', async () => {
     await useDeviceStore.getState().register(TOKEN, { ...info, id: ids.device }, chain);
@@ -107,10 +135,7 @@ describe('RegisterDevice screen', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('shows the unsynced-sales message and does not create a server device', async () => {
-    await db.outbox.put(op());
-    const fetch = vi.fn(() => Promise.resolve(json({})));
-    vi.stubGlobal('fetch', fetch);
+  const renderScreen = () =>
     render(
       <I18nextProvider i18n={i18n}>
         <MemoryRouter>
@@ -118,6 +143,12 @@ describe('RegisterDevice screen', () => {
         </MemoryRouter>
       </I18nextProvider>,
     );
+
+  it('shows the unsynced-data message and does not create a server device', async () => {
+    await db.outbox.put({ ...op(), entity: 'shift', action: 'open' });
+    const fetch = vi.fn(() => Promise.resolve(json({})));
+    vi.stubGlobal('fetch', fetch);
+    renderScreen();
     fireEvent.change(screen.getByLabelText(i18n.t('device.name'), { exact: false }), {
       target: { value: 'Till 2' },
     });
@@ -127,5 +158,21 @@ describe('RegisterDevice screen', () => {
     expect(await screen.findByText(i18n.t('sync.unsyncedBlocksRegister'))).toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
     expect(await getMeta('deviceToken')).toBeUndefined();
+  });
+
+  it('a revoked device with unsynced sales shows the stuck screen instead of the form', async () => {
+    await db.outbox.bulkPut([
+      op('01900000-0000-7000-8000-0000000000f1'),
+      { ...op('01900000-0000-7000-8000-0000000000f2'), action: 'upsert' },
+    ]);
+    await db.outboxFailed.put({
+      ...op('01900000-0000-7000-8000-0000000000f3'),
+      action: 'refund',
+      failedAt: 'x',
+    });
+    renderScreen();
+    expect(await screen.findByText(i18n.t('sync.stuckSales', { count: 2 }))).toBeInTheDocument();
+    expect(screen.getByText(i18n.t('sync.stuckOps', { count: 3 }))).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: i18n.t('device.submit') })).toBeNull();
   });
 });

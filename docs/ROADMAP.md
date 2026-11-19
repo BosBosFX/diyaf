@@ -46,19 +46,31 @@ Carry-overs found during M1:
 - [x] M1.5 Tests + review — `qa-tester`, `reviewer`
 
 ## M2: Cashier POS (offline-first)
-- [ ] M2.1 ZATCA module: TLV QR, invoice hash/PIH chain, per-device counter, with tests — `accounting-zatca-specialist`
-- [ ] M2.2 Order/cart domain: lines, modifiers, discounts, totals, VAT, in shared with tests — `accounting-zatca-specialist`
-- [ ] M2.3 Outbox + `/sync/push` (idempotent), sync status UI hook, background retry — `offline-sync-engineer` + `backend-dev`
-- [ ] M2.4 POS screens: category/item grid, modifier sheet, cart, order types, tables grid, hold/resume, discounts with manager PIN → M2.2 — `frontend-dev`
-- [ ] M2.5 Payments (cash/card/split, change), invoice creation, 80mm bilingual receipt with QR, print → M2.1 — `frontend-dev`
-- [ ] M2.6 Refund/credit note flow — `frontend-dev` + `backend-dev`
-- [ ] M2.7 E2E: online order, offline orders then sync, QR decode check — `qa-tester`
-- [ ] M2.8 Review — `reviewer`
+Decisions (user, 2026-11-19): delivery needs name + Saudi mobile; cancelling a sent order needs a manager PIN; demo tablet = Android (Chrome PWA); revoked-device recovery deferred, with warnings (admin sees pendingOps, tablet shows stuck count). "open shift" (opening float, offline, `shift.open` sync) is pulled into M2; cash in/out, close and X/Z stay in M3.3. POS layout = category rail (start) + item grid + cart panel (end), 10-11" landscape tablet. Demo hardware = tablet + real 80mm thermal printer (browser print, tune @page 80mm).
+Carry-overs found during M2:
+- Rounding (by design): order VAT = Σ rounded line VAT; it can exceed VAT-on-total by ≤ ⌊n/2⌋ halalas (ten 0.04 lines → 0.10 vs 0.05). Phase 2: verify against ZATCA XML per-category VAT tolerance rules before switching hash_scheme (accounting-zatca-specialist).
+- TLV QR values are capped at 255 UTF-8 bytes (≈127 Arabic letters) per ZATCA Security Features v1.2 §4.1; the seller name must stay under it (settings validation could enforce it).
+- M3: `shift.close` and `cash_movement.create` are currently rejected as `UNKNOWN_OP` by `/sync/push`; implement them in M3.3.
+- POS polish (M5.1): POS item tiles without an image show a blank box (use the admin placeholder icon); cart shows only 2-3 lines at 800px height; toasts keep the language they were created in; `/pos/orders` has no Paid/Closed tabs (refunds live on /pos/sales); editing a line's modifiers = remove and re-add; no "device never reported" revoke warning.
+- e2e fragility: `POST /auth/login` is limited to 10/min/IP and the e2e suite uses ~8; helpers reuse UI-login tokens. Add an e2e-only `LOGIN_RATE_LIMIT` env (or a test bypass) before adding more UI-login specs (devops/qa-tester).
+- Minor: add a shared currency label to `RECEIPT_LABELS` instead of deriving it in Receipt80mm (accounting-zatca-specialist).
+- M4.2: posting is a no-op hook today (`services/posting.ts`); M4 must backfill journal entries for invoices synced in M2/M3 (§5.4.11).
+- M2.8 review fixes applied: transient vs deterministic op errors (#77/#78), fiscal ops accept with warnings on role/branch changes (#80/#81), invoice-number check + server hash recompute (#82), revoke warnings for never-reported/stale devices, push lease renewal, translated sync error reasons.
+- [x] M2.0 Contracts: order/line/payment/invoice/shift DTOs, push schemas (§5.3), `/orders/open` + admin order/invoice lists, json-v1 hash payload, typed stubs for `shared/order` + `shared/zatca`, POS routes and Dexie sales repo signatures — `architect`
+- [x] M2.1 ZATCA module: TLV QR, invoice hash/PIH chain, per-device counter, with tests — `accounting-zatca-specialist`
+- [x] M2.2 Order/cart domain: lines, modifiers, discounts, totals, VAT, in shared with tests — `accounting-zatca-specialist`
+- [x] M2.3a `/sync/push` (idempotent) + handlers, chain check, `/orders/open`, admin order/invoice lists — `backend-dev`
+- [x] M2.3b Outbox + push client, atomic sale/shift repos, sync status UI hook, background retry — `offline-sync-engineer`
+- [x] M2.4 POS screens: open shift, category/item grid, modifier sheet, cart, order types, tables grid, hold/resume, discounts with manager PIN → M2.2 — `frontend-dev`
+- [x] M2.5 Payments (cash/card/split, change), invoice creation, 80mm bilingual receipt with QR, print → M2.1 — `frontend-dev`
+- [x] M2.6 Refund/credit note flow — `frontend-dev` + `backend-dev`
+- [x] M2.7 E2E: online order, offline orders then sync, QR decode check — `qa-tester`
+- [x] M2.8 Review — `reviewer`
 
 ## M3: Kitchen display and shifts
 - [ ] M3.1 SSE ticket stream per branch/station, status updates API — `backend-dev`
 - [ ] M3.2 KDS screen: tickets, timers, bump, station filter — `frontend-dev`
-- [ ] M3.3 Shifts: open/close, cash in/out, expected vs counted, X/Z report (offline-capable) — `offline-sync-engineer` + `frontend-dev`
+- [ ] M3.3 Shifts: close (open is done in M2), cash in/out, expected vs counted, X/Z report (offline-capable) — `offline-sync-engineer` + `frontend-dev`
 - [ ] M3.4 Tests + review — `qa-tester`, `reviewer`
 
 ## M4: Accounting and reports

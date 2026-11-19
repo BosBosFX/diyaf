@@ -21,13 +21,13 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: '**/m1-offline.spec.ts',
+      testIgnore: '**/m*-offline.spec.ts',
       use: { ...devices['Desktop Chrome'] },
     },
     {
       // Service-worker / offline specs run against the production build (secure context = localhost).
       name: 'pwa',
-      testMatch: '**/m1-offline.spec.ts',
+      testMatch: '**/m*-offline.spec.ts',
       use: {
         ...devices['Desktop Chrome'],
         baseURL: `http://localhost:${PREVIEW_PORT}`,

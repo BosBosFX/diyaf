@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { Field } from '../../components/ui/Field';
 import { ErrorText } from '../../components/ui/ErrorText';
 import { UnsyncedDataError, assertCanBindDevice } from '../../db/dexie';
+import { useUnsyncedCounts } from '../../db/repos/sales-hooks';
 import { api } from '../../lib/api-client';
 import type { DeviceType } from '../../lib/types';
 import { logout } from '../../lib/session';
@@ -21,6 +22,7 @@ export function RegisterDevice() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [doneCode, setDoneCode] = useState<string | null>(null);
+  const unsynced = useUnsyncedCounts();
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -58,6 +60,22 @@ export function RegisterDevice() {
         <Button className="w-full" onClick={() => void toPin()}>
           {t('device.continue')}
         </Button>
+      </AuthShell>
+    );
+  }
+
+  // Revoked device (decision #62): the binding is gone but its unsynced sales are still here.
+  // Re-registering would orphan them (the bind guard refuses anyway), so block with an
+  // explanation instead of the form. Recovery is post-MVP.
+  if (!registered && unsynced && unsynced.sales > 0) {
+    return (
+      <AuthShell>
+        <div role="alert" className="rounded-2xl bg-danger/10 p-5 text-danger">
+          <h2 className="mb-2 text-2xl font-bold">{t('sync.stuckTitle')}</h2>
+          <p className="text-lg font-medium">{t('sync.stuckSales', { count: unsynced.sales })}</p>
+          <p className="mt-2 text-base">{t('sync.stuckOps', { count: unsynced.ops })}</p>
+          <p className="mt-2 text-base">{t('sync.stuckKeepData')}</p>
+        </div>
       </AuthShell>
     );
   }

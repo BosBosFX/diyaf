@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { landingFor } from '../lib/session';
 import { useAuthStore } from '../stores/auth-store';
 import { useDeviceStore } from '../stores/device-store';
+import { useOpenShift } from '../db/repos';
 import type { Role } from '../lib/types';
 
 export function Splash() {
@@ -48,4 +49,12 @@ export function RequireAdminAuth() {
 /** Wait for boot before rendering a public auth screen. */
 export function BootGate() {
   return useBooted() ? <Outlet /> : <Splash />;
+}
+
+/** POS screens that sell need an open shift on this device (ARCHITECTURE §11.1). */
+export function RequireOpenShift() {
+  const shift = useOpenShift();
+  if (shift === undefined) return <Splash />;
+  if (shift === null) return <Navigate to="/pos/shift/open" replace />;
+  return <Outlet />;
 }

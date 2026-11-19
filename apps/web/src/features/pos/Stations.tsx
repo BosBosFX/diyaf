@@ -26,5 +26,4 @@ function StationShell({ titleKey }: { titleKey: string }) {
   );
 }
 
-export const PosPage = () => <StationShell titleKey="pages.pos" />;
 export const KdsPage = () => <StationShell titleKey="pages.kds" />;

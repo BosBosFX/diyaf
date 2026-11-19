@@ -13,6 +13,7 @@ import type {
   CreateStationBody,
   CreateTableBody,
   CreateUserBody,
+  DeviceAdminDto,
   DeviceDto,
   ItemAdminDto,
   ItemModifierGroupLink,
@@ -205,7 +206,7 @@ export const useStaffWrites = () =>
 
 // ───────────── Devices ─────────────
 
-export const useDevices = () => useList<DeviceDto>(adminKeys.devices, '/devices');
+export const useDevices = () => useList<DeviceAdminDto>(adminKeys.devices, '/devices');
 export type CreateDeviceBody = z.infer<typeof createDeviceBodySchema>;
 
 export function useRevokeDevice() {

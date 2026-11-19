@@ -60,7 +60,11 @@ export const CONFLICT_REASONS = [
 ] as const;
 export type ConflictReason = (typeof CONFLICT_REASONS)[number];
 export type ConflictDetails =
-  | { reason: 'has_dependants'; dependants: Partial<Record<'items' | 'devices' | 'tables', number>> }
+  | {
+      reason: 'has_dependants';
+      /** `orders` (M2): live open|held|billed orders on a table being deleted. */
+      dependants: Partial<Record<'items' | 'devices' | 'tables' | 'orders', number>>;
+    }
   | { reason: 'duplicate'; field: string }
   | { reason: 'id_exists' }
   | { reason: 'last_owner' };

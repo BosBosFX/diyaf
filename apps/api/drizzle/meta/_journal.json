@@ -15,6 +15,13 @@
       "when": 1795038088009,
       "tag": "0001_large_mantis",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795079021235,
+      "tag": "0002_futuristic_hellfire_club",
+      "breakpoints": true
     }
   ]
 }

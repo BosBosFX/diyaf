@@ -19,6 +19,7 @@ export type {
   CreateStationBody,
   CreateTableBody,
   CreateUserBody,
+  DeviceAdminDto,
   DeviceDto,
   DeviceType,
   ForbiddenDetails,

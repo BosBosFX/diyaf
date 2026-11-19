@@ -49,9 +49,27 @@ export async function seedDemo(db: Db, env: Env): Promise<SeedResult> {
       password: managerPassword,
       pin: '2468',
     },
-    { nameAr: 'أحمد الحربي', nameEn: 'Ahmed Alharbi', legacyNameEn: 'Ahmed Cashier', role: 'cashier', pin: env.SEED_CASHIER_PIN },
-    { nameAr: 'سارة القحطاني', nameEn: 'Sara Alqahtani', legacyNameEn: 'Sara Cashier', role: 'cashier', pin: env.SEED_CASHIER_PIN },
-    { nameAr: 'خالد العتيبي', nameEn: 'Khalid Alotaibi', legacyNameEn: 'Khalid Kitchen', role: 'kitchen', pin: env.SEED_KITCHEN_PIN },
+    {
+      nameAr: 'أحمد الحربي',
+      nameEn: 'Ahmed Alharbi',
+      legacyNameEn: 'Ahmed Cashier',
+      role: 'cashier',
+      pin: env.SEED_CASHIER_PIN,
+    },
+    {
+      nameAr: 'سارة القحطاني',
+      nameEn: 'Sara Alqahtani',
+      legacyNameEn: 'Sara Cashier',
+      role: 'cashier',
+      pin: env.SEED_CASHIER_PIN,
+    },
+    {
+      nameAr: 'خالد العتيبي',
+      nameEn: 'Khalid Alotaibi',
+      legacyNameEn: 'Khalid Kitchen',
+      role: 'kitchen',
+      pin: env.SEED_KITCHEN_PIN,
+    },
   ];
 
   // Hash outside the transaction (slow, pure JS).
@@ -102,7 +120,9 @@ export async function seedDemo(db: Db, env: Env): Promise<SeedResult> {
         ? await tx
             .select({ id: users.id, nameAr: users.nameAr, nameEn: users.nameEn })
             .from(users)
-            .where(and(eq(users.tenantId, tenant.id), eq(users.email, u.email), isNull(users.deletedAt)))
+            .where(
+              and(eq(users.tenantId, tenant.id), eq(users.email, u.email), isNull(users.deletedAt)),
+            )
             .limit(1)
         : await tx
             .select({ id: users.id, nameAr: users.nameAr, nameEn: users.nameEn })
@@ -120,7 +140,12 @@ export async function seedDemo(db: Db, env: Env): Promise<SeedResult> {
         if (found.nameAr !== u.nameAr || found.nameEn !== u.nameEn) {
           await tx
             .update(users)
-            .set({ nameAr: u.nameAr, nameEn: u.nameEn, changeSeq, version: sql`${users.version} + 1` })
+            .set({
+              nameAr: u.nameAr,
+              nameEn: u.nameEn,
+              changeSeq,
+              version: sql`${users.version} + 1`,
+            })
             .where(and(eq(users.tenantId, tenant.id), eq(users.id, found.id)));
           created.push(`renamed ${u.role} ${u.nameEn}`);
         }

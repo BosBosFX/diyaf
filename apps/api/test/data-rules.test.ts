@@ -83,6 +83,8 @@ describe('secrets in responses', () => {
           'id',
           'lastSeenAt',
           'name',
+          'pendingOps',
+          'pendingReportedAt',
           'revokedAt',
           'stationId',
           'type',

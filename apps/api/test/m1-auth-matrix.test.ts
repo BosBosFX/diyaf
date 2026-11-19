@@ -20,16 +20,48 @@ let tokens: Record<string, string | undefined>;
 
 const ID = '01900000-0000-7000-8000-000000000001';
 const routes: [string, string][] = [
-  ['GET', '/settings'], ['PATCH', '/settings'],
-  ['GET', '/stations'], ['POST', '/stations'], ['GET', `/stations/${ID}`], ['PATCH', `/stations/${ID}`], ['DELETE', `/stations/${ID}`],
-  ['GET', '/categories'], ['POST', '/categories'], ['GET', `/categories/${ID}`], ['PATCH', `/categories/${ID}`], ['DELETE', `/categories/${ID}`],
-  ['GET', '/items'], ['POST', '/items'], ['GET', `/items/${ID}`], ['PATCH', `/items/${ID}`], ['DELETE', `/items/${ID}`],
+  ['GET', '/settings'],
+  ['PATCH', '/settings'],
+  ['GET', '/stations'],
+  ['POST', '/stations'],
+  ['GET', `/stations/${ID}`],
+  ['PATCH', `/stations/${ID}`],
+  ['DELETE', `/stations/${ID}`],
+  ['GET', '/categories'],
+  ['POST', '/categories'],
+  ['GET', `/categories/${ID}`],
+  ['PATCH', `/categories/${ID}`],
+  ['DELETE', `/categories/${ID}`],
+  ['GET', '/items'],
+  ['POST', '/items'],
+  ['GET', `/items/${ID}`],
+  ['PATCH', `/items/${ID}`],
+  ['DELETE', `/items/${ID}`],
   ['PUT', `/items/${ID}/modifier-groups`],
-  ['GET', '/modifier-groups'], ['POST', '/modifier-groups'], ['GET', `/modifier-groups/${ID}`], ['PATCH', `/modifier-groups/${ID}`], ['DELETE', `/modifier-groups/${ID}`],
-  ['GET', `/modifier-groups/${ID}/modifiers`], ['POST', `/modifier-groups/${ID}/modifiers`], ['PATCH', `/modifiers/${ID}`], ['DELETE', `/modifiers/${ID}`],
-  ['GET', '/areas'], ['POST', '/areas'], ['GET', `/areas/${ID}`], ['PATCH', `/areas/${ID}`], ['DELETE', `/areas/${ID}`],
-  ['GET', '/tables'], ['POST', '/tables'], ['GET', `/tables/${ID}`], ['PATCH', `/tables/${ID}`], ['DELETE', `/tables/${ID}`],
-  ['GET', '/users'], ['POST', '/users'], ['GET', `/users/${ID}`], ['PATCH', `/users/${ID}`], ['DELETE', `/users/${ID}`],
+  ['GET', '/modifier-groups'],
+  ['POST', '/modifier-groups'],
+  ['GET', `/modifier-groups/${ID}`],
+  ['PATCH', `/modifier-groups/${ID}`],
+  ['DELETE', `/modifier-groups/${ID}`],
+  ['GET', `/modifier-groups/${ID}/modifiers`],
+  ['POST', `/modifier-groups/${ID}/modifiers`],
+  ['PATCH', `/modifiers/${ID}`],
+  ['DELETE', `/modifiers/${ID}`],
+  ['GET', '/areas'],
+  ['POST', '/areas'],
+  ['GET', `/areas/${ID}`],
+  ['PATCH', `/areas/${ID}`],
+  ['DELETE', `/areas/${ID}`],
+  ['GET', '/tables'],
+  ['POST', '/tables'],
+  ['GET', `/tables/${ID}`],
+  ['PATCH', `/tables/${ID}`],
+  ['DELETE', `/tables/${ID}`],
+  ['GET', '/users'],
+  ['POST', '/users'],
+  ['GET', `/users/${ID}`],
+  ['PATCH', `/users/${ID}`],
+  ['DELETE', `/users/${ID}`],
   ['POST', '/uploads'],
 ];
 
@@ -100,7 +132,16 @@ describe('back-office auth matrix', () => {
 
   it('control: owner password session passes', async () => {
     const owner = (await loginOwner(ctx.app, t)).token;
-    for (const url of ['/settings', '/stations', '/categories', '/items', '/modifier-groups', '/areas', '/tables', '/users']) {
+    for (const url of [
+      '/settings',
+      '/stations',
+      '/categories',
+      '/items',
+      '/modifier-groups',
+      '/areas',
+      '/tables',
+      '/users',
+    ]) {
       expect((await call('GET', url, owner)).statusCode, url).toBe(200);
     }
   });

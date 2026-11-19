@@ -13,7 +13,8 @@ async function login(page: Page) {
   await expect(page).toHaveURL(/\/admin/);
 }
 
-const nav = (page: Page, name: string) => page.getByRole('navigation').getByText(name, { exact: true });
+const nav = (page: Page, name: string) =>
+  page.getByRole('navigation').getByText(name, { exact: true });
 
 test('edit Chicken Kabsa price, persists after reload, switch to English, images load', async ({
   page,
@@ -23,7 +24,9 @@ test('edit Chicken Kabsa price, persists after reload, switch to English, images
   await expect(html).toHaveAttribute('dir', 'rtl');
   await expect(html).toHaveAttribute('lang', 'ar');
   // brand font actually applied
-  expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toContain('Tajawal');
+  expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toContain(
+    'Tajawal',
+  );
 
   await nav(page, 'قائمة الطعام').click();
   await expect(page).toHaveURL(/\/admin\/menu/);
@@ -61,7 +64,9 @@ test('edit Chicken Kabsa price, persists after reload, switch to English, images
   await expect(page.getByText('35.00', { exact: true })).toHaveCount(0);
 
   // RTL layout sane: no horizontal overflow, sidebar on the right
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
   const box = await page.getByRole('navigation').boundingBox();
   expect(box!.x + box!.width).toBeGreaterThan(page.viewportSize()!.width / 2);
   await page.screenshot({ path: 'test-results/menu-ar.png', fullPage: true });
@@ -73,7 +78,9 @@ test('edit Chicken Kabsa price, persists after reload, switch to English, images
   await expect(page.getByRole('heading', { name: 'Menu' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Edit: Chicken Kabsa' })).toBeVisible();
   await expect(page.getByText('SAR 36.50').first()).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
   const navEn = await page.getByRole('navigation').boundingBox();
   expect(navEn!.x).toBeLessThan(page.viewportSize()!.width / 2);
   await page.screenshot({ path: 'test-results/menu-en.png', fullPage: true });

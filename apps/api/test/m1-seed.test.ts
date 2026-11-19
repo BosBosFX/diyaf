@@ -17,8 +17,17 @@ import { api } from './m1-helpers';
 /** M1.5a: seeds a fresh database (own DB, own UPLOAD_DIR) twice and checks the result. */
 
 const REF_TABLES = [
-  'tenants', 'branches', 'users', 'kitchen_stations', 'categories', 'items', 'modifier_groups',
-  'modifiers', 'item_modifier_groups', 'areas', 'tables',
+  'tenants',
+  'branches',
+  'users',
+  'kitchen_stations',
+  'categories',
+  'items',
+  'modifier_groups',
+  'modifiers',
+  'item_modifier_groups',
+  'areas',
+  'tables',
 ];
 const dbName = `${new URL(TEST_DATABASE_URL).pathname.slice(1).replace(/_test$/, '')}_seed_test`;
 const seedUrl = (() => {
@@ -45,7 +54,9 @@ async function counts(): Promise<Record<string, number>> {
 async function rowSeqs() {
   const out: Record<string, unknown> = {};
   for (const t of REF_TABLES.filter((x) => x !== 'tenants')) {
-    out[t] = (await db.execute(sql.raw(`select id, change_seq, version from ${t} order by id`))).rows;
+    out[t] = (
+      await db.execute(sql.raw(`select id, change_seq, version from ${t} order by id`))
+    ).rows;
   }
   return out;
 }
@@ -97,14 +108,21 @@ describe('db:seed', () => {
     expect(c.tenants).toBe(1);
   });
 
-  it.each(REF_TABLES.filter((t) => t !== 'tenants'))('%s: every row has change_seq > 0', async (t) => {
-    const r = await db.execute(sql.raw(`select count(*)::int as n from ${t} where change_seq <= 0`));
-    expect((r.rows[0] as { n: number }).n).toBe(0);
-  });
+  it.each(REF_TABLES.filter((t) => t !== 'tenants'))(
+    '%s: every row has change_seq > 0',
+    async (t) => {
+      const r = await db.execute(
+        sql.raw(`select count(*)::int as n from ${t} where change_seq <= 0`),
+      );
+      expect((r.rows[0] as { n: number }).n).toBe(0);
+    },
+  );
 
   it('every item price is an integer > 0 and every image file exists in UPLOAD_DIR', async () => {
     const rows = (await db.execute(sql`select name_en, price, image_url from items`)).rows as {
-      name_en: string; price: number; image_url: string | null;
+      name_en: string;
+      price: number;
+      image_url: string | null;
     }[];
     expect(rows).toHaveLength(34);
     let withImage = 0;
@@ -120,8 +138,11 @@ describe('db:seed', () => {
   });
 
   it('Chicken Kabsa exists with a VAT-inclusive halala price', async () => {
-    const r = (await db.execute(sql`select price, vat_rate_bp from items where name_en = 'Chicken Kabsa'`)).rows as {
-      price: number; vat_rate_bp: number;
+    const r = (
+      await db.execute(sql`select price, vat_rate_bp from items where name_en = 'Chicken Kabsa'`)
+    ).rows as {
+      price: number;
+      vat_rate_bp: number;
     }[];
     expect(r).toHaveLength(1);
     expect(r[0]!.vat_rate_bp).toBe(1500);
@@ -132,20 +153,24 @@ describe('db:seed', () => {
     await app.ready();
     try {
       const login = await app.inject({
-        method: 'POST', url: `${api}/auth/login`,
+        method: 'POST',
+        url: `${api}/auth/login`,
         payload: { email: env.SEED_OWNER_EMAIL, password: env.SEED_OWNER_PASSWORD },
       });
       expect(login.statusCode).toBe(200);
       const { accessToken } = login.json() as { accessToken: string };
       const dev = await app.inject({
-        method: 'POST', url: `${api}/devices`,
+        method: 'POST',
+        url: `${api}/devices`,
         headers: { authorization: `Bearer ${accessToken}` },
         payload: { name: 'Seed POS', type: 'pos' },
       });
       expect(dev.statusCode).toBe(201);
       const token = (dev.json() as { deviceToken: string }).deviceToken;
       const res = await app.inject({
-        method: 'GET', url: `${api}/sync/pull`, headers: { authorization: `Bearer ${token}` },
+        method: 'GET',
+        url: `${api}/sync/pull`,
+        headers: { authorization: `Bearer ${token}` },
       });
       expect(res.statusCode).toBe(200);
       const body = res.json() as PullResponse;

@@ -121,10 +121,16 @@ export const orders = pgTable(
     paidAt: ts(),
     cancelledAt: ts(),
     cancelReason: text(),
+    /** Approver (owner|admin|manager) of a cancel after the order was sent to the kitchen (decision #61). */
+    cancelApprovedBy: userRef(),
     businessDate: date({ mode: 'string' }).notNull(),
   },
   (t) => [
     inCheck('orders_type_check', t.type, ORDER_TYPES),
+    check(
+      'orders_cancel_approval_check',
+      sql`(${t.cancelApprovedBy} IS NULL OR ${t.status} = 'cancelled') AND (${t.status} <> 'cancelled' OR ${t.sentAt} IS NULL OR ${t.cancelApprovedBy} IS NOT NULL)`,
+    ),
     inCheck('orders_status_check', t.status, ORDER_STATUSES),
     check(
       'orders_discount_type_check',
@@ -223,6 +229,8 @@ export const invoices = pgTable(
     type: text().notNull(),
     originalInvoiceId: uuid().references((): AnyPgColumn => invoices.id),
     creditReason: text(),
+    /** Credit notes: the approver (owner|admin|manager) who entered their PIN (decision #45). */
+    approvedBy: userRef(),
     counter: integer().notNull(),
     invoiceNumber: text().notNull(),
     issuedAt: ts().notNull(),
@@ -248,6 +256,10 @@ export const invoices = pgTable(
     check(
       'invoices_credit_note_check',
       sql`(${t.type} = 'credit_note') = (${t.originalInvoiceId} IS NOT NULL) AND (${t.type} = 'credit_note') = (${t.creditReason} IS NOT NULL)`,
+    ),
+    check(
+      'invoices_credit_note_approval_check',
+      sql`(${t.type} = 'credit_note') = (${t.approvedBy} IS NOT NULL)`,
     ),
     check('invoices_counter_check', sql`${t.counter} > 0`),
     check(

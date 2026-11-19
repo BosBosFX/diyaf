@@ -28,15 +28,17 @@ const outboxRow = (opId: string): OutboxRow => ({
   lastError: null,
 });
 
-const invoice = (id: string, counter: number): LocalInvoice => ({
-  id,
-  orderId: `o-${id}`,
-  shiftId: 's1',
-  deviceId: 'd1',
-  counter,
-  invoiceNumber: `P01-${String(counter).padStart(6, '0')}`,
-  businessDate: '2026-11-19',
-});
+/** Only the indexed fields matter to these schema tests. */
+const invoice = (id: string, counter: number): LocalInvoice =>
+  ({
+    id,
+    orderId: `o-${id}`,
+    shiftId: 's1',
+    deviceId: 'd1',
+    counter,
+    invoiceNumber: `P01-${String(counter).padStart(6, '0')}`,
+    businessDate: '2026-11-19',
+  }) as unknown as LocalInvoice;
 
 describe('Dexie schema', () => {
   it('has one REF store per pull entity key plus the DEV, outbox and meta stores', async () => {

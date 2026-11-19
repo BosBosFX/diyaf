@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { Badge } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -8,7 +9,7 @@ import { Table, Td, Th, Tr } from '../../components/ui/Table';
 import { Button } from '../../components/ui/Button';
 import { formatDateTime } from '../../lib/format';
 import { errorMessage } from '../../lib/errors';
-import type { DeviceDto } from '../../lib/types';
+import type { DeviceAdminDto } from '../../lib/types';
 import { toast } from '../../stores/toast-store';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { useDevices, useRevokeDevice, useStations } from './data';
@@ -17,19 +18,49 @@ import { LoadState, useName } from './shared';
 const addLink =
   'inline-flex min-h-12 items-center rounded-2xl bg-primary px-6 text-lg font-medium text-white active:bg-primary-dark';
 
+const STALE_REPORT_MS = 10 * 60 * 1000;
+
+function revokeWarning(
+  t: TFunction,
+  lang: string,
+  d: Pick<DeviceAdminDto, 'pendingOps' | 'pendingReportedAt'>,
+): string | null {
+  const parts: string[] = [];
+  const reportedMs = d.pendingReportedAt ? Date.parse(d.pendingReportedAt) : NaN;
+  if ((d.pendingOps ?? 0) > 0) {
+    parts.push(
+      t('devices.pendingWarning', {
+        count: d.pendingOps ?? 0,
+        at: d.pendingReportedAt ? formatDateTime(d.pendingReportedAt, lang) : '—',
+      }),
+    );
+  }
+  if (Number.isNaN(reportedMs)) {
+    parts.push(t('devices.neverReported'));
+  } else if (Date.now() - reportedMs > STALE_REPORT_MS) {
+    parts.push(
+      t('devices.staleReport', { minutes: Math.floor((Date.now() - reportedMs) / 60_000) }),
+    );
+  }
+  return parts.length > 0 ? parts.join(' ') : null;
+}
+
 export function DevicesPage() {
   const { t, i18n } = useTranslation();
   const nameOf = useName();
   const q = useDevices();
   const stations = useStations();
   const revoke = useRevokeDevice();
-  const [target, setTarget] = useState<DeviceDto | null>(null);
+  const [target, setTarget] = useState<DeviceAdminDto | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const stationName = (id: string | null) => {
     const s = id ? stations.data?.find((x) => x.id === id) : undefined;
     return s ? nameOf(s) : '—';
   };
+
+  // §5.4.13: warn on unsynced ops, on a device that never reported, and on a stale report.
+  const warning = target ? revokeWarning(t, i18n.language, target) : null;
 
   const confirm = async () => {
     if (!target) return;
@@ -126,8 +157,21 @@ export function DevicesPage() {
       <ConfirmDialog
         open={target !== null}
         title={t('devices.revokeTitle')}
-        body={t('devices.revokeBody', { name: target?.name ?? '', code: target?.code ?? '' })}
-        confirmLabel={t('devices.revoke')}
+        body={
+          <>
+            {t('devices.revokeBody', { name: target?.name ?? '', code: target?.code ?? '' })}
+            {warning && (
+              <span
+                role="alert"
+                data-testid="pending-warning"
+                className="mt-4 block rounded-xl bg-sand-soft px-4 py-3 text-base font-medium text-ink"
+              >
+                {warning}
+              </span>
+            )}
+          </>
+        }
+        confirmLabel={warning ? t('devices.revokeAnyway') : t('devices.revoke')}
         busy={revoke.isPending}
         error={error}
         onConfirm={() => void confirm()}

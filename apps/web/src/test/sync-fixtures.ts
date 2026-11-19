@@ -4,6 +4,7 @@ import { useAuthStore } from '../stores/auth-store';
 import { useDeviceStore } from '../stores/device-store';
 import { resetSyncStatus } from '../sync/status';
 import { __resetPullForTests } from '../sync/pull';
+import { __resetPushForTests } from '../sync/push';
 
 export const TOKEN = 'dvt_test_token';
 export const ids = {
@@ -204,6 +205,7 @@ export const json = (body: unknown, status = 200) =>
 /** Wipe every store and in-memory state, then register the test device. */
 export async function resetAll(opts: { register?: boolean } = {}): Promise<void> {
   __resetPullForTests();
+  __resetPushForTests();
   await Promise.all(db.tables.map((t) => t.clear()));
   useAuthStore.getState().clear();
   useDeviceStore.setState({ deviceToken: null, info: null, loaded: true });

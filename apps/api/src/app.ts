@@ -17,8 +17,10 @@ import areasRoutes from './routes/areas';
 import categoriesRoutes from './routes/categories';
 import deviceRoutes from './routes/devices';
 import healthRoutes from './routes/health';
+import invoicesRoutes from './routes/invoices';
 import itemsRoutes from './routes/items';
 import modifierGroupsRoutes from './routes/modifier-groups';
+import ordersRoutes from './routes/orders';
 import settingsRoutes from './routes/settings';
 import stationsRoutes from './routes/stations';
 import syncRoutes from './routes/sync';
@@ -100,6 +102,8 @@ export async function buildApp(opts: BuildAppOpts = {}): Promise<FastifyInstance
       await api.register(usersRoutes);
       await api.register(uploadsRoutes, { uploadDir, maxBytes: env.UPLOAD_MAX_BYTES });
       await api.register(syncRoutes);
+      await api.register(ordersRoutes);
+      await api.register(invoicesRoutes);
     },
     { prefix: '/api/v1' },
   );

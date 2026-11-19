@@ -1,0 +1,176 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router';
+import { useTranslation } from 'react-i18next';
+import { REASON_MAX } from '@diyaf/shared';
+import { Amount } from '../../../components/ui/Amount';
+import { Badge } from '../../../components/ui/Badge';
+import { Button } from '../../../components/ui/Button';
+import { Dialog } from '../../../components/ui/Dialog';
+import { EmptyState } from '../../../components/ui/EmptyState';
+import { salesRepo, useOpenShift } from '../../../db/repos';
+import { formatDateTime } from '../../../lib/format';
+import { useAuthStore } from '../../../stores/auth-store';
+import { toast } from '../../../stores/toast-store';
+import { salesErrorMessage } from '../errors';
+import { ManagerPinDialog } from '../ManagerPinDialog';
+import { useShiftSales, type SaleRow } from './data';
+
+/** /pos/sales: this shift's paid and refunded invoices; reprint a receipt or refund (manager PIN). */
+export function SalesPage() {
+  const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const shift = useOpenShift();
+  const sales = useShiftSales(shift?.id);
+  const userId = useAuthStore((s) => s.user?.id ?? '');
+  const [query, setQuery] = useState('');
+  const [target, setTarget] = useState<SaleRow | null>(null);
+  const [reason, setReason] = useState('');
+  const [askPin, setAskPin] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const q = query.trim().toLowerCase();
+  const shown = (sales ?? []).filter(
+    (s) =>
+      q === '' ||
+      s.invoice.invoiceNumber.toLowerCase().includes(q) ||
+      (s.creditNote?.invoiceNumber.toLowerCase().includes(q) ?? false),
+  );
+
+  const closeAll = () => {
+    setTarget(null);
+    setReason('');
+    setAskPin(false);
+  };
+
+  const refund = async (approvedBy: string) => {
+    if (!target || busy) return;
+    setBusy(true);
+    try {
+      const res = await salesRepo.refundOrder({
+        orderId: target.aggregate.order.id,
+        expectedVersion: target.aggregate.order.version,
+        reason: reason.trim(),
+        approvedBy,
+        userId,
+      });
+      toast.success(t('pos.sales.done'));
+      closeAll();
+      void navigate(`/pos/receipt/${res.creditNote.id}?autoprint=1`);
+    } catch (e) {
+      toast.error(salesErrorMessage(t, e));
+      closeAll();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="h-full overflow-y-auto p-4">
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <h1 className="text-2xl font-bold text-primary">{t('pos.sales.title')}</h1>
+        <input
+          type="search"
+          dir="ltr"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t('pos.sales.search')}
+          aria-label={t('pos.sales.search')}
+          className="ms-auto min-h-12 w-72 rounded-2xl border border-line bg-white px-4 text-lg"
+        />
+      </div>
+
+      {sales === undefined && <p>{t('app.loading')}</p>}
+      {sales && sales.length === 0 && <EmptyState title={t('pos.sales.empty')} />}
+      {sales && sales.length > 0 && shown.length === 0 && (
+        <p className="p-6 text-center text-ink-soft">{t('pos.sales.noMatch')}</p>
+      )}
+
+      <ul className="grid gap-3 lg:grid-cols-2">
+        {shown.map((s) => {
+          const refunded = s.aggregate.order.status === 'refunded';
+          return (
+            <li
+              key={s.invoice.id}
+              data-testid="sale-row"
+              className="flex items-center gap-4 rounded-3xl bg-white p-4 shadow-sm"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <bdi dir="ltr" className="text-xl font-bold text-primary">
+                    {s.invoice.invoiceNumber}
+                  </bdi>
+                  <Badge tone={refunded ? 'danger' : 'green'}>
+                    {t(refunded ? 'pos.sales.refunded' : 'pos.sales.paid')}
+                  </Badge>
+                </div>
+                <div className="mt-1 text-base text-ink-soft">
+                  {formatDateTime(s.invoice.issuedAt, i18n.language)}
+                </div>
+                <div className="mt-1 text-lg font-bold">
+                  <Amount halalas={s.invoice.total} />
+                </div>
+              </div>
+              <div className="flex flex-col gap-2">
+                <Button
+                  variant="secondary"
+                  onClick={() => void navigate(`/pos/receipt/${s.invoice.id}?copy=1`)}
+                >
+                  {t('pos.sales.receipt')}
+                </Button>
+                {s.creditNote && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => void navigate(`/pos/receipt/${s.creditNote?.id}?copy=1`)}
+                  >
+                    {t('pos.sales.creditNote')}
+                  </Button>
+                )}
+                {!refunded && (
+                  <Button variant="danger" onClick={() => setTarget(s)}>
+                    {t('pos.sales.refund')}
+                  </Button>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      <Dialog
+        open={target !== null && !askPin}
+        onClose={closeAll}
+        title={t('pos.sales.refundTitle', { number: target?.invoice.invoiceNumber ?? '' })}
+        footer={
+          <>
+            <Button variant="ghost" onClick={closeAll}>
+              {t('common.cancel')}
+            </Button>
+            <Button disabled={reason.trim() === ''} onClick={() => setAskPin(true)}>
+              {t('pos.sales.continue')}
+            </Button>
+          </>
+        }
+      >
+        <label htmlFor="refund-reason" className="mb-2 block text-lg font-medium">
+          {t('pos.sales.reason')}
+        </label>
+        <textarea
+          id="refund-reason"
+          value={reason}
+          maxLength={REASON_MAX}
+          onChange={(e) => setReason(e.target.value)}
+          rows={3}
+          className="w-full rounded-xl border border-line px-4 py-3 text-lg"
+        />
+        <p className="mt-1 text-sm text-ink-soft">{t('pos.sales.reasonHint')}</p>
+      </Dialog>
+
+      <ManagerPinDialog
+        open={target !== null && askPin}
+        title={t('pos.sales.approveTitle')}
+        onApproved={(id) => void refund(id)}
+        onClose={() => setAskPin(false)}
+      />
+    </div>
+  );
+}

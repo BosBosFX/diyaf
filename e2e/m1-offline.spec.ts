@@ -41,7 +41,8 @@ test('register a POS device, pull data, then work fully offline', async ({ page,
   const imageUrl = await page.evaluate(async () => {
     const start = Date.now();
     while (Date.now() - start < 20_000) {
-      const keys = await caches.has('diyaf-images') && (await (await caches.open('diyaf-images')).keys());
+      const keys =
+        (await caches.has('diyaf-images')) && (await (await caches.open('diyaf-images')).keys());
       if (keys && keys.length > 5) return new URL(keys[0]!.url).pathname;
       await new Promise((r) => setTimeout(r, 250));
     }

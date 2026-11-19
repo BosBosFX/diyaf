@@ -7,4 +7,6 @@ export * from './settings';
 export * from './catalog';
 export * from './floor';
 export * from './staff';
+export * from './sales';
+export * from './orders';
 export * from './sync';

@@ -93,6 +93,18 @@ export default fp(async function errorsPlugin(app: FastifyInstance) {
       message = 'Internal server error';
     }
 
+    // A body over the route limit is a client error in the envelope: 400 VALIDATION_FAILED (§3.4).
+    if ((err as { code?: string }).code === 'FST_ERR_CTP_BODY_TOO_LARGE') {
+      reply.code(400).send({
+        error: {
+          code: 'VALIDATION_FAILED',
+          message: 'Request body too large',
+          requestId: request.id,
+        },
+      });
+      return;
+    }
+
     const clientStatus =
       !(err instanceof AppError) &&
       code !== 'CONFLICT' &&

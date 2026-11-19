@@ -122,9 +122,14 @@ export const devices = pgTable(
     tokenIssuedAt: ts().notNull(),
     lastSeenAt: ts(),
     revokedAt: ts(),
+    /** Unsynced ops (outbox + outboxFailed) last reported by the device (decision #62). Bookkeeping: no change_seq bump. */
+    pendingOps: integer(),
+    /** Server time of that report. */
+    pendingReportedAt: ts(),
   },
   (t) => [
     inCheck('devices_type_check', t.type, DEVICE_TYPES),
+    check('devices_pending_ops_check', sql`${t.pendingOps} IS NULL OR ${t.pendingOps} >= 0`),
     uniqueIndex('devices_tenant_code_uq').on(t.tenantId, t.code),
     uniqueIndex('devices_token_hash_uq').on(t.tokenHash),
     changeSeqIndex('devices', t),

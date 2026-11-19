@@ -17,6 +17,26 @@ export const deviceDtoSchema = z.object({
 });
 export type DeviceDto = z.infer<typeof deviceDtoSchema>;
 
+/**
+ * Request header a device sends on every `/sync/pull` and `/sync/push`: its count of unsynced
+ * ops (outbox + outboxFailed rows) at send time, a non-negative integer. Missing or malformed
+ * values are ignored (decision #62).
+ */
+export const PENDING_OPS_HEADER = 'x-diyaf-pending-ops';
+
+/**
+ * Back-office device row (GET /devices, POST /devices/:id/revoke from M2): DeviceDto + the last
+ * reported unsynced-op count. The pull keeps sending the plain DeviceDto.
+ * pendingOps: after a push = reported value − ops of that request answered applied|duplicate|stale
+ * (min 0); after a pull = the reported value. null = never reported.
+ */
+export const deviceAdminDtoSchema = deviceDtoSchema.extend({
+  pendingOps: z.number().int().nonnegative().nullable(),
+  /** ISO server time of the last report. */
+  pendingReportedAt: z.string().nullable(),
+});
+export type DeviceAdminDto = z.infer<typeof deviceAdminDtoSchema>;
+
 export const invoiceChainSchema = z.object({ lastCounter: z.number().int(), lastHash: z.string() });
 
 export const createDeviceBodySchema = z.object({

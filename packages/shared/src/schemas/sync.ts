@@ -1,4 +1,18 @@
 import { z } from 'zod';
+import { UPSERT_ORDER_STATUSES } from '../constants';
+import { businessDateSchema, halalasSchema, isoDateTimeSchema, uuidSchema } from './common';
+import {
+  cashMovementDtoSchema,
+  invoiceDtoSchema,
+  MAX_OPENING_FLOAT,
+  MAX_ORDER_PAYMENTS,
+  orderDtoSchema,
+  orderLinesSchema,
+  paymentDtoSchema,
+  refineOrderAggregate,
+  type InvoiceDto,
+  type PaymentDto,
+} from './sales';
 import {
   categoryDtoSchema,
   itemDtoSchema,
@@ -93,8 +107,281 @@ export const pullResponseSchema = z.object({
 });
 export type PullResponse = z.infer<typeof pullResponseSchema>;
 
-// ═════════════════════════════ Push (M2.3) — placeholder ═════════════════════════════
-// Designed in M2.3 by `offline-sync-engineer` following ARCHITECTURE §5.3:
-//   syncOpSchema (discriminated by entity + action), pushRequestSchema, opResultSchema,
-//   pushResponseSchema, and the per-op payload schemas (shift.open/close, cash_movement.create,
-//   order.upsert/settle/refund). Do not add push types elsewhere.
+// ═════════════════════════════ Push (M2.3) — ARCHITECTURE §5.3/§5.4 ═════════════════════════════
+// Two levels of validation:
+//  1. pushRequestSchema validates only the envelope (opId, entity, action, clientTs). A bad
+//     envelope or duplicate opIds → whole request 400 VALIDATION_FAILED (a client bug).
+//  2. The server validates EACH op with syncOpSchema; a failure rejects that op only
+//     (VALIDATION_FAILED / UNKNOWN_OP), so one bad op can never block the rest of the outbox.
+
+/** Max ops per push request (body limit 1 MiB). */
+export const PUSH_MAX_OPS = 50;
+export const PUSH_BODY_LIMIT_BYTES = 1_048_576;
+
+export const SYNC_ENTITIES = ['shift', 'cash_movement', 'order'] as const;
+export type SyncEntity = (typeof SYNC_ENTITIES)[number];
+/** Action values are globally unique, so `action` alone discriminates; `entity` must match. */
+export const SYNC_OP_KINDS = [
+  { entity: 'shift', action: 'open' },
+  { entity: 'shift', action: 'close' },
+  { entity: 'cash_movement', action: 'create' },
+  { entity: 'order', action: 'upsert' },
+  { entity: 'order', action: 'settle' },
+  { entity: 'order', action: 'refund' },
+] as const;
+export type SyncAction = (typeof SYNC_OP_KINDS)[number]['action'];
+
+// ───────────────────────────── payloads ─────────────────────────────
+
+/** shift.open (M2). Server: insert status 'open', version 1, created_at = openedAt. */
+export const shiftOpenPayloadSchema = z.object({
+  id: uuidSchema,
+  businessDate: businessDateSchema,
+  openedBy: uuidSchema,
+  openedAt: isoDateTimeSchema,
+  openingFloat: halalasSchema.max(MAX_OPENING_FLOAT),
+});
+export type ShiftOpenPayload = z.infer<typeof shiftOpenPayloadSchema>;
+
+/** shift.close (contract only; implemented in M3.3). `version` = the shift's new version. */
+export const shiftClosePayloadSchema = z
+  .object({
+    id: uuidSchema,
+    closedBy: uuidSchema,
+    closedAt: isoDateTimeSchema,
+    expectedCash: z.number().int().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER),
+    countedCash: halalasSchema,
+    variance: z.number().int().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER),
+    /** shared ShiftReport (M3.3). */
+    zSummary: z.unknown(),
+    version: z.number().int().min(2),
+  })
+  .superRefine((p, ctx) => {
+    if (p.variance !== p.countedCash - p.expectedCash) {
+      ctx.addIssue({ code: 'custom', message: 'variance_mismatch', path: ['variance'] });
+    }
+  });
+export type ShiftClosePayload = z.infer<typeof shiftClosePayloadSchema>;
+
+/** cash_movement.create (contract only; implemented in M3.3). */
+export const cashMovementCreatePayloadSchema = cashMovementDtoSchema.omit({
+  branchId: true,
+  deviceId: true,
+});
+export type CashMovementCreatePayload = z.infer<typeof cashMovementCreatePayloadSchema>;
+
+/**
+ * order.upsert: the full aggregate. status ∈ UPSERT_ORDER_STATUSES (create, edit, send, hold,
+ * resume, bill, reopen, cancel). Applied only if order.version > stored version (else `stale`).
+ */
+export const orderUpsertPayloadSchema = z
+  .object({ order: orderDtoSchema, lines: orderLinesSchema })
+  .superRefine((p, ctx) => {
+    refineOrderAggregate(p.order, p.lines, ctx);
+    if (!(UPSERT_ORDER_STATUSES as readonly string[]).includes(p.order.status)) {
+      ctx.addIssue({ code: 'custom', message: 'status_not_upsertable', path: ['order', 'status'] });
+    }
+  });
+export type OrderUpsertPayload = z.infer<typeof orderUpsertPayloadSchema>;
+
+type Issue = (path: PropertyKey[], message: string) => void;
+type RowContext = { branchId: string; deviceId: string; shiftId: string; businessDate: string };
+/** `row` must carry the same branch, device, shift and business date as `ref`. */
+function sameContext(issue: Issue, ref: RowContext, row: RowContext, path: PropertyKey[]): void {
+  if (row.branchId !== ref.branchId || row.deviceId !== ref.deviceId) {
+    issue([...path, 'deviceId'], 'device_mismatch');
+  }
+  if (row.shiftId !== ref.shiftId) issue([...path, 'shiftId'], 'shift_mismatch');
+  if (row.businessDate !== ref.businessDate)
+    issue([...path, 'businessDate'], 'business_date_mismatch');
+}
+function checkPayments(
+  issue: Issue,
+  payments: readonly PaymentDto[],
+  doc: InvoiceDto,
+  kind: 'payment' | 'refund',
+): void {
+  let sum = 0;
+  let cash = 0;
+  payments.forEach((p, i) => {
+    if (p.kind !== kind) issue(['payments', i, 'kind'], `kind_must_be_${kind}`);
+    if (p.orderId !== doc.orderId) issue(['payments', i, 'orderId'], 'order_mismatch');
+    if (p.invoiceId !== doc.id) issue(['payments', i, 'invoiceId'], 'invoice_mismatch');
+    if (p.method === 'cash') cash += 1;
+    sum += p.amount;
+    sameContext(issue, doc, p, ['payments', i]);
+  });
+  if (kind === 'payment' && cash > 1) issue(['payments'], 'multiple_cash_payments');
+  // total 0 (100 % discount) ⇒ no payment rows (amount > 0 CHECK); covered by the sum rule.
+  if (sum !== doc.total) issue(['payments'], 'payments_ne_total');
+}
+
+/**
+ * order.settle: the paid aggregate + its payments + the simplified invoice, applied atomically.
+ * Same `order`/`lines` keys as order.upsert (the aggregate is flattened into the payload).
+ */
+export const orderSettlePayloadSchema = z
+  .object({
+    order: orderDtoSchema,
+    lines: orderLinesSchema,
+    payments: z.array(paymentDtoSchema).max(MAX_ORDER_PAYMENTS),
+    invoice: invoiceDtoSchema,
+  })
+  .superRefine((p, ctx) => {
+    const issue: Issue = (path, message) => ctx.addIssue({ code: 'custom', message, path });
+    refineOrderAggregate(p.order, p.lines, ctx);
+    const { order: o, invoice: inv } = p;
+    if (o.status !== 'paid') issue(['order', 'status'], 'status_must_be_paid');
+    if (inv.type !== 'simplified') issue(['invoice', 'type'], 'type_must_be_simplified');
+    if (inv.orderId !== o.id) issue(['invoice', 'orderId'], 'order_mismatch');
+    sameContext(issue, o, inv, ['invoice']);
+    const totals = ['grossTotal', 'discountTotal', 'total', 'vatTotal', 'netTotal'] as const;
+    totals.forEach((k) => {
+      if (inv[k] !== o[k]) issue(['invoice', k], 'invoice_total_ne_order');
+    });
+    checkPayments(issue, p.payments, inv, 'payment');
+  });
+export type OrderSettlePayload = z.infer<typeof orderSettlePayloadSchema>;
+
+/**
+ * order.refund (full refund only): the credit note + refund payments (mirroring the original
+ * payments' methods and amounts). The approver is `invoice.approvedBy`. `orderVersion` = the
+ * order's version after the refund (status 'refunded'). The credit note's shift/businessDate are
+ * the CURRENT open shift's, which may differ from the order's.
+ */
+export const orderRefundPayloadSchema = z
+  .object({
+    orderId: uuidSchema,
+    orderVersion: z.number().int().min(2),
+    invoice: invoiceDtoSchema,
+    payments: z.array(paymentDtoSchema).max(MAX_ORDER_PAYMENTS),
+  })
+  .superRefine((p, ctx) => {
+    const issue: Issue = (path, message) => ctx.addIssue({ code: 'custom', message, path });
+    if (p.invoice.type !== 'credit_note') issue(['invoice', 'type'], 'type_must_be_credit_note');
+    if (p.invoice.orderId !== p.orderId) issue(['invoice', 'orderId'], 'order_mismatch');
+    checkPayments(issue, p.payments, p.invoice, 'refund');
+  });
+export type OrderRefundPayload = z.infer<typeof orderRefundPayloadSchema>;
+
+// ───────────────────────────── ops ─────────────────────────────
+
+const opBase = {
+  /** UUIDv7 created with the outbox row; idempotency key (sync_ops PK with deviceId). */
+  opId: uuidSchema,
+  /** Device clock when the op was created. */
+  clientTs: isoDateTimeSchema,
+};
+
+/** Strict per-op schema (server step 2). Build outbox rows as `SyncOp`. */
+export const syncOpSchema = z.discriminatedUnion('action', [
+  z.object({
+    ...opBase,
+    entity: z.literal('shift'),
+    action: z.literal('open'),
+    payload: shiftOpenPayloadSchema,
+  }),
+  z.object({
+    ...opBase,
+    entity: z.literal('shift'),
+    action: z.literal('close'),
+    payload: shiftClosePayloadSchema,
+  }),
+  z.object({
+    ...opBase,
+    entity: z.literal('cash_movement'),
+    action: z.literal('create'),
+    payload: cashMovementCreatePayloadSchema,
+  }),
+  z.object({
+    ...opBase,
+    entity: z.literal('order'),
+    action: z.literal('upsert'),
+    payload: orderUpsertPayloadSchema,
+  }),
+  z.object({
+    ...opBase,
+    entity: z.literal('order'),
+    action: z.literal('settle'),
+    payload: orderSettlePayloadSchema,
+  }),
+  z.object({
+    ...opBase,
+    entity: z.literal('order'),
+    action: z.literal('refund'),
+    payload: orderRefundPayloadSchema,
+  }),
+]);
+export type SyncOp = z.infer<typeof syncOpSchema>;
+/** The op type for one action, e.g. SyncOpOf<'settle'>['payload']. */
+export type SyncOpOf<A extends SyncAction> = Extract<SyncOp, { action: A }>;
+
+/** Loose envelope used by pushRequestSchema; the payload is validated per op. */
+export const syncOpEnvelopeSchema = z.object({
+  ...opBase,
+  entity: z.string().min(1).max(40),
+  action: z.string().min(1).max(40),
+  payload: z.unknown(),
+});
+export type SyncOpEnvelope = z.infer<typeof syncOpEnvelopeSchema>;
+
+/**
+ * POST /sync/push (device token, type pos). deviceId must equal the token's device
+ * (else 403 TENANT_MISMATCH). Ops are applied in array order; the client sends them in opId order.
+ */
+export const pushRequestSchema = z
+  .object({
+    deviceId: uuidSchema,
+    ops: z.array(syncOpEnvelopeSchema).min(1).max(PUSH_MAX_OPS),
+  })
+  .refine((r) => new Set(r.ops.map((o) => o.opId)).size === r.ops.length, {
+    message: 'duplicate_op_id',
+    path: ['ops'],
+  });
+export type PushRequest = z.infer<typeof pushRequestSchema>;
+
+export const OP_RESULT_STATUSES = [
+  'applied', // written now
+  'duplicate', // (deviceId, opId) already in sync_ops as applied/stale: nothing written
+  'stale', // valid, but the server already has this or a newer version: nothing written
+  'rejected', // permanent failure (error set); recorded, so a retry returns the same error
+  'not_processed', // a transient error stopped the batch at or before this op: retry later
+] as const;
+export type OpResultStatus = (typeof OP_RESULT_STATUSES)[number];
+
+/**
+ * error.code of a `rejected` op (ARCHITECTURE §5.4 table). Typed as string on the wire so a new
+ * server code never breaks an older client's parse.
+ */
+export const SYNC_OP_ERROR_CODES = [
+  'VALIDATION_FAILED', // syncOpSchema failed (message carries the first issue path + message)
+  'UNKNOWN_OP', // entity/action pair not in SYNC_OP_KINDS
+  'DEVICE_MISMATCH', // payload branchId/deviceId ≠ token, or the order/shift belongs to another device
+  'NOT_FOUND', // a referenced id (item, modifier, group, table, user, shift, order, invoice) is not in tenant/branch
+  'USER_NOT_ALLOWED', // a user ref is in another branch, or approvedBy/discountApprovedBy is not an approver role
+  'SHIFT_NOT_OPEN', // the referenced shift is closed (or not this device's)
+  'SHIFT_ALREADY_OPEN', // shift.open while another shift of this device is open
+  'INVALID_TRANSITION', // order status change the server refuses (§5.4)
+  'TOTALS_MISMATCH', // shared orderAggregateIssues() found a computed field that does not recompute
+  'INVOICE_CONFLICT', // (device, counter) or invoice number already used by another invoice id
+  'INVOICE_NUMBER_MISMATCH', // invoiceNumber != formatInvoiceNumber(token device code, counter) (#82)
+  'INTERNAL_OP_ERROR', // unexpected server exception while applying this op (details only in the server log) (#77)
+] as const;
+export type SyncOpErrorCode = (typeof SYNC_OP_ERROR_CODES)[number];
+
+export const opResultSchema = z.object({
+  opId: z.string(),
+  status: z.enum(OP_RESULT_STATUSES),
+  /** Present iff status = 'rejected'. */
+  error: z.object({ code: z.string(), message: z.string() }).optional(),
+  /** Present when status = 'stale' for a versioned entity (order, shift.close). */
+  serverVersion: z.number().int().optional(),
+});
+export type OpResult = z.infer<typeof opResultSchema>;
+
+/** One result per op, same order and length as the request's ops. */
+export const pushResponseSchema = z.object({
+  results: z.array(opResultSchema),
+  serverTime: z.string(),
+});
+export type PushResponse = z.infer<typeof pushResponseSchema>;

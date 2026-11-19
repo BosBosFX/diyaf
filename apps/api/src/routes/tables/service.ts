@@ -1,9 +1,9 @@
 import { newId, type CreateTableBody, type TableDto, type UpdateTableBody } from '@diyaf/shared';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { nextChangeSeq } from '../../db/change-seq';
 import type { Db } from '../../db/client';
-import { areas, tables } from '../../db/schema';
-import { defined, findLive, patchVersioned, softDeleteOne } from '../../lib/crud';
+import { areas, orders, tables } from '../../db/schema';
+import { defined, findLive, hasDependants, patchVersioned, softDeleteOne } from '../../lib/crud';
 import { resolveBranchId } from '../../lib/scope';
 import type { UserAuth } from '../../plugins/auth';
 import { AppError } from '../../plugins/errors';
@@ -106,7 +106,19 @@ export async function updateTable(db: Db, auth: UserAuth, id: string, body: Upda
 export async function deleteTable(db: Db, auth: UserAuth, id: string) {
   await db.transaction(async (tx) => {
     const changeSeq = await nextChangeSeq(tx, auth.tenantId);
-    // M2 adds a dependants check (open orders on the table).
+    // Live open/held/billed orders still occupy the table (M2).
+    const [occ] = await tx
+      .select({ n: sql<number>`count(*)`.mapWith(Number) })
+      .from(orders)
+      .where(
+        and(
+          eq(orders.tenantId, auth.tenantId),
+          eq(orders.tableId, id),
+          isNull(orders.deletedAt),
+          inArray(orders.status, ['open', 'held', 'billed']),
+        ),
+      );
+    hasDependants({ orders: occ?.n ?? 0 });
     await softDeleteOne(tx, tables, {
       tenantId: auth.tenantId,
       changeSeq,

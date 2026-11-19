@@ -1,7 +1,8 @@
 import { PULL_ENTITY_KEYS, pullResponseSchema, type PullResponse } from '@diyaf/shared';
 import { db, getMeta, type MetaRow } from '../db/dexie';
-import { ApiError, request } from '../lib/api-client';
+import { ApiError } from '../lib/api-client';
 import { useDeviceStore } from '../stores/device-store';
+import { deviceRequest } from './http';
 import { warmImageCache } from './image-cache';
 import { handleDeviceRevoked } from './revoked';
 import { toApiError, useSyncStatus } from './status';
@@ -59,7 +60,7 @@ async function runPull(): Promise<PullResult> {
     const qs = sentCursor ? `?cursor=${encodeURIComponent(sentCursor)}` : '';
     let raw: unknown;
     try {
-      raw = await request<unknown>(`/sync/pull${qs}`, { auth: 'device' });
+      raw = await deviceRequest<unknown>(`/sync/pull${qs}`, { token });
     } catch (e) {
       if (e instanceof ApiError && e.code === 'DEVICE_REVOKED') {
         await handleDeviceRevoked();
