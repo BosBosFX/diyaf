@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ROLES } from '../constants';
+import { emailSchema, pinSchema, uuidSchema } from './common';
 
 export const roleSchema = z.enum(ROLES);
 
@@ -24,14 +25,15 @@ export const tokenResponseSchema = z.object({
 });
 export type TokenResponse = z.infer<typeof tokenResponseSchema>;
 
+/** `email` is trimmed + lower-cased before validation (emailSchema); the route can use it as-is. */
 export const loginBodySchema = z.object({
-  email: z.string().email(),
+  email: emailSchema,
   password: z.string().min(8),
 });
 export type LoginBody = z.infer<typeof loginBodySchema>;
 
 export const pinLoginBodySchema = z.object({
-  userId: z.string().uuid(),
-  pin: z.string().regex(/^\d{4,6}$/),
+  userId: uuidSchema,
+  pin: pinSchema,
 });
 export type PinLoginBody = z.infer<typeof pinLoginBodySchema>;

@@ -1,0 +1,285 @@
+import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import { createCategoryBodySchema, updateCategoryBodySchema } from '@diyaf/shared';
+import { Button } from '../../components/ui/Button';
+import { Dialog } from '../../components/ui/Dialog';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { ImageUpload } from '../../components/ui/ImageUpload';
+import { Input } from '../../components/ui/Input';
+import { Switch } from '../../components/ui/Switch';
+import { Table, Td, Th, Tr } from '../../components/ui/Table';
+import { Badge } from '../../components/ui/Badge';
+import { errorMessage, serverFieldErrors } from '../../lib/errors';
+import { fieldErrors } from '../../lib/validation';
+import type { CategoryDto } from '../../lib/types';
+import { toast } from '../../stores/toast-store';
+import { adminKeys, useCategories, useCategoryWrites } from './data';
+import {
+  DeleteDialog,
+  LoadState,
+  NameFields,
+  RowActions,
+  SaveError,
+  useDeleteFlow,
+  useName,
+  useOtherName,
+} from './shared';
+import { useQueryClient } from '@tanstack/react-query';
+
+export const CATEGORY_COLORS = [
+  '#0B6653',
+  '#D9B779',
+  '#B3261E',
+  '#2F6DB5',
+  '#8A5A9E',
+  '#E08A1E',
+  '#4C9A2A',
+  '#6B7B7B',
+];
+
+export function CategoriesPanel() {
+  const { t } = useTranslation();
+  const nameOf = useName();
+  const otherOf = useOtherName();
+  const q = useCategories();
+  const writes = useCategoryWrites();
+  const [editing, setEditing] = useState<CategoryDto | 'new' | null>(null);
+  const del = useDeleteFlow<CategoryDto>(writes.remove, t('categories.deleted'));
+
+  const toggle = async (c: CategoryDto, isActive: boolean) => {
+    try {
+      await writes.update.mutateAsync({ id: c.id, body: { version: c.version, isActive } });
+    } catch (err) {
+      toast.error(errorMessage(t, err));
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex justify-end">
+        <Button onClick={() => setEditing('new')}>{t('categories.new')}</Button>
+      </div>
+      <LoadState isPending={q.isPending} error={q.error} onRetry={() => void q.refetch()} />
+      {q.data && q.data.length === 0 && (
+        <EmptyState
+          title={t('categories.emptyTitle')}
+          body={t('categories.emptyBody')}
+          action={<Button onClick={() => setEditing('new')}>{t('categories.new')}</Button>}
+        />
+      )}
+      {q.data && q.data.length > 0 && (
+        <Table>
+          <thead>
+            <tr>
+              <Th>{t('fields.name')}</Th>
+              <Th>{t('categories.color')}</Th>
+              <Th>{t('fields.sortOrder')}</Th>
+              <Th>{t('common.active')}</Th>
+              <Th>
+                <span className="sr-only">{t('common.actions')}</span>
+              </Th>
+            </tr>
+          </thead>
+          <tbody>
+            {q.data.map((c) => (
+              <Tr key={c.id}>
+                <Td>
+                  <div className="flex items-center gap-3">
+                    <div className="size-12 shrink-0 overflow-hidden rounded-2xl bg-primary-soft">
+                      {c.imageUrl && (
+                        <img src={c.imageUrl} alt="" className="size-full object-cover" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="truncate text-lg font-medium">{nameOf(c)}</div>
+                      <div className="truncate text-sm text-ink-soft">{otherOf(c)}</div>
+                    </div>
+                  </div>
+                </Td>
+                <Td>
+                  {c.color ? (
+                    <span
+                      className="inline-block size-8 rounded-full border border-line"
+                      style={{ background: c.color }}
+                      role="img"
+                      aria-label={c.color}
+                    />
+                  ) : (
+                    <Badge>{t('common.none')}</Badge>
+                  )}
+                </Td>
+                <Td>
+                  <bdi dir="ltr">{c.sortOrder}</bdi>
+                </Td>
+                <Td>
+                  <Switch
+                    hideLabel
+                    label={`${t('common.active')}: ${nameOf(c)}`}
+                    checked={c.isActive}
+                    onChange={(v) => void toggle(c, v)}
+                  />
+                </Td>
+                <Td>
+                  <RowActions
+                    onEdit={() => setEditing(c)}
+                    onDelete={() => del.ask(c)}
+                    editLabel={`${t('common.edit')}: ${nameOf(c)}`}
+                    deleteLabel={`${t('common.delete')}: ${nameOf(c)}`}
+                  />
+                </Td>
+              </Tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+      {editing && (
+        <CategoryForm
+          key={editing === 'new' ? 'new' : editing.id}
+          category={editing === 'new' ? undefined : editing}
+          nextSort={q.data?.length ?? 0}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      <DeleteDialog
+        flow={del}
+        title={t('categories.deleteTitle')}
+        body={t('categories.deleteBody', { name: del.target ? nameOf(del.target) : '' })}
+      />
+    </div>
+  );
+}
+
+function CategoryForm({
+  category,
+  nextSort,
+  onClose,
+}: {
+  category?: CategoryDto;
+  nextSort: number;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const writes = useCategoryWrites();
+  const [nameAr, setNameAr] = useState(category?.nameAr ?? '');
+  const [nameEn, setNameEn] = useState(category?.nameEn ?? '');
+  const [color, setColor] = useState<string | null>(category?.color ?? null);
+  const [imageUrl, setImageUrl] = useState<string | null>(category?.imageUrl ?? null);
+  const [sortOrder, setSortOrder] = useState(String(category?.sortOrder ?? nextSort));
+  const [isActive, setIsActive] = useState(category?.isActive ?? true);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saveError, setSaveError] = useState<unknown>(null);
+  const busy = writes.create.isPending || writes.update.isPending;
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setSaveError(null);
+    const sort = /^\d{1,7}$/.test(sortOrder.trim()) ? Number(sortOrder) : Number.NaN;
+    const base = { nameAr, nameEn, color, imageUrl, sortOrder: sort, isActive };
+    try {
+      if (category) {
+        const parsed = updateCategoryBodySchema.safeParse({ ...base, version: category.version });
+        if (!parsed.success) return void setErrors(fieldErrors(t, parsed.error.issues));
+        setErrors({});
+        await writes.update.mutateAsync({ id: category.id, body: parsed.data });
+      } else {
+        const parsed = createCategoryBodySchema.safeParse({
+          ...base,
+          color: color ?? undefined,
+          imageUrl: imageUrl ?? undefined,
+        });
+        if (!parsed.success) return void setErrors(fieldErrors(t, parsed.error.issues));
+        setErrors({});
+        await writes.create.mutateAsync(parsed.data);
+      }
+      toast.success(t(category ? 'categories.updated' : 'categories.created'));
+      onClose();
+    } catch (err) {
+      setSaveError(err);
+      setErrors(serverFieldErrors(t, err));
+    }
+  };
+
+  return (
+    <Dialog
+      open
+      variant="sheet"
+      onClose={onClose}
+      title={t(category ? 'categories.edit' : 'categories.new')}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button type="submit" form="category-form" disabled={busy}>
+            {busy ? t('common.saving') : t('common.save')}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="category-form"
+        onSubmit={(e) => void submit(e)}
+        noValidate
+        className="flex flex-col gap-4"
+      >
+        <SaveError
+          error={saveError}
+          onReload={() => {
+            void qc.invalidateQueries({ queryKey: adminKeys.categories });
+            onClose();
+          }}
+        />
+        <NameFields
+          idPrefix="c"
+          nameAr={nameAr}
+          nameEn={nameEn}
+          errors={errors}
+          autoFocus
+          onChange={(p) => {
+            if (p.nameAr !== undefined) setNameAr(p.nameAr);
+            if (p.nameEn !== undefined) setNameEn(p.nameEn);
+          }}
+        />
+        <div>
+          <span className="mb-1 block text-base font-medium">{t('categories.color')}</span>
+          <div
+            role="radiogroup"
+            aria-label={t('categories.color')}
+            className="flex flex-wrap gap-2"
+          >
+            {CATEGORY_COLORS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                role="radio"
+                aria-checked={color === c}
+                aria-label={c}
+                onClick={() => setColor(c)}
+                style={{ background: c }}
+                className={`size-12 rounded-full border-4 ${color === c ? 'border-ink' : 'border-white shadow'}`}
+              />
+            ))}
+            <Button variant="ghost" onClick={() => setColor(null)} disabled={color === null}>
+              {t('common.clear')}
+            </Button>
+          </div>
+          {errors.color && <p className="mt-1 text-sm text-danger">{errors.color}</p>}
+        </div>
+        <ImageUpload label={t('categories.image')} value={imageUrl} onChange={setImageUrl} />
+        <Input
+          id="c-sort"
+          label={t('fields.sortOrder')}
+          hint={t('fields.sortOrderHint')}
+          dir="ltr"
+          inputMode="numeric"
+          wrapperClassName="max-w-40"
+          value={sortOrder}
+          error={errors.sortOrder}
+          onChange={(e) => setSortOrder(e.target.value)}
+        />
+        <Switch checked={isActive} onChange={setIsActive} label={t('common.active')} />
+      </form>
+    </Dialog>
+  );
+}

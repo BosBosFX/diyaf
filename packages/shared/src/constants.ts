@@ -8,6 +8,8 @@ export const ORDER_STATUSES = ['open', 'held', 'billed', 'paid', 'cancelled', 'r
 export const KITCHEN_STATUSES = ['pending', 'new', 'preparing', 'ready'] as const;
 export const PAYMENT_METHODS = ['cash', 'card'] as const;
 export const INVOICE_TYPES = ['simplified', 'credit_note'] as const;
+export const MODIFIER_SELECTIONS = ['single', 'multi'] as const;
+export type ModifierSelection = (typeof MODIFIER_SELECTIONS)[number];
 /** base64(hex(sha256('0'))) — ZATCA first previous-invoice-hash. */
 export const DEFAULT_PIH =
   'NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==';

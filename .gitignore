@@ -10,3 +10,4 @@ test-results/
 .claude/worktrees/
 *.log
 .DS_Store
+data/

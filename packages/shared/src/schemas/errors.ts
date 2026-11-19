@@ -40,3 +40,42 @@ export const errorEnvelopeSchema = z.object({
   }),
 });
 export type ErrorEnvelope = z.infer<typeof errorEnvelopeSchema>;
+
+/**
+ * `error.details` shapes (M1). The UI picks its i18n message from `reason`.
+ * VALIDATION_FAILED keeps the zod-style `issues[]` ({ path, message }) for field errors, including
+ * server-side merged-state checks (e.g. message 'password_required' at path ['password']).
+ */
+export type VersionConflictDetails = {
+  currentVersion: number;
+  /** Only for PATCH /settings: which section was stale. */
+  section?: 'tenant' | 'branch';
+};
+
+export const CONFLICT_REASONS = [
+  'has_dependants', // delete blocked by live rows that reference this one
+  'duplicate', // unique field taken (users.email, tables.name per branch)
+  'id_exists', // POST with a client id that already exists
+  'last_owner', // would leave the tenant without an active owner
+] as const;
+export type ConflictReason = (typeof CONFLICT_REASONS)[number];
+export type ConflictDetails =
+  | { reason: 'has_dependants'; dependants: Partial<Record<'items' | 'devices' | 'tables', number>> }
+  | { reason: 'duplicate'; field: string }
+  | { reason: 'id_exists' }
+  | { reason: 'last_owner' };
+
+export const FORBIDDEN_REASONS = [
+  'self_change', // delete/deactivate yourself, or change your own role/branch
+  'role_hierarchy', // an admin touching an owner/admin, or granting owner/admin
+  'branch_scope', // a branch-bound user addressing another branch
+  'tenant_settings', // a branch-bound admin editing the tenant section of /settings
+] as const;
+export type ForbiddenReason = (typeof FORBIDDEN_REASONS)[number];
+export type ForbiddenDetails = { reason: ForbiddenReason };
+
+/** VALIDATION_FAILED details from POST /uploads (not zod issues). */
+export type UploadErrorDetails =
+  | { reason: 'missing_file' }
+  | { reason: 'too_large'; maxBytes: number }
+  | { reason: 'unsupported_type' };

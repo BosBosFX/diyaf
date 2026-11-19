@@ -13,12 +13,37 @@ The master stops for user approval at the end of every milestone.
 - [x] M0.6 Tests: API auth/tenancy isolation tests, CI script — `qa-tester`
 - [x] M0.7 Review — `reviewer`
 
+### Carried over from M0 (approved and committed 2026-11-19, `ff9acd2`)
+- ~~M1: switch `apps/web/src/lib/types.ts` to the zod schemas in `@diyaf/shared` (frontend-dev).~~ (done in M1)
+- ~~M1.3: replace the throwaway `apps/web/src/db/meta.ts` with the real Dexie schema, keeping the `deviceToken` meta key (offline-sync-engineer).~~ (done in M1)
+- ~~M1+: render amounts inside `<bdi dir="ltr">` (decision #29).~~ (done in M1: `Amount` component; POS screens must reuse it)
+- M1+: parallel coding workers can now use `isolation: "worktree"` (the repo has commits).
+- M4.1: the seed doesn't insert the chart of accounts yet.
+- M5.2: in the docker dev stack `TRUST_PROXY=false`, so all users behind the Vite proxy share one login rate-limit bucket. Set it correctly behind Caddy.
+- M5: the web bundle is about 750 kB, so code-split it. Cross-tab refresh (navigator.locks) has unit tests only; check it in real tabs.
+- M5.3: the dev DB has revoked test devices P01 and P02. Codes are never reused, so the first demo tablet is P03 until reset-demo-data runs.
+- ~~Minor: login rejects an email with surrounding spaces (400), because zod validates before trimming.~~ (done in M1)
+
 ## M1: Menu and back office
-- [ ] M1.1 Catalog API: categories, items, modifier groups, tables/areas, staff, devices, settings (CRUD, tenant-scoped) — `backend-dev`
-- [ ] M1.2 Back office screens for the above, image upload, VAT/CR number validation — `frontend-dev`
-- [ ] M1.3 Dexie schema + `/sync/pull` for reference data, app-shell precache — `offline-sync-engineer`
-- [ ] M1.4 Demo seed: realistic Saudi restaurant menu (AR/EN, images, modifiers) — `backend-dev`
-- [ ] M1.5 Tests + review — `qa-tester`, `reviewer`
+Decisions (user, 2026-11-19): demo menu = Saudi family restaurant; images = free-license stock photos (Unsplash/Pexels, credited).
+Carry-overs found during M1:
+- M2.3: re-registration is now blocked while any outbox/DEV row exists (done in M1.5). Once M2 adds a synced flag, relax it to unsynced rows only, and design recovery for a revoked device that still holds unsynced sales (offline-sync-engineer).
+- M2.3: an offline PIN session has no access token until background `/auth/pin-login` succeeds; online-only actions (KDS bump) must retry it.
+- M2+: the pull is strictly zod-validated, so a new server enum value rejects the whole pull; deploy web before api when adding enum values, or loosen enums in pull DTOs.
+- M5.1: menu category filter chips are clipped at the edge (e.g. "وجبا…"); add a scroll fade or wrap (frontend-dev).
+- M5.2/M5.3: relative `UPLOAD_DIR` resolves against the process cwd, so seed and api disagree when started from different dirs (e2e sets it explicitly); resolve it against the repo root or require an absolute path (devops).
+- Minor: a no-op re-seed still bumps `tenants.sync_seq` (harmless; devices do an empty pull).
+- M5.2: PWA install prompt (demo step 6) is not covered by e2e; check manually on the tablet.
+- M1.5 review fixes applied: bindDevice refuses while unsynced data exists (UNSYNCED_DATA), seed lookups tenant-scoped, seed images content-hashed, unique-violation `field` no longer leaks index names, staff branch rules use the token branch.
+- M5: the orange-juice seed photo is a dark scene; swap it if a better free photo turns up.
+- [x] M1.0 Contracts: zod DTOs/inputs in `packages/shared/src/schemas` (settings, catalog, floor, staff, uploads, sync pull), ARCHITECTURE §3.3 — `architect`
+- [x] M1.1 Catalog API: categories, items, modifier groups, tables/areas, staff, devices, settings (CRUD, tenant-scoped) — `backend-dev`
+- [x] M1.2 Back office screens for the above, image upload, VAT/CR number validation — `frontend-dev`
+- [x] M1.3a `GET /sync/pull` endpoint — `backend-dev`
+- [x] M1.3b Dexie schema + pull client for reference data, app-shell precache — `offline-sync-engineer`
+- [x] M1.4r Find free-license food photos for the demo menu — `researcher`
+- [x] M1.4 Demo seed: realistic Saudi restaurant menu (AR/EN, images, modifiers) — `backend-dev`
+- [x] M1.5 Tests + review — `qa-tester`, `reviewer`
 
 ## M2: Cashier POS (offline-first)
 - [ ] M2.1 ZATCA module: TLV QR, invoice hash/PIH chain, per-device counter, with tests — `accounting-zatca-specialist`

@@ -47,7 +47,7 @@ npm workspaces, ESM everywhere (`"type": "module"` in every package.json). Runti
 │     ├─ order/                 totals.ts, discounts.ts, shift.ts, *.test.ts   (M2.2, M3.3)
 │     ├─ posting/               chart-of-accounts.ts, rules.ts, *.test.ts      (M4.1)
 │     └─ schemas/               zod: common.ts, errors.ts, auth.ts, devices.ts, catalog.ts,
-│                               floor.ts, staff.ts, settings.ts, sync.ts, kds.ts, reports.ts, expenses.ts
+│                               floor.ts, staff.ts, settings.ts, uploads.ts, sync.ts, kds.ts, reports.ts, expenses.ts
 ├─ apps/api/
 │  ├─ package.json  tsconfig.json  tsup.config.ts  drizzle.config.ts
 │  ├─ drizzle/                  generated SQL migrations + meta (drizzle-kit generate), committed
@@ -89,7 +89,8 @@ npm workspaces, ESM everywhere (`"type": "module"` in every package.json). Runti
 │     └─ seed/
 │        ├─ index.ts            `npm run db:seed` (idempotent): demo tenant, branch, owner, staff, CoA
 │        ├─ chart-of-accounts.ts  inserts from @diyaf/shared posting/chart-of-accounts
-│        └─ demo-menu.ts        (M1.4)
+│        ├─ demo-menu.ts        (M1.4)
+│        └─ assets/menu/        demo photos <slug>.jpg + CREDITS.md (M1.4, §3.3 Uploads)
 └─ apps/web/
    ├─ package.json  tsconfig.json  vite.config.ts  index.html
    ├─ public/                   brand/ (logo/symbol svg), icons/ (PWA 192/512/maskable), favicon.svg
@@ -422,7 +423,7 @@ type DeviceDto = { id; branchId; code; name; type: 'pos'|'kds'; stationId: strin
 Device code assignment: next free `P##`/`K##` per tenant (`P01`, `P02`, …), in a transaction.
 **Lost device storage** (cleared browser data or reinstall): register a **new** device with a new code, which starts a fresh chain, and revoke the old one. A code is never reused (decision #20).
 
-### 3.2 Endpoint map M1–M4 (shapes are defined in their milestones)
+### 3.2 Endpoint map M1–M4 (shapes are defined in their milestones; M1 in §3.3)
 - **M1 catalog/admin** (owner|admin, amr=pwd): `GET|PATCH /settings` (tenant + current branch fields), CRUD `/stations`, `/categories`, `/items`, `/modifier-groups`, `/modifier-groups/:id/modifiers`, `PUT /items/:id/modifier-groups` (`{ groups: [{groupId, sortOrder}] }` replaces the set), CRUD `/areas`, `/tables`, `/users` (`pin` and `password` are write-only and hashed server-side), `/devices` (above), `POST /uploads` (multipart image ≤ 2 MB, jpeg/png/webp → `{ url }`, served from `/uploads/*`).
 - **M1.3 sync**: `GET /sync/pull` (device token). See §5.
 - **M2.3 sync**: `POST /sync/push` (device token). See §5.
@@ -430,6 +431,142 @@ Device code assignment: next free `P##`/`K##` per tenant (`P01`, `P02`, …), in
 - **M3 KDS**: `GET /kds/stream` (device token, SSE; events `ticket`, `ticket_removed`, `kitchen_status`, plus a `: ping` comment every 20s), `GET /kds/tickets?stationId=` (snapshot), `POST /kds/tickets/:orderId/status` (user JWT, role kitchen|manager|admin|owner, `{ stationId: uuid|null, lineIds?: uuid[], status: 'preparing'|'ready' }`). Browsers' `EventSource` cannot send headers, so the web app reads SSE with `fetch` + `ReadableStream` (`lib/sse.ts`). Tokens never go in URLs. Fan-out uses an in-process event bus per branch (decision #22).
 - **M3 shifts**: `GET /shifts`, `GET /shifts/:id` (incl. computed X/Z report). Opening and closing go through sync push.
 - **M4**: `GET /accounts`; CRUD `/expenses` (owner|admin|manager pwd; posts `expense` on create, reversal on delete); reports `GET /reports/{sales-summary,sales-by-item,sales-by-category,payment-methods,vat-return,journal,trial-balance,profit-loss}?from=YYYY-MM-DD&to=YYYY-MM-DD`; `GET /dashboard/summary` (today, orders, average ticket, top items, 7-day trend).
+
+### 3.3 M1 endpoints
+All paths are under `/api/v1` except the static `/uploads/*`. Schema names are exports of `@diyaf/shared` (files `packages/shared/src/schemas/{common,errors,uploads,settings,catalog,floor,staff,sync}.ts`).
+**BO** = back-office guard `app.requireRole('owner','admin')` (user JWT, `amr=pwd`). `list(X)` = `listSchema(X)` = `{ items: X[] }`. `:id` params use `idParamsSchema`.
+
+#### 3.3.1 Rules that apply to every BO resource
+1. **Tenancy**: `tenantId` comes only from `request.auth`. Unknown body keys (e.g. `tenantId`) are stripped by zod. Every referenced id in a body (`categoryId`, `stationId`, `groupId`, `areaId`, `branchId`) is checked with `assertOwned` → `404 NOT_FOUND`.
+2. **Lists**: unpaginated `{ items }`. Live rows only (`deleted_at IS NULL`), **active and inactive** (the back office shows a badge; the POS filters `isActive`). Order `sort_order ASC, id ASC` (UUIDv7 ⇒ creation order). Users have no sort order: `id ASC`.
+3. **GET /x/:id**: `404 NOT_FOUND` if missing, other tenant, soft-deleted, or (branch-scoped rows) outside a branch-bound actor's branch.
+4. **POST**: `201` + DTO. Optional client `id` (else server `newId()`). If that id already exists in any tenant, live or deleted → `409 CONFLICT { reason:'id_exists' }`. Omitted optional fields take the DB default.
+5. **PATCH**: `200` + DTO. `version` is required. `UPDATE … SET <given fields>, version = version + 1, change_seq = $seq WHERE id = $id AND tenant_id = $t AND deleted_at IS NULL AND version = $v`. Zero rows → re-select: missing → `404`, else `409 VERSION_CONFLICT { currentVersion }`. Omitted fields are untouched (Drizzle skips `undefined`); `null` clears a nullable field. A PATCH that changes nothing still bumps version/change_seq (simple, harmless).
+6. **DELETE**: `204`, no body, no `version`. Soft delete: `deleted_at = now()`, `version + 1`, `change_seq = $seq`. Already deleted → `404`. Dependants are handled per resource (table in 3.3.3).
+7. **change_seq (§5.1)**: every write transaction calls `nextChangeSeq(tx, tenantId)` **once, as its first statement**, and stamps that value on every REF row it inserts, updates or soft-deletes, including cascaded children, link rows, `tenants`/`branches` in `/settings`, and `users`. Calling it first also serialises writers per tenant, so dependant checks (e.g. "category has items") cannot race a concurrent insert. Auth bookkeeping (`users.last_login_at`, `devices.last_seen_at`, refresh tokens) does **not** bump. The `tenants` row gets `change_seq = $seq` only when its own fields change (settings), never from `nextChangeSeq` itself.
+8. **Unique violations**: Postgres `23505` → `409 CONFLICT { reason:'duplicate', field }` (`users_email_uq` → `email`, `tables_tenant_branch_name_uq` → `name`).
+9. **Image fields** (`imageUrl`, `logoUrl`): must match `uploadUrlSchema`, and the tenant segment must equal `auth.tenantId`, else `400 VALIDATION_FAILED` with details `[{ path:[field], message:'foreign_upload' }]`. File existence is not checked.
+10. **Errors on every BO route** (not repeated below): `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED | TOKEN_EXPIRED`, `403 FORBIDDEN` (device token, PIN session, or role not owner|admin). `error.details` shapes are typed in `schemas/errors.ts` (`VersionConflictDetails`, `ConflictDetails`, `ForbiddenDetails`, `UploadErrorDetails`); the UI translates by `reason`.
+
+#### 3.3.2 Branch resolution (branch-scoped endpoints)
+`lib/scope.ts: resolveBranchId(tx, auth: UserAuth, requested?: string): Promise<string>`:
+- `auth.branchId` set: `requested` must be absent or equal, else `403 FORBIDDEN { reason:'branch_scope' }`. Returns `auth.branchId`.
+- `auth.branchId` null (tenant-wide owner/admin): `requested` given → `assertOwned(branches)` → it; absent → the tenant's **default branch** = oldest live, active branch (`ORDER BY created_at, id LIMIT 1`); none → `404 NOT_FOUND`. (`createDevice` should switch to this helper.)
+
+Used by `/settings` (`?branchId=`), `GET /areas` / `GET /tables` (`?branchId=`), `POST /areas` (body `branchId`). `POST /tables` takes the branch from its area. For `:id` routes on areas/tables the row's own `branch_id` is used, and a branch-bound actor gets `404` for other branches. The MVP UI never sends `branchId` (single branch); the API is still multi-branch correct.
+
+#### 3.3.3 Endpoints
+Only errors beyond rule 10 are listed. 404 = `NOT_FOUND`, VC = `409 VERSION_CONFLICT`, dup/ids/dep/last = `409 CONFLICT` with reason `duplicate`/`id_exists`/`has_dependants`/`last_owner`.
+
+**Settings** (tenant + resolved branch)
+| Method/path | Auth | Request | Response | Errors |
+|---|---|---|---|---|
+| `GET /settings?branchId=` | BO | query `branchQuerySchema` | `200 settingsDtoSchema` | 404 (branch), 403 `branch_scope` |
+| `PATCH /settings?branchId=` | BO; the `tenant` section additionally needs `auth.branchId = null` (else 403 `tenant_settings`) | query `branchQuerySchema`, body `updateSettingsBodySchema` | `200 settingsDtoSchema` | VC `{ currentVersion, section }`, 404, 403 `branch_scope`, 400 `foreign_upload` |
+
+Versioning: each section carries the `version` of its own row (`tenant.version`, `branch.version`). One transaction, one `change_seq`: update `tenants` (`version+1`, `change_seq`) and/or `branches` the same way, each guarded by its version. If either is stale, roll back everything and return 409 with `section`. Editable: tenant `nameAr, nameEn, vatNumber` (change, not clear), `crNumber, logoUrl, receiptFooterAr/En, discountApprovalBp` (0..10000); branch `nameAr, nameEn, street, buildingNo (4 digits), district, city, postalCode (5 digits), additionalNo (4 digits), phone`. Not editable: `slug, status, timezone, currency, branch.code, branch.isActive`.
+
+**Kitchen stations**
+| Method/path | Request | Response | Errors |
+|---|---|---|---|
+| `GET /stations` | – | `200 list(stationDtoSchema)` | |
+| `GET /stations/:id` | – | `200 stationDtoSchema` | 404 |
+| `POST /stations` | `createStationBodySchema` | `201 stationDtoSchema` | ids |
+| `PATCH /stations/:id` | `updateStationBodySchema` | `200 stationDtoSchema` | 404, VC |
+| `DELETE /stations/:id` | – | `204` | 404, dep `{ items, devices }` (live items with this station; live, non-revoked devices with this station) |
+
+**Categories**
+| Method/path | Request | Response | Errors |
+|---|---|---|---|
+| `GET /categories` | – | `200 list(categoryDtoSchema)` | |
+| `GET /categories/:id` | – | `200 categoryDtoSchema` | 404 |
+| `POST /categories` | `createCategoryBodySchema` | `201 categoryDtoSchema` | ids, 400 `foreign_upload` |
+| `PATCH /categories/:id` | `updateCategoryBodySchema` | `200 categoryDtoSchema` | 404, VC, 400 `foreign_upload` |
+| `DELETE /categories/:id` | – | `204` | 404, dep `{ items }` (live items, active or not) |
+
+**Items** (responses embed links: `itemAdminDtoSchema` = `ItemDto + modifierGroups: { groupId, sortOrder }[]`)
+| Method/path | Request | Response | Errors |
+|---|---|---|---|
+| `GET /items?categoryId=` | query `itemsQuerySchema` (plain filter; an unknown id yields `[]`) | `200 list(itemAdminDtoSchema)` | |
+| `GET /items/:id` | – | `200 itemAdminDtoSchema` | 404 |
+| `POST /items` | `createItemBodySchema` | `201 itemAdminDtoSchema` (`modifierGroups: []`) | 404 (`categoryId`/`stationId`), ids, 400 `foreign_upload` |
+| `PATCH /items/:id` | `updateItemBodySchema` | `200 itemAdminDtoSchema` | 404, VC, 400 `foreign_upload` |
+| `DELETE /items/:id` | – | `204`; **cascade**: its live `item_modifier_groups` rows are soft-deleted with the same `change_seq` | 404 |
+| `PUT /items/:id/modifier-groups` | `setItemModifierGroupsBodySchema` | `200 itemAdminDtoSchema` | 404 (item or any `groupId`) |
+
+`price` is VAT-inclusive halalas (≤ `MAX_MENU_PRICE`). `vatRateBp` is read-only in M1 (DB default 1500). `PUT …/modifier-groups` replaces the set, last write wins, no `version`, and does not bump the item's version. Algorithm (one transaction): load the item's live links; links whose `groupId` is not in the body → soft-delete; links in both with a different `sortOrder` → update (`version+1`); new `groupId`s → insert (`newId()`); unchanged links are untouched. Every touched row gets the `change_seq`. Re-linking a group reuses nothing from a deleted link (insert a new row; the unique index is partial on live rows).
+
+**Modifier groups and modifiers** (group responses embed children: `modifierGroupAdminDtoSchema` = `ModifierGroupDto + modifiers: ModifierDto[]` (live, incl. inactive, ordered) `+ itemCount` (live linked items))
+| Method/path | Request | Response | Errors |
+|---|---|---|---|
+| `GET /modifier-groups` | – | `200 list(modifierGroupAdminDtoSchema)` | |
+| `GET /modifier-groups/:id` | – | `200 modifierGroupAdminDtoSchema` | 404 |
+| `POST /modifier-groups` | `createModifierGroupBodySchema` | `201 modifierGroupAdminDtoSchema` (`modifiers: []`, `itemCount: 0`) | ids |
+| `PATCH /modifier-groups/:id` | `updateModifierGroupBodySchema` | `200 modifierGroupAdminDtoSchema` | 404, VC, 400 when `modifierGroupSelectionIssue(merged row)` ≠ null (details `[{ path:['maxSelect'], message:<issue> }]`) |
+| `DELETE /modifier-groups/:id` | – | `204`; **cascade**: its live modifiers and its live item links are soft-deleted with the same `change_seq` | 404 |
+| `GET /modifier-groups/:id/modifiers` | – | `200 list(modifierDtoSchema)` | 404 (group) |
+| `POST /modifier-groups/:id/modifiers` | `createModifierBodySchema` (`groupId` from the path) | `201 modifierDtoSchema` | 404 (group), ids |
+| `PATCH /modifiers/:id` | `updateModifierBodySchema` | `200 modifierDtoSchema` | 404, VC |
+| `DELETE /modifiers/:id` | – | `204` | 404 |
+
+Selection rules (`modifierGroupSelectionIssue`): `maxSelect ≥ 1`, `minSelect ≤ maxSelect`, `single ⇒ maxSelect = 1` (so `minSelect` 0 = optional, 1 = required). Modifier writes do not bump the group's version. `isDefault` is not enforced unique: in a `single` group the POS preselects the first default by `(sortOrder, id)`. `priceDelta` is VAT-inclusive halalas ≥ 0.
+
+**Areas and tables** (branch-scoped, §3.3.2)
+| Method/path | Request | Response | Errors |
+|---|---|---|---|
+| `GET /areas?branchId=` | query `areasQuerySchema` | `200 list(areaDtoSchema)` | 404 (branch), 403 `branch_scope` |
+| `GET /areas/:id` | – | `200 areaDtoSchema` | 404 |
+| `POST /areas` | `createAreaBodySchema` | `201 areaDtoSchema` | 404 (branch), 403 `branch_scope`, ids |
+| `PATCH /areas/:id` | `updateAreaBodySchema` | `200 areaDtoSchema` | 404, VC |
+| `DELETE /areas/:id` | – | `204` | 404, dep `{ tables }` (live tables, active or not) |
+| `GET /tables?branchId=&areaId=` | query `tablesQuerySchema` | `200 list(tableDtoSchema)` | 404 (branch), 403 `branch_scope` |
+| `GET /tables/:id` | – | `200 tableDtoSchema` | 404 |
+| `POST /tables` | `createTableBodySchema` (branch = the area's branch; a branch-bound actor's area must be in their branch, else 404) | `201 tableDtoSchema` | 404 (area), dup `name`, ids |
+| `PATCH /tables/:id` | `updateTableBodySchema` | `200 tableDtoSchema` | 404, VC, dup `name`, 400 `[{ path:['areaId'], message:'area_other_branch' }]` |
+| `DELETE /tables/:id` | – | `204` | 404 (M2 adds dep when the table has an open order) |
+
+**Staff** (`staffAdminDtoSchema`: no hashes; `hasPassword`, `hasPin` flags)
+| Method/path | Request | Response | Errors |
+|---|---|---|---|
+| `GET /users` | – | `200 list(staffAdminDtoSchema)` | |
+| `GET /users/:id` | – | `200 staffAdminDtoSchema` | 404 |
+| `POST /users` | `createUserBodySchema` | `201 staffAdminDtoSchema` | 403 `role_hierarchy`/`branch_scope`, 404 (branch), dup `email`, ids |
+| `PATCH /users/:id` | `updateUserBodySchema` | `200 staffAdminDtoSchema` | 404, VC, 403 `self_change`/`role_hierarchy`/`branch_scope`, dup `email`, last, 400 `staffRuleIssues(merged)` |
+| `DELETE /users/:id` | – | `204` | 404, 403 `self_change`/`role_hierarchy`, last |
+
+**Staff rules**
+- **Credentials per role** (`STAFF_CREDENTIAL_RULES`, `staffRuleIssues`): owner, admin → email + password **required**, PIN optional. manager → PIN **required**, email + password optional (both or neither; needed for M4 reports/expenses). cashier, kitchen → PIN **required**, email/password **forbidden**. owner → `branchId` must be null.
+- **Merged-state check on PATCH**: the server merges stored state with the patch (`hasEmail`, `hasPassword` from the hashes, `hasPin`) and runs `staffRuleIssues` → `400`. When `role` changes to cashier/kitchen, the server first clears `email` and `password_hash` itself (sending `email`/`password` in that same body is still a 400). `email: null` clears both email and password hash. `pin: null` clears the PIN. Write-only fields: omit to keep, never send `''`.
+- **Hashing**: `password` bcryptjs cost 12, `pin` cost 10 (existing `lib/passwords.ts`). Email stored as the normalised (trimmed, lower-case) value from `emailSchema`.
+- **Hierarchy**: an **owner** may create, edit and delete anyone. An **admin** may create/edit/delete only manager, cashier, kitchen users, may not set `role` to owner/admin, and may not touch other owner/admin users → `403 role_hierarchy`. An admin may edit **their own** names, email, password and PIN.
+- **Self-protection**: nobody may delete themselves, set their own `isActive` to false, or change their own `role` or `branchId` → `403 self_change`.
+- **Last owner**: any delete, deactivation or role change that would leave the tenant with zero live, active owners → `409 last_owner` (defence in depth; self-protection already prevents the common case).
+- **Branch scope**: a branch-bound admin lists and manages only users with `branchId` = their branch, and can only create users in it. A tenant-wide actor may set `branchId` null or any owned branch. `branchId` omitted on create → the actor's `branchId`.
+- **Email uniqueness**: global across tenants among live users (decision #14), compared lower-cased → `409 duplicate email`. This reveals that an email exists elsewhere to an owner/admin; accepted. Deleting a user frees the email.
+- **Session effects**: changing a user's password, role, `isActive`, `branchId`, or deleting them revokes all their refresh tokens (`revoked_at = now()`). Access JWTs expire within 15 min (accepted). Deleted/inactive users disappear from devices on the next pull (tombstone / `isActive=false`). Soft-deleted users stay valid FK targets for orders, shifts and payments.
+
+**Uploads**
+| Method/path | Auth | Request | Response | Errors |
+|---|---|---|---|---|
+| `POST /uploads` | BO | `multipart/form-data`, exactly one file part named `file` (`UPLOAD_FIELD_NAME`), no other fields | `201 uploadResponseSchema` `{ url: '/uploads/<tenantId>/<uuid>.<ext>' }` | `400 VALIDATION_FAILED` with `UploadErrorDetails`: `missing_file`, `too_large { maxBytes }` (map `@fastify/multipart`'s 413 file-size error to this), `unsupported_type` |
+| `GET /uploads/*` | **none** | – | the file | 404 |
+
+- **Storage**: local disk at env `UPLOAD_DIR` (host default `./data/uploads`, gitignored; in compose `/data/uploads` on a named volume `uploads`). Path `<UPLOAD_DIR>/<tenantId>/<crypto.randomUUID()>.<ext>`, written with `flag:'wx'` after `mkdir -p`. Tenant folders make per-tenant export/cleanup trivial. Railway/S3 later only changes the storage adapter, not the URL contract.
+- **Validation**: `@fastify/multipart` with `limits: { fileSize: UPLOAD_MAX_BYTES, files: 1, fields: 0 }`; read to a buffer; the type comes from **magic bytes only** (JPEG `FF D8 FF`; PNG `89 50 4E 47 0D 0A 1A 0A`; WebP `RIFF` at 0 and `WEBP` at 8), never from the client mimetype or filename. Extension `jpg|png|webp` from the sniffed type.
+- **No resize/convert** in the MVP. The back office shows "JPEG/PNG/WebP, max 2 MB" and uses `UPLOAD_ACCEPT`. Orphaned files (replaced images) are not garbage-collected in the MVP.
+- **Serving**: `@fastify/static` with `root: UPLOAD_DIR`, `prefix: '/uploads/'` (outside `/api/v1`), `list: false`, dotfiles denied, headers `Cache-Control: public, max-age=31536000, immutable` (a new image always gets a new name) and `X-Content-Type-Options: nosniff`. Vite (dev) and nginx (prod) already proxy `/uploads`, and the service worker caches it `CacheFirst` (§10), so images work offline once seen.
+- **Why no auth**: `<img>` tags cannot send an `Authorization` header (and tokens never go in URLs). The content is public by nature: menu photos and the logo that is printed on every receipt. Names are random UUIDv4 (122 random bits), so files can't be enumerated. Rule: nothing sensitive goes through `/uploads` (future expense receipts need a separate authenticated route).
+- **Demo seed images (M1.4)**: source files live in the repo at `apps/api/src/seed/assets/menu/<slug>.webp` (pre-resized: 600×600 centre crop, webp q≈75, ≤ 100 KB each), with credits (photo, author, source URL, license) in `apps/api/src/seed/assets/menu/CREDITS.md`. The seed copies each to `<UPLOAD_DIR>/<tenantId>/seed-<slug>.webp` (`hash8` = first 8 hex of the file's sha256; copied on every run, so re-seeding is idempotent and repairs a wiped volume; stale files of an older hash are removed; a changed image gets a new URL, which defeats the immutable cache) and stores `imageUrl = '/uploads/<tenantId>/seed-<slug>.webp'`. Resolve the asset folder from `import.meta.url` of the seed module. The prod image must ship `src/seed/assets` if the seed runs there (M5).
+- **Env**: M1 adds **no new keys**. `UPLOAD_DIR` and `UPLOAD_MAX_BYTES` already exist in `.env.example` and `env.ts`. devops adds the `uploads` named volume to the `api` service in compose and `data/` to `.gitignore`.
+
+**Sync pull (M1.3a)**
+| Method/path | Auth | Request | Response | Errors |
+|---|---|---|---|---|
+| `GET /sync/pull?cursor=` | device token (`requireDevice`) | query `pullQuerySchema` | `200 pullResponseSchema` | `401 UNAUTHENTICATED`/`DEVICE_REVOKED`, `403 FORBIDDEN` (user token) |
+
+Algorithm and scoping: see §5.2. DTOs: `tenantDtoSchema`, `branchDtoSchema`, `deviceDtoSchema`, `staffDtoSchema`, `stationDtoSchema`, `categoryDtoSchema`, `itemDtoSchema` (flat, no embedded links), `modifierGroupDtoSchema` (flat), `modifierDtoSchema`, `itemModifierGroupDtoSchema`, `areaDtoSchema`, `tableDtoSchema`. `GET /device/staff` (M0) stays for compatibility; the POS switches to the Dexie `users` store after M1.3.
+
+**Devices**: unchanged from §3.1 (`POST /devices`, `GET /devices`, `POST /devices/:id/revoke`). Station `DELETE` checks devices (above).
 
 ---
 
@@ -473,9 +610,14 @@ type PullResponse = {
     users: StaffDto[];           // {id, branchId, nameAr, nameEn, role, pinHash, isActive, version}; branch null or = device branch
     stations, categories, items, modifierGroups, modifiers, itemModifierGroups, areas, tables: Dto[];
   };
-  tombstones: { [K in keyof PullResponse['entities']]?: string[] };   // ids whose deleted_at > since (or user moved out of branch)
+  tombstones: { [K in keyof PullResponse['entities']]?: string[] };   // ids soft-deleted with change_seq > since (or user moved out of branch)
 };
 ```
+The zod contract is `pullResponseSchema` in `schemas/sync.ts` (M1.0). Exact server rules (M1.3a):
+- **Cursor**: `^v1:(\d+)$` → `since`. Absent, malformed or another prefix → `since = 0`.
+- In one `REPEATABLE READ READ ONLY` transaction: `upTo = tenants.sync_seq`. If `since = 0` **or `since > upTo`** (the DB was wiped/re-seeded under the device) → `reset: true`: a full snapshot of every live row in scope **with no `change_seq` filter** (seeded rows and the tenant row may have `change_seq = 0`), and empty `tombstones`. Otherwise `reset: false`: live rows with `change_seq > since` go to `entities`; rows with `deleted_at IS NOT NULL AND change_seq > since` go to `tombstones` (soft-delete bumps `change_seq`, so no timestamp comparison is needed).
+- **Scope**: `tenant` = the tenant row (incremental: only if `tenants.change_seq > since`); `branches` = the device's branch; `devices` = the device's own row; `users` = live users with `branch_id IS NULL OR branch_id = device.branch_id` (inactive included, no email/password hash). `tombstones.users` also lists users with `change_seq > since` whose `branch_id` is now another branch (the device may have had them). `areas`/`tables` (and their tombstones) are filtered by the device's branch. Catalog entities are tenant-wide. Inactive rows are entities, not tombstones.
+- Response `cursor = 'v1:' + upTo`, `serverTime = now()` ISO. Arrays are unordered.
 - No paging in MVP (menus are small). If needed later, keyset on `(change_seq, id)` + `hasMore`, with no client contract change beyond the extra field.
 - The client pulls on app start, on reconnect, every 60 s while online, and after its own push.
 
@@ -519,7 +661,7 @@ type PushResponse = { results: OpResult[]; serverTime: string };
 
 **Ordering guarantees**: the client pushes outbox ops in creation order (UUIDv7 `opId` order), with **one push in flight per device** (Web Locks API `navigator.locks.request('diyaf-push')`). It removes an outbox row only on `applied | duplicate | stale`. It moves a `rejected` row to an `outboxFailed` store that the UI shows (pending/failed counter). The server applies within a batch in order. Across devices there is no ordering, because each device owns its own rows. In MVP an order is editable only on the device that created it.
 
-**Dexie (M1.3/M2.3 own the full schema), minimum requirements**: REF stores mirror the `entities` keys; DEV stores are `shifts, cashMovements, orders, orderLines, payments, invoices`; plus `outbox` (`opId` PK, entity, action, payload, clientTs, attempts, lastError) and `outboxFailed`; plus `meta` (`deviceToken`, `device`, `pullCursor`, `invoiceChain {lastCounter, lastHash}`, `ticketSeq`). A sale writes order + payments + invoice + `invoiceChain` + outbox row in **one Dexie transaction**.
+**Dexie (M1.3/M2.3 own the full schema), minimum requirements**: REF stores mirror the `entities` keys (the `tables` store keeps that name, but code accesses it as `db.diningTables`, a getter for `db.table('tables')`, because Dexie reserves `db.tables` for its list of all stores); DEV stores are `shifts, cashMovements, orders, orderLines, payments, invoices`; plus `outbox` (`opId` PK, entity, action, payload, clientTs, attempts, lastError) and `outboxFailed`; plus `meta` (`deviceToken`, `device`, `pullCursor`, `invoiceChain {lastCounter, lastHash}`, `ticketSeq`). A sale writes order + payments + invoice + `invoiceChain` + outbox row in **one Dexie transaction**.
 
 ---
 
@@ -602,7 +744,14 @@ Pure function `post(event) -> JournalEntryDraft` that throws if the entry is unb
 - Hash: SHA-256 of the canonical invoice payload (`hash_scheme 'json-v1'`, defined in M2.1), PIH chained per device, first PIH = `DEFAULT_PIH`. Counter (ICV) and chain live on the device. The server mirrors them in `invoice_counters` and flags breaks (`chain_ok`).
 
 ## 10. Offline shell
-Workbox `generateSW` via vite-plugin-pwa: precache the app shell (including self-hosted Tajawal); `navigateFallback: '/index.html'` (denylist `/api`, `/uploads`); runtime `CacheFirst` for `/uploads/*` images; `NetworkOnly` for `/api`. Service workers require a **secure context** (HTTPS or `localhost`), which matters for the tablet demo (see the open question in the M0 report).
+Workbox `generateSW` via vite-plugin-pwa (`apps/web/vite.config.ts`, `registerType: 'autoUpdate'`):
+- **Precache** the app shell (js, css, html, svg, png, webmanifest), including the self-hosted Tajawal `woff2` files, so the app boots offline after the first load. Outdated caches are cleaned up.
+- **`navigateFallback: '/index.html'`**, with `/api` and `/uploads` in the denylist.
+- **Runtime `CacheFirst` for same-origin `/uploads/*`**: cache `diyaf-images`, expiration plugin with `maxEntries: 200` (60-day max age, purge on quota error), only `200` responses cached. This is safe because upload names are immutable (a new image gets a new name).
+- **No service-worker route for `/api`**: API requests, including the fetch-based SSE stream in M3, bypass the service worker entirely (no `respondWith`), so the browser handles them natively and nothing is ever cached (decision #42).
+- **Image warm-up**: after each successful pull, the app warms the `diyaf-images` cache with the item and category images (`apps/web/src/sync/image-cache.ts`), so the menu shows its pictures offline.
+
+Service workers require a **secure context** (HTTPS or `localhost`), which matters for the tablet demo (see the open question in the M0 report).
 
 ---
 
@@ -639,3 +788,15 @@ Workbox `generateSW` via vite-plugin-pwa: precache the app shell (including self
 | 28 | 2026-11-19 | Add `GET /device/staff` (online staff list for PIN tiles) in M0 | PIN login must be demoable before `/sync/pull` lands in M1.3; carries no hashes |
 | 29 | 2026-11-19 | Arabic currency label stays "ر.س" (not the new U+20C1 riyal sign); UI renders amounts inside `<bdi dir="ltr">` | Renders in every font and on browser-printed 80mm receipts; bdi keeps the minus sign and digits in order in RTL. One-line switch in `formatHalalas` later |
 | 30 | 2026-11-19 | `trustProxy` from `TRUST_PROXY` env (default off); pin-login limiter keyed on the normalised device token | Review M0.7: a forged XFF and a changed Bearer case bypassed the login and PIN rate limits |
+| 31 | 2026-11-19 | `/settings` = `{ tenant, branch }`; PATCH has optional `tenant`/`branch` sections, each with its own row `version`, applied atomically with one `change_seq`; any stale section → 409 with `section`, nothing written | Two rows behind one form; per-row versions keep the normal optimistic-lock rule with no synthetic combined version |
+| 32 | 2026-11-19 | Deletes are soft. Referenced-by-live-rows → `409 CONFLICT has_dependants` (category→items, station→items/active devices, area→tables). Owned children are cascade soft-deleted (item→links, modifier group→modifiers+links). Users soft-deleted; history keeps FKs | Never silently re-route kitchen tickets or orphan items; links and modifiers have no meaning without their parent; fiscal history must keep its references |
+| 33 | 2026-11-19 | BO lists return live active+inactive rows, `ORDER BY sort_order, id`, unpaginated; pull sends inactive rows as entities (not tombstones) | Back office must re-activate items; POS filters `isActive`; UUIDv7 id gives stable creation order without collation issues |
+| 34 | 2026-11-19 | Two DTO tiers: flat `XDto` 1:1 with tables (pull, Dexie) and `ItemAdminDto`/`ModifierGroupAdminDto` that embed links / modifiers + itemCount for the back office | Pull keeps per-row change_seq/tombstones (no parent bump when a link changes); the back office gets each screen in one request |
+| 35 | 2026-11-19 | `resolveBranchId`: branch-bound actor → own branch only (403 otherwise); tenant-wide actor → `?branchId=`/body or the oldest active branch. Tables inherit the branch from their area | Single-branch MVP UI sends nothing; the API is multi-branch correct without changes |
+| 36 | 2026-11-19 | Staff credential matrix: owner/admin email+password required; manager PIN required, login optional; cashier/kitchen PIN only. Only owners manage owner/admin; no self delete/deactivate/role/branch change; ≥1 active owner; credential/role changes revoke refresh tokens | Matches PRD roles; prevents lockout and privilege escalation by admins; keeps the global email namespace for back-office users only |
+| 37 | 2026-11-19 | Uploads on local disk `UPLOAD_DIR/<tenantId>/<uuidv4>.<ext>`, served unauthenticated at `/uploads/*` with immutable caching; magic-byte check (jpeg/png/webp), ≤ `UPLOAD_MAX_BYTES`, no resize; image fields accept only `/uploads/<own tenantId>/…` paths | `<img>` can't send auth and the content is public (menu, receipt logo); v4 (not v7) names because monotonic v7 ids are partly guessable; same-origin paths keep the SW cache and prevent tracking URLs |
+| 38 | 2026-11-19 | Demo seed images committed under `apps/api/src/seed/assets/menu/` (+ `CREDITS.md`) and copied to `UPLOAD_DIR/<tenantId>/seed-<slug>-<hash8>.webp` on every seed | Content-hashed names keep re-seeding idempotent, repair a wiped volume and bust immutable caches |
+| 39 | 2026-11-19 | Pull: `reset` when cursor is absent/invalid **or ahead of `sync_seq`**; full pulls ignore `change_seq`; tombstones selected by `change_seq > since` | A re-seeded DB would otherwise strand devices with a future cursor; seeded rows can have `change_seq = 0` |
+| 40 | 2026-11-19 | Input normalisation in shared zod: emails trimmed + lower-cased before validation (also login); nullable text/format fields map `''` → null; no zod `.default()` in inputs; `vatRateBp` read-only in M1; PIN/password are strict write-only (never `''`) | Forms send `''`; a `.default()` inside a `.partial()` PATCH schema would silently reset fields; a blank PIN field must not clear the PIN |
+| 41 | 2026-11-19 | `PUT /items/:id/modifier-groups` is last-write-wins (no version) and diffs the link rows (soft-delete / update / insert) | Simple for the item form; diffing keeps unchanged links' change_seq untouched so pulls stay small |
+| 42 | 2026-11-19 | No Workbox runtime route for `/api` (this replaces the planned `NetworkOnly` route): `/api` and `/uploads` stay in the `navigateFallback` denylist, so API calls bypass the service worker entirely | A `NetworkOnly` route adds a service-worker hop without any benefit (nothing is cached), and it can interfere with streaming responses (the M3 SSE stream) and with request aborts |

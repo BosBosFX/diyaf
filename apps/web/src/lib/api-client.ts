@@ -108,7 +108,9 @@ export function refreshSession(): Promise<TokenResponse | null> {
 export async function request<T>(path: string, opts: Opts = {}): Promise<T> {
   const { method = 'GET', body, auth = 'none' } = opts;
   const headers: Record<string, string> = { Accept: 'application/json' };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
+  // multipart: the browser sets the Content-Type with its boundary
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
   if (auth === 'user') {
     const t = useAuthStore.getState().accessToken;
     if (t) headers.Authorization = `Bearer ${t}`;
@@ -123,7 +125,7 @@ export async function request<T>(path: string, opts: Opts = {}): Promise<T> {
       method,
       headers,
       credentials: 'same-origin',
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, 'NETWORK', 'Network error');

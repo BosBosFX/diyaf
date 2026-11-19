@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config';
 
-import { TEST_DATABASE_URL } from './test/config.ts';
+import { TEST_DATABASE_URL, TEST_UPLOAD_DIR } from './test/config.ts';
 
 export default defineConfig({
   test: {
@@ -15,6 +15,7 @@ export default defineConfig({
       DATABASE_URL: TEST_DATABASE_URL,
       JWT_SECRET: 'test-only-jwt-secret-0123456789-abcdefghij',
       LOG_LEVEL: 'silent',
+      UPLOAD_DIR: TEST_UPLOAD_DIR,
     },
   },
 });

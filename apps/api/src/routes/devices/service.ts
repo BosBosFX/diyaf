@@ -10,7 +10,7 @@ import {
   tenants,
   users,
 } from '../../db/schema';
-import { assertOwned } from '../../lib/scope';
+import { assertOwned, resolveBranchId } from '../../lib/scope';
 import { newDeviceToken, sha256Hex } from '../../lib/tokens';
 import type { DeviceAuth, UserAuth } from '../../plugins/auth';
 import { AppError } from '../../plugins/errors';
@@ -45,31 +45,7 @@ export async function createDevice(
     // Serialises device creation per tenant (and bumps the REF change counter).
     const changeSeq = await nextChangeSeq(tx, auth.tenantId);
 
-    let branchId: string;
-    if (auth.branchId) {
-      if (body.branchId && body.branchId !== auth.branchId)
-        throw new AppError('FORBIDDEN', 'Branch not permitted');
-      branchId = auth.branchId;
-    } else if (body.branchId) {
-      branchId = body.branchId;
-    } else {
-      // MVP: single branch.
-      const [b] = await tx
-        .select({ id: branches.id })
-        .from(branches)
-        .where(
-          and(
-            eq(branches.tenantId, auth.tenantId),
-            isNull(branches.deletedAt),
-            eq(branches.isActive, true),
-          ),
-        )
-        .orderBy(asc(branches.createdAt))
-        .limit(1);
-      if (!b) throw new AppError('NOT_FOUND', 'No branch configured');
-      branchId = b.id;
-    }
-    await assertOwned(tx, branches, [branchId], auth.tenantId);
+    const branchId = await resolveBranchId(tx, auth, body.branchId);
     if (body.stationId) await assertOwned(tx, kitchenStations, [body.stationId], auth.tenantId);
 
     // Next free code per tenant and type. Revoked and deleted devices still hold their code (never reused).

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Logo } from '../Logo';
 import { LangToggle } from '../LangToggle';
 import { Button } from '../ui/Button';
+import { Toaster } from '../ui/Toaster';
 import { useAuthStore } from '../../stores/auth-store';
 import { logout } from '../../lib/session';
 
@@ -11,6 +12,7 @@ const NAV = [
   { to: '/admin', key: 'dashboard', end: true },
   { to: '/admin/menu', key: 'menu' },
   { to: '/admin/modifiers', key: 'modifiers' },
+  { to: '/admin/stations', key: 'stations' },
   { to: '/admin/tables', key: 'tables' },
   { to: '/admin/staff', key: 'staff' },
   { to: '/admin/devices', key: 'devices' },
@@ -83,10 +85,11 @@ export function AdminLayout() {
             </Button>
           </div>
         </header>
-        <main className="flex-1 p-6">
+        <main className="flex-1 p-4 sm:p-6">
           <Outlet />
         </main>
       </div>
+      <Toaster />
     </div>
   );
 }

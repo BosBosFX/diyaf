@@ -37,25 +37,31 @@ export default defineConfig(({ mode }) => {
             },
           ],
         },
+        // ARCHITECTURE §10. The precache (app shell + self-hosted Tajawal woff2) lets the app boot
+        // offline after the first load; menu images live in a runtime cache warmed after each pull.
         workbox: {
           globPatterns: ['**/*.{js,css,html,svg,png,woff2,webmanifest}'],
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api/, /^\/uploads/],
+          navigateFallbackDenylist: [/^\/api(\/|$)/, /^\/uploads(\/|$)/],
           cleanupOutdatedCaches: true,
           runtimeCaching: [
             {
-              urlPattern: ({ url }) => url.pathname.startsWith('/uploads/'),
+              // Upload names are immutable (a new image gets a new name), so CacheFirst is safe.
+              urlPattern: ({ url, sameOrigin }) =>
+                sameOrigin && url.pathname.startsWith('/uploads/'),
               handler: 'CacheFirst',
               options: {
-                cacheName: 'diyaf-images',
-                expiration: { maxEntries: 300, maxAgeSeconds: 60 * 60 * 24 * 60 },
-                cacheableResponse: { statuses: [0, 200] },
+                cacheName: 'diyaf-images', // = IMAGE_CACHE in src/sync/image-cache.ts
+                expiration: {
+                  maxEntries: 200,
+                  maxAgeSeconds: 60 * 60 * 24 * 60,
+                  purgeOnQuotaError: true,
+                },
+                cacheableResponse: { statuses: [200] },
               },
             },
-            {
-              urlPattern: ({ url }) => url.pathname.startsWith('/api/'),
-              handler: 'NetworkOnly',
-            },
+            // No route for /api: requests bypass the service worker entirely (never cached, and
+            // long-lived SSE streams are not proxied through the worker).
           ],
         },
       }),

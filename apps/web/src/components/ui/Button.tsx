@@ -1,11 +1,12 @@
 import type { ButtonHTMLAttributes } from 'react';
 
-type Variant = 'primary' | 'secondary' | 'ghost';
+type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 const styles: Record<Variant, string> = {
   primary: 'bg-primary text-white active:bg-primary-dark',
   secondary: 'bg-sand-soft text-ink active:bg-sand',
   ghost: 'bg-transparent text-primary active:bg-primary-soft',
+  danger: 'bg-danger text-white active:opacity-90',
 };
 
 export function Button({

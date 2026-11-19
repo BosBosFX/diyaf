@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 /**
  * Each vitest run gets its own database so concurrent runs cannot drop each other's DB.
@@ -16,3 +18,6 @@ export const TEST_DB_NAME = process.env.DIYAF_TEST_DB_NAME;
 const dbUrl = new URL(baseUrl);
 dbUrl.pathname = `/${TEST_DB_NAME}`;
 export const TEST_DATABASE_URL = dbUrl.toString();
+
+/** Per-run upload directory (removed in global teardown). */
+export const TEST_UPLOAD_DIR = path.join(tmpdir(), `diyaf-uploads-${TEST_DB_NAME}`);

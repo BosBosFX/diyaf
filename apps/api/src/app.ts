@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
 import fastifyCookie from '@fastify/cookie';
 import fastifyCors from '@fastify/cors';
 import fastifyRateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import type { Db } from './db/client';
@@ -10,8 +13,18 @@ import authPlugin from './plugins/auth';
 import dbPlugin from './plugins/db';
 import errorsPlugin from './plugins/errors';
 import authRoutes from './routes/auth';
+import areasRoutes from './routes/areas';
+import categoriesRoutes from './routes/categories';
 import deviceRoutes from './routes/devices';
 import healthRoutes from './routes/health';
+import itemsRoutes from './routes/items';
+import modifierGroupsRoutes from './routes/modifier-groups';
+import settingsRoutes from './routes/settings';
+import stationsRoutes from './routes/stations';
+import syncRoutes from './routes/sync';
+import tablesRoutes from './routes/tables';
+import uploadsRoutes from './routes/uploads';
+import usersRoutes from './routes/users';
 
 export interface BuildAppOpts {
   env?: Env;
@@ -56,11 +69,37 @@ export async function buildApp(opts: BuildAppOpts = {}): Promise<FastifyInstance
   await app.register(dbPlugin, { databaseUrl: env.DATABASE_URL, db: opts.db });
   await app.register(authPlugin, { jwtSecret: env.JWT_SECRET });
 
+  // Uploaded images: public, no listing (ARCHITECTURE §3.3 "Uploads"). Outside /api/v1.
+  const uploadDir = path.resolve(env.UPLOAD_DIR);
+  mkdirSync(uploadDir, { recursive: true });
+  await app.register(fastifyStatic, {
+    root: uploadDir,
+    prefix: '/uploads/',
+    list: false,
+    index: false,
+    dotfiles: 'deny',
+    cacheControl: false,
+    setHeaders: (res) => {
+      res.header('Cache-Control', 'public, max-age=31536000, immutable');
+      res.header('X-Content-Type-Options', 'nosniff');
+    },
+  });
+
   await app.register(
     async (api) => {
       await api.register(healthRoutes);
       await api.register(authRoutes, { env, rateLimit: opts.rateLimit });
       await api.register(deviceRoutes);
+      await api.register(settingsRoutes);
+      await api.register(stationsRoutes);
+      await api.register(categoriesRoutes);
+      await api.register(itemsRoutes);
+      await api.register(modifierGroupsRoutes);
+      await api.register(areasRoutes);
+      await api.register(tablesRoutes);
+      await api.register(usersRoutes);
+      await api.register(uploadsRoutes, { uploadDir, maxBytes: env.UPLOAD_MAX_BYTES });
+      await api.register(syncRoutes);
     },
     { prefix: '/api/v1' },
   );

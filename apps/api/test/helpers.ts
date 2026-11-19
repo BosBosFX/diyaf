@@ -177,7 +177,14 @@ function guardResponses(app: FastifyInstance) {
   }>;
   (app as unknown as { inject: unknown }).inject = async (...args: unknown[]) => {
     const res = await original(...args);
-    if (String(res.headers['content-type'] ?? '').includes('json') && res.body) {
+    // /sync/pull legitimately carries users[].pinHash (offline PIN login, §4); pull.test asserts its own shape.
+    const url =
+      typeof args[0] === 'string' ? args[0] : String((args[0] as { url?: string })?.url ?? '');
+    if (
+      !url.includes('/sync/pull') &&
+      String(res.headers['content-type'] ?? '').includes('json') &&
+      res.body
+    ) {
       const leak = findSecretLeak(JSON.parse(res.body));
       if (leak) throw new Error(`secret leaked in response at ${leak}`);
     }

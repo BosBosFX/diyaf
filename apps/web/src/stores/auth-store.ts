@@ -2,11 +2,12 @@ import { create } from 'zustand';
 import type { Me } from '../lib/types';
 
 interface AuthState {
+  /** null for an offline PIN session (local bcrypt check, no server JWT yet). */
   accessToken: string | null;
   user: Me | null;
   /** false until the first refresh attempt on load has finished */
   ready: boolean;
-  setSession: (accessToken: string, user: Me) => void;
+  setSession: (accessToken: string | null, user: Me) => void;
   clear: () => void;
   setReady: () => void;
 }

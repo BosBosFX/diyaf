@@ -45,6 +45,13 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       UPLOAD_DIR: /data/uploads
       CHOKIDAR_USEPOLLING: 'true'
+    volumes:
+      # a `volumes:` key replaces the anchor's list, so repeat it, plus the uploads volume
+      - .:/app
+      - node_modules:/app/node_modules
+      - api_node_modules:/app/apps/api/node_modules
+      - web_node_modules:/app/apps/web/node_modules
+      - uploads:/data/uploads
     ports:
       - '${API_PORT:-3000}:3000'
     depends_on:
@@ -64,6 +71,7 @@ services:
 
 volumes:
   pgdata:
+  uploads:
   node_modules:
   api_node_modules:
   web_node_modules:

@@ -5,6 +5,7 @@ import { AuthShell } from '../../components/layout/AuthShell';
 import { Button } from '../../components/ui/Button';
 import { Field } from '../../components/ui/Field';
 import { ErrorText } from '../../components/ui/ErrorText';
+import { UnsyncedDataError, assertCanBindDevice } from '../../db/dexie';
 import { api } from '../../lib/api-client';
 import type { DeviceType } from '../../lib/types';
 import { logout } from '../../lib/session';
@@ -26,13 +27,14 @@ export function RegisterDevice() {
     setBusy(true);
     setError(null);
     try {
+      // Refuse before creating the server device if local sales would be orphaned.
+      await assertCanBindDevice();
       const res = await api.registerDevice({ name: name.trim(), type });
-      await register(res.deviceToken, {
-        id: res.device.id,
-        code: res.device.code,
-        name: res.device.name,
-        type: res.device.type,
-      });
+      await register(
+        res.deviceToken,
+        { id: res.device.id, code: res.device.code, name: res.device.name, type: res.device.type },
+        res.invoiceChain,
+      );
       setDoneCode(res.device.code);
     } catch (err) {
       setError(err);
@@ -105,7 +107,13 @@ export function RegisterDevice() {
             ))}
           </div>
         </fieldset>
-        <ErrorText error={error} />
+        {error instanceof UnsyncedDataError ? (
+          <p role="alert" className="rounded-xl bg-danger/10 px-4 py-3 text-base text-danger">
+            {t('sync.unsyncedBlocksRegister')}
+          </p>
+        ) : (
+          <ErrorText error={error} />
+        )}
         <Button type="submit" disabled={busy || !name.trim()}>
           {busy ? t('device.submitting') : t('device.submit')}
         </Button>

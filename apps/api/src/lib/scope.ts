@@ -1,6 +1,8 @@
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import type { DbOrTx } from '../db/client';
+import { branches } from '../db/schema';
+import type { UserAuth } from '../plugins/auth';
 import { AppError } from '../plugins/errors';
 
 type Scoped = PgTable & { id: PgColumn; tenantId: PgColumn; deletedAt?: PgColumn };
@@ -25,4 +27,40 @@ export async function assertOwned(
     .where(and(...conds));
   if ((row?.n ?? 0) !== unique.length)
     throw new AppError('NOT_FOUND', 'Referenced record not found');
+}
+
+/**
+ * Resolves the branch a branch-scoped back-office request acts on (ARCHITECTURE §3.3.2).
+ * - branch-bound actor: `requested` must be absent or equal, else 403 branch_scope.
+ * - tenant-wide actor: `requested` is verified with assertOwned; absent -> the tenant's default
+ *   branch (oldest live, active branch).
+ */
+export async function resolveBranchId(
+  tx: DbOrTx,
+  auth: UserAuth,
+  requested?: string | null,
+): Promise<string> {
+  if (auth.branchId) {
+    if (requested && requested !== auth.branchId)
+      throw new AppError('FORBIDDEN', 'Branch not permitted', { reason: 'branch_scope' });
+    return auth.branchId;
+  }
+  if (requested) {
+    await assertOwned(tx, branches, [requested], auth.tenantId);
+    return requested;
+  }
+  const [b] = await tx
+    .select({ id: branches.id })
+    .from(branches)
+    .where(
+      and(
+        eq(branches.tenantId, auth.tenantId),
+        isNull(branches.deletedAt),
+        eq(branches.isActive, true),
+      ),
+    )
+    .orderBy(asc(branches.createdAt), asc(branches.id))
+    .limit(1);
+  if (!b) throw new AppError('NOT_FOUND', 'No branch configured');
+  return b.id;
 }

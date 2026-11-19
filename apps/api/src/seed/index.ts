@@ -1,11 +1,12 @@
 import { pathToFileURL } from 'node:url';
 import { newId } from '@diyaf/shared';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { nextChangeSeq } from '../db/change-seq';
 import { createDb, type Db } from '../db/client';
 import { branches, tenants, users } from '../db/schema';
 import { parseEnv, type Env } from '../env';
 import { hashPassword, hashPin } from '../lib/passwords';
+import { seedDemoMenu } from './demo-menu';
 
 export const DEMO_SLUG = 'demo';
 /** 15 digits, starts and ends with 3 (PRD). */
@@ -14,6 +15,8 @@ export const DEMO_VAT_NUMBER = '300000000000003';
 interface SeedUser {
   nameAr: string;
   nameEn: string;
+  /** Previous seeded English name, so renamed staff are still matched (no duplicates). */
+  legacyNameEn?: string;
   role: 'owner' | 'manager' | 'cashier' | 'kitchen';
   email?: string;
   password?: string;
@@ -39,16 +42,16 @@ export async function seedDemo(db: Db, env: Env): Promise<SeedResult> {
       password: env.SEED_OWNER_PASSWORD,
     },
     {
-      nameAr: 'سلطان المدير',
-      nameEn: 'Sultan Manager',
+      nameAr: 'فهد الشمري',
+      nameEn: 'Fahad Alshammari',
       role: 'manager',
       email: 'manager@diyaf.demo',
       password: managerPassword,
       pin: '2468',
     },
-    { nameAr: 'أحمد الكاشير', nameEn: 'Ahmed Cashier', role: 'cashier', pin: env.SEED_CASHIER_PIN },
-    { nameAr: 'سارة الكاشير', nameEn: 'Sara Cashier', role: 'cashier', pin: env.SEED_CASHIER_PIN },
-    { nameAr: 'خالد المطبخ', nameEn: 'Khalid Kitchen', role: 'kitchen', pin: env.SEED_KITCHEN_PIN },
+    { nameAr: 'أحمد الحربي', nameEn: 'Ahmed Alharbi', legacyNameEn: 'Ahmed Cashier', role: 'cashier', pin: env.SEED_CASHIER_PIN },
+    { nameAr: 'سارة القحطاني', nameEn: 'Sara Alqahtani', legacyNameEn: 'Sara Cashier', role: 'cashier', pin: env.SEED_CASHIER_PIN },
+    { nameAr: 'خالد العتيبي', nameEn: 'Khalid Alotaibi', legacyNameEn: 'Khalid Kitchen', role: 'kitchen', pin: env.SEED_KITCHEN_PIN },
   ];
 
   // Hash outside the transaction (slow, pure JS).
@@ -97,22 +100,32 @@ export async function seedDemo(db: Db, env: Env): Promise<SeedResult> {
     for (const { u, passwordHash, pinHash } of hashed) {
       const existing = u.email
         ? await tx
-            .select({ id: users.id })
+            .select({ id: users.id, nameAr: users.nameAr, nameEn: users.nameEn })
             .from(users)
-            .where(and(eq(users.email, u.email), isNull(users.deletedAt)))
+            .where(and(eq(users.tenantId, tenant.id), eq(users.email, u.email), isNull(users.deletedAt)))
             .limit(1)
         : await tx
-            .select({ id: users.id })
+            .select({ id: users.id, nameAr: users.nameAr, nameEn: users.nameEn })
             .from(users)
             .where(
               and(
                 eq(users.tenantId, tenant.id),
-                eq(users.nameEn, u.nameEn),
+                inArray(users.nameEn, [u.nameEn, ...(u.legacyNameEn ? [u.legacyNameEn] : [])]),
                 isNull(users.deletedAt),
               ),
             )
             .limit(1);
-      if (existing.length > 0) continue;
+      const found = existing[0];
+      if (found) {
+        if (found.nameAr !== u.nameAr || found.nameEn !== u.nameEn) {
+          await tx
+            .update(users)
+            .set({ nameAr: u.nameAr, nameEn: u.nameEn, changeSeq, version: sql`${users.version} + 1` })
+            .where(and(eq(users.tenantId, tenant.id), eq(users.id, found.id)));
+          created.push(`renamed ${u.role} ${u.nameEn}`);
+        }
+        continue;
+      }
       await tx.insert(users).values({
         id: newId(),
         tenantId: tenant.id,
@@ -127,6 +140,9 @@ export async function seedDemo(db: Db, env: Env): Promise<SeedResult> {
       });
       created.push(`${u.role} ${u.nameEn}`);
     }
+
+    const menu = await seedDemoMenu(tx, env, tenant.id, branch.id, changeSeq);
+    created.push(`menu: ${menu.summary}`);
 
     return {
       tenantId: tenant.id,

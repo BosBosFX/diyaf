@@ -26,6 +26,21 @@ function pgCode(err: unknown): string | undefined {
   return undefined;
 }
 
+function pgConstraint(err: unknown): string | undefined {
+  let e = err as { constraint?: unknown; cause?: unknown } | undefined;
+  for (let i = 0; e && i < 3; i++) {
+    if (typeof e.constraint === 'string') return e.constraint;
+    e = e.cause as typeof e;
+  }
+  return undefined;
+}
+
+/** unique-index name -> API field name (ARCHITECTURE §3.3 rule 8). */
+const UNIQUE_FIELDS: Record<string, string> = {
+  users_email_uq: 'email',
+  tables_tenant_branch_name_uq: 'name',
+};
+
 const statusToCode = (s: number): ErrorCode =>
   s === 401
     ? 'UNAUTHENTICATED'
@@ -63,6 +78,13 @@ export default fp(async function errorsPlugin(app: FastifyInstance) {
     } else if (pgCode(err) === '23505') {
       code = 'CONFLICT';
       message = 'Record already exists';
+      const constraint = pgConstraint(err) ?? '';
+      const field = UNIQUE_FIELDS[constraint];
+      if (!constraint.endsWith('_pkey') && !field)
+        request.log.warn({ constraint }, 'unmapped unique violation');
+      details = constraint.endsWith('_pkey')
+        ? { reason: 'id_exists' }
+        : { reason: 'duplicate', ...(field ? { field } : {}) };
     } else if (err.statusCode && err.statusCode >= 400 && err.statusCode < 500) {
       code = statusToCode(err.statusCode);
     } else {
