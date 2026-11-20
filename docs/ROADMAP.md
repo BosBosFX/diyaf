@@ -111,10 +111,28 @@ Decisions (user, 2026-11-20): the client demo runs **from Railway** (M6.1 merged
 - [x] M5.2 Production images (Caddy web, built api), local `docker-compose.prod.yml` on http://localhost:8080 for rehearsal, Railway config files, Lighthouse PWA check — `devops`
 - [x] M5.3 Demo guide (AR/EN) and reset-demo-data command — `devops`
 - [x] M5.4 Tests + review on the local prod stack — `qa-tester`, `reviewer`
-- [x] M5.5 Deploy to Railway (Postgres, api, web, volume, env), run the demo spec against the live URL (8/8 on https://web-production-b4ed392c.up.railway.app, 2026-11-20), reset clean — `devops` + user (login)
+- [x] M5.5 Deploy to Railway (Postgres, api, web, volume, env), run the demo spec against the live URL (8/8 on the generated domain, 2026-11-20; public domain renamed by the user to https://diyaf.up.railway.app), reset clean — `devops` + user (login)
   - User, manual: set healthcheck paths in the dashboard (api `/api/v1/health` 120 s, web `/`); install the PWA on the Android tablet and test the Bluetooth printer (docs/DEMO.*.md).
   - `railway ssh` must run as `SSH_AUTH_SOCK= railway ssh -i ~/.ssh/id_ed25519_diyaf …`: the ssh agent also holds keys of another Railway account.
   - Shared login bucket on Railway (TRUST_PROXY=false, 30/min, #126): keep the URL private until per-client limiting is added.
 
-## M6: Cloud (later, on request)
-- [ ] ~~M6.1 Railway deploy~~ (moved into M5.5); M6 = custom domain, backups, monitoring later — `devops`
+## M6: UX polish
+Decisions (user, 2026-11-20): new `ux-designer` agent audits real screens (no code); `frontend-dev` implements; polish and design gaps only, anything beyond the PRD goes to the user first.
+- [ ] M6.0 Screenshot set of every screen and state (AR + EN, 1280×800 POS/KDS, 1440×900 back office, receipt, Z report) on the local prod stack — `qa-tester`
+- [ ] M6.1 UX audit: ranked gap list (`docs/ux/AUDIT.md`) + design spec (`docs/ux/DESIGN-SPEC.md`) → M6.0 — `ux-designer`
+- [ ] M6.2 User review of the P1/P2 list and any out-of-scope proposals — master + user
+- [ ] M6.3 Implement the approved fixes (split by area: POS, KDS, back office/reports, auth/receipts) → M6.2 — `frontend-dev`
+- [ ] M6.4 Re-shoot + design sign-off, e2e regression, review → M6.3 — `qa-tester`, `ux-designer`, `reviewer`
+- [ ] M6.5 Redeploy to Railway + demo spec on https://diyaf.up.railway.app → M6.4 — `devops`
+
+## M7: User guide (end users, non-technical)
+Decisions (user, 2026-11-20): new `docs-writer` agent; Arabic first + English edition; Markdown source in `docs/guide/{ar,en}` **plus an in-app Help page** (new scope, approved); accounting chapters reviewed by `accounting-zatca-specialist`. Business chapters can start alongside M6; screenshots are taken after M6.3 so they show the final UI.
+- [ ] M7.0 Contract: guide outline (chapters by role + business logic + glossary/FAQ), how the in-app Help renders the Markdown (bundled, offline, AR/EN, role-filtered?, no heavy new deps), route + entry points — `architect` with `docs-writer`
+- [ ] M7.1 Write the guide AR + EN (cashier, kitchen, manager, owner, accounting explained, ZATCA, offline, glossary, FAQ) → M7.0 — `docs-writer`
+- [ ] M7.2 Accounting accuracy review of the business chapters vs the posting rules → M7.1 — `accounting-zatca-specialist`
+- [ ] M7.3 In-app Help page → M7.0 — `frontend-dev`
+- [ ] M7.4 Guide screenshots (final UI) → M6.3, M7.1 — `qa-tester`
+- [ ] M7.5 Review (accuracy, parity AR/EN, Help works offline) + redeploy — `reviewer`, `devops`
+
+## M8: Cloud (later, on request)
+- [ ] ~~M6.1 Railway deploy~~ (moved into M5.5); M8 = custom domain, backups, monitoring later — `devops`

@@ -68,6 +68,8 @@ feature code itself. The only exceptions are trivial edits under ~10 lines and u
 | Writing and running unit/integration/e2e tests | `qa-tester` | sonnet |
 | Review of every completed task's diff (correctness, tenancy leaks, money, security) | `reviewer` | opus |
 | Looking up library docs, ZATCA specs, versions | `researcher` | haiku |
+| UI/UX audit, design spec, visual sign-off (no code) | `ux-designer` | opus |
+| End-user guide and help content (non-technical, AR/EN) | `docs-writer` | opus |
 
 If a task spans two natures, split it: for example, the specialist writes the `packages/shared` logic and the dev wires it in.
 

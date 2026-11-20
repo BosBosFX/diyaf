@@ -57,6 +57,10 @@ branch switching come after the MVP.
 - Phase 1: QR on each simplified invoice as Base64 TLV (tags 1–5: seller name, VAT no., ISO timestamp, total incl. VAT, VAT amount).
 - Phase-2-ready: per-device invoice counter, invoice UUID, previous invoice hash (PIH) and current hash stored. No Fatoora API in the MVP.
 
+### 7. User guide and in-app Help (added 2026-11-20, user-approved)
+- A non-technical end-user guide, Arabic first with an English edition, organised by role (cashier, kitchen, manager, owner). It explains how to use each screen and the business logic behind it: VAT-inclusive prices, shifts and cash variance, refunds, what each sale and expense does in the books, trial balance, P&L, VAT return and the ZATCA QR. It includes a glossary and an FAQ.
+- The same content is readable inside the app on a Help page (works offline, follows the AR/EN toggle).
+
 ## Out of scope (post-MVP)
 Subscriptions/billing, signup, multi-branch UI, inventory/recipes/COGS, payment terminal integration,
 delivery-app integrations, loyalty, ZATCA Phase 2 API, native apps, hardware printers via ESC/POS (browser printing only).
