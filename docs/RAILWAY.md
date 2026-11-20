@@ -15,6 +15,8 @@ browser ──https──► Railway edge (TLS) ──http $PORT──► web  (
 ## 0. Prerequisites
 
 - Railway CLI installed, `railway login` done by the user (browser login), account on a plan that allows volumes.
+- A **dedicated** SSH key registered with the Railway account that owns the project: `ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_diyaf -C diyaf-railway`, then register it (dashboard https://railway.com/account/ssh-keys, or `railway ssh keys add` and choose it by fingerprint; `-k <path>` fails for non-default key names). `railway ssh` (seed, demo reset) fails with "No registered SSH keys found" otherwise.
+- Always call `railway ssh` as `SSH_AUTH_SOCK= railway ssh --service api -i ~/.ssh/id_ed25519_diyaf -- <cmd>`. If your ssh agent holds keys of other Railway accounts, the gateway may match one of them and answer with that other account's info instead of running the command in your container. Emptying `SSH_AUTH_SOCK` plus `-i` forces the Diyaf key. The npm script reads the key path from `RAILWAY_SSH_KEY` (default `~/.ssh/id_ed25519_diyaf`).
 - This repo pushed to GitHub (Railway builds from the repo), or deploy from the local directory with `railway up`.
 - The images build locally first: `npm run prod:up` (see `docs/DEMO.en.md`, "Rehearsal"). If it works there, it works on Railway.
 
@@ -26,6 +28,10 @@ Dashboard (or CLI `railway init`, then add services):
 2. Add **Postgres** (Railway template). Nothing to configure.
 3. Add service **`api`** from the GitHub repo (or `railway up --service api`).
 4. Add service **`web`** from the same repo.
+
+CLI route that worked (M5.5): `railway link -p diyaf -e production`, `railway add -d postgres`, `railway add -s api`, `railway add -s web` (empty services; the empty services show one FAILED "no build" deployment, ignore it), then variables (section 3), then `railway service link api && railway volume add --mount-path /data/uploads` (the `--service` flag panics on `volume add`; link the service first), then `railway up --service api --detach` and `railway up --service web --detach` from the repo root. `railway up` picks the Dockerfile through `RAILWAY_DOCKERFILE_PATH` even though `railway environment config` still lists the builder as RAILPACK.
+
+Region: the project default is `iad` (US East). Set every service (Postgres included, while empty) with `railway service scale --service <name> eu-west=1 iad=0`, then confirm with `railway environment config --json` that `multiRegionConfig` only lists `europe-west4-drams3a`. A leftover `iad` entry means 2 replicas and a deployment that fails before building.
 
 ## 2. Secrets (generate at deploy time)
 
@@ -96,7 +102,7 @@ Then seal the secret variables in the dashboard (Variables, "Seal"). Sealed valu
 ## 4. Volume, healthchecks, domain
 
 - **Volume**: on `api`, create a volume `api-uploads` mounted at **`/data/uploads`** (Dashboard: service, Settings, Volumes; or `railway volume add --service api --mount-path /data/uploads`). Volumes are mounted at runtime only, not at build or pre-deploy time, which is why migrations run at boot.
-- **Healthchecks** (Service Settings, Deploy): `api` path `/api/v1/health`, timeout 120 s. `web` path `/`. Restart policy on failure for both.
+- **Healthchecks** (set in the dashboard: `railway environment edit` did not accept `deploy.healthcheckPath` from the CLI; Service Settings, Deploy): `api` path `/api/v1/health`, timeout 120 s. `web` path `/`. Restart policy on failure for both.
 - **Domain**: on `web` only, "Generate Domain", target port = the `PORT` value (Railway injects 8080 for Caddy; if asked, use the port shown in the deploy logs: `:8080`). Do not add a domain to `api`.
 - **Builder check**: after the first build, open the deployment and confirm the builder is Dockerfile. If `RAILWAY_DOCKERFILE_PATH` is ignored (known Railway issue), set the builder and Dockerfile path in Service Settings instead.
 
@@ -108,14 +114,14 @@ Then seal the secret variables in the dashboard (Variables, "Seal"). Sealed valu
 
 ```bash
 railway link                      # once, choose the project and environment
-npm run demo:reset:railway        # = railway ssh --service api -- env DEMO_RESET_CONFIRM=yes node apps/api/dist/demo-reset.js
+npm run demo:reset:railway        # = SSH_AUTH_SOCK= railway ssh --service api -i ~/.ssh/id_ed25519_diyaf -- env DEMO_RESET_CONFIRM=yes node apps/api/dist/demo-reset.js
 ```
 
 It runs **inside the deployed api container**, where the private `DATABASE_URL`, the `/data/uploads` volume and the seed photos are (`railway run` would run on the laptop, which reaches neither). It drops and recreates the schema, migrates, wipes the tenant upload folders and reseeds one demo tenant; the first registered tablet is `P01` again. It **refuses** if the database holds any tenant other than `demo`, so it can never wipe a real customer. The passwords are not printed (they come from the sealed variables).
 
 `railway ssh` joins its arguments into one string, so do **not** wrap the command in `sh -c '...'` (the quotes are lost and the container only sets a variable and exits 0 silently). Use `env VAR=value cmd` as above. The command ends by printing `Reset complete: tenants=1, devices=0, next device code P01`; if you do not see that line, the reset did not run.
 
-To seed without wiping (idempotent top-up): `railway ssh --service api -- node apps/api/dist/seed.js`.
+To seed without wiping (idempotent top-up): `SSH_AUTH_SOCK= railway ssh --service api -i ~/.ssh/id_ed25519_diyaf -- node apps/api/dist/seed.js`.
 
 Tablets bound to a wiped database recover by themselves: the unknown device token answers 401, the app goes to "Register again". Sync the tablet first (pending 0, failed 0) before a reset.
 

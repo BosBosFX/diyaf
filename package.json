@@ -28,7 +28,7 @@
     "db:backfill-postings": "npm run db:backfill-postings -w @diyaf/api",
     "demo:reset": "npm run demo:reset -w @diyaf/api",
     "demo:reset:prod": "docker compose -f docker-compose.prod.yml exec -e DEMO_RESET_CONFIRM=yes api node apps/api/dist/demo-reset.js",
-    "demo:reset:railway": "railway ssh --service api -- env DEMO_RESET_CONFIRM=yes node apps/api/dist/demo-reset.js",
+    "demo:reset:railway": "SSH_AUTH_SOCK= railway ssh --service api -i ${RAILWAY_SSH_KEY:-$HOME/.ssh/id_ed25519_diyaf} -- env DEMO_RESET_CONFIRM=yes node apps/api/dist/demo-reset.js",
     "prod:up": "docker compose -f docker-compose.prod.yml up -d --build",
     "prod:down": "docker compose -f docker-compose.prod.yml down",
     "prod:logs": "docker compose -f docker-compose.prod.yml logs -f",

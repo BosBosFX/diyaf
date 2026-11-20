@@ -111,7 +111,10 @@ Decisions (user, 2026-11-20): the client demo runs **from Railway** (M6.1 merged
 - [x] M5.2 Production images (Caddy web, built api), local `docker-compose.prod.yml` on http://localhost:8080 for rehearsal, Railway config files, Lighthouse PWA check — `devops`
 - [x] M5.3 Demo guide (AR/EN) and reset-demo-data command — `devops`
 - [x] M5.4 Tests + review on the local prod stack — `qa-tester`, `reviewer`
-- [ ] M5.5 Deploy to Railway (Postgres, api, web, volume, env), run the demo spec against the live URL, PWA install on the tablet — `devops` + user (login)
+- [x] M5.5 Deploy to Railway (Postgres, api, web, volume, env), run the demo spec against the live URL (8/8 on https://web-production-b4ed392c.up.railway.app, 2026-11-20), reset clean — `devops` + user (login)
+  - User, manual: set healthcheck paths in the dashboard (api `/api/v1/health` 120 s, web `/`); install the PWA on the Android tablet and test the Bluetooth printer (docs/DEMO.*.md).
+  - `railway ssh` must run as `SSH_AUTH_SOCK= railway ssh -i ~/.ssh/id_ed25519_diyaf …`: the ssh agent also holds keys of another Railway account.
+  - Shared login bucket on Railway (TRUST_PROXY=false, 30/min, #126): keep the URL private until per-client limiting is added.
 
 ## M6: Cloud (later, on request)
 - [ ] ~~M6.1 Railway deploy~~ (moved into M5.5); M6 = custom domain, backups, monitoring later — `devops`
