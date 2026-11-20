@@ -37,14 +37,14 @@ export function FloorPage() {
   const tableWrites = useTableWrites();
   const [editArea, setEditArea] = useState<AreaDto | 'new' | null>(null);
   const [editTable, setEditTable] = useState<{ table?: TableDto; areaId: string } | null>(null);
-  const areaDel = useDeleteFlow<AreaDto>(areaWrites.remove, t('floor.areaDeleted'));
-  const tableDel = useDeleteFlow<TableDto>(tableWrites.remove, t('floor.tableDeleted'));
+  const areaDel = useDeleteFlow<AreaDto>(areaWrites.remove, 'floor.areaDeleted');
+  const tableDel = useDeleteFlow<TableDto>(tableWrites.remove, 'floor.tableDeleted');
 
   const toggleTable = async (tb: TableDto, isActive: boolean) => {
     try {
       await tableWrites.update.mutateAsync({ id: tb.id, body: { version: tb.version, isActive } });
     } catch (err) {
-      toast.error(errorMessage(t, err));
+      toast.error((t) => errorMessage(t, err));
     }
   };
 
@@ -156,7 +156,7 @@ export function FloorPage() {
                 id: editArea.id,
                 body: { ...v, version: editArea.version },
               });
-            toast.success(t(editArea === 'new' ? 'floor.areaCreated' : 'floor.areaUpdated'));
+            toast.success({ key: editArea === 'new' ? 'floor.areaCreated' : 'floor.areaUpdated' });
           }}
         />
       )}
@@ -223,7 +223,7 @@ function TableForm({
         setErrors({});
         await writes.create.mutateAsync(p.data);
       }
-      toast.success(t(table ? 'floor.tableUpdated' : 'floor.tableCreated'));
+      toast.success({ key: table ? 'floor.tableUpdated' : 'floor.tableCreated' });
       onClose();
     } catch (err) {
       setSaveError(err);

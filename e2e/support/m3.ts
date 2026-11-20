@@ -14,7 +14,7 @@ import {
 export { registerPosDevice, adminTokenOf, addPlainItem };
 
 export const KITCHEN_NAME = 'خالد العتيبي';
-export const KITCHEN_PIN = '5678';
+export const KITCHEN_PIN = process.env.DEMO_KITCHEN_PIN ?? process.env.SEED_KITCHEN_PIN ?? '5678';
 
 /** Admin signs in and registers this browser as a KDS device (type radio), then hands over to PIN login. */
 export async function registerKdsDevice(page: Page, name: string): Promise<string> {

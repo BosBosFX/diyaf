@@ -4,7 +4,8 @@ import { ApiError } from '../lib/api-client';
 import { useDeviceStore } from '../stores/device-store';
 import { deviceRequest } from './http';
 import { warmImageCache } from './image-cache';
-import { handleDeviceRevoked } from './revoked';
+import { SYNC_TIMEOUTS, isOnline } from './reachability';
+import { handleDeviceRevoked, isDeviceAuthLost } from './revoked';
 import { toApiError, useSyncStatus } from './status';
 
 /*
@@ -17,10 +18,20 @@ export const PULL_LOCK = 'diyaf-pull';
 
 export type PullResult =
   | { status: 'applied'; reset: boolean; cursor: string; upserts: number; deletes: number }
-  /** no-device: not registered; offline: navigator.onLine is false; superseded: the device
-   *  binding or cursor changed while the request was in flight, so the response was dropped. */
+  /** no-device: not registered; offline: the OS is offline, or (background pulls only) our server
+   *  is unreachable (§14.11); superseded: the device binding or cursor changed while the request
+   *  was in flight, so the response was dropped. */
   | { status: 'skipped'; reason: 'no-device' | 'offline' | 'superseded' }
   | { status: 'revoked' };
+
+export interface PullOptions {
+  /**
+   * A background trigger (scheduler tick, start, reconnect): skipped while the server is
+   * unreachable, because the reachability probe owns recovery (§14.11). An explicit pull (a user
+   * action, a repo request) still makes one attempt, and its outcome reports reachability.
+   */
+  background?: boolean;
+}
 
 let inflight: Promise<PullResult> | null = null;
 
@@ -29,10 +40,10 @@ let inflight: Promise<PullResult> | null = null;
  * it. Across tabs, pulls are serialised with the `diyaf-pull` Web Lock when available.
  * Rejects with an ApiError on network/server/apply failure (also recorded in useSyncStatus).
  */
-export function pullOnce(): Promise<PullResult> {
+export function pullOnce(opts: PullOptions = {}): Promise<PullResult> {
   inflight ??= (async () => {
     try {
-      return await withPullLock(runPull);
+      return await withPullLock(() => runPull(opts));
     } finally {
       inflight = null;
     }
@@ -46,11 +57,11 @@ function withPullLock<T>(fn: () => Promise<T>): Promise<T> {
   return locks.request(PULL_LOCK, fn);
 }
 
-async function runPull(): Promise<PullResult> {
+async function runPull(opts: PullOptions): Promise<PullResult> {
   const token = useDeviceStore.getState().deviceToken;
   if (!token) return { status: 'skipped', reason: 'no-device' };
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    useSyncStatus.setState({ online: false });
+  const online = isOnline();
+  if (!online && (opts.background || useSyncStatus.getState().offlineReason === 'device')) {
     return { status: 'skipped', reason: 'offline' };
   }
 
@@ -60,9 +71,12 @@ async function runPull(): Promise<PullResult> {
     const qs = sentCursor ? `?cursor=${encodeURIComponent(sentCursor)}` : '';
     let raw: unknown;
     try {
-      raw = await deviceRequest<unknown>(`/sync/pull${qs}`, { token });
+      raw = await deviceRequest<unknown>(`/sync/pull${qs}`, {
+        token,
+        timeoutMs: SYNC_TIMEOUTS.pullMs,
+      });
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'DEVICE_REVOKED') {
+      if (isDeviceAuthLost(e)) {
         await handleDeviceRevoked();
         return { status: 'revoked' };
       }
@@ -74,13 +88,14 @@ async function runPull(): Promise<PullResult> {
     const result = await applyPull(parsed.data, { token, sentCursor });
     if (result.status === 'applied') {
       const lastPulledAt = (await getMeta('lastPulledAt')) ?? new Date().toISOString();
-      useSyncStatus.setState({ online: true, error: null, lastPulledAt, revoked: false });
+      useSyncStatus.setState({ error: null, lastPulledAt, revoked: false });
       void warmImageCache();
     }
     return result;
   } catch (e) {
+    // Reachability was already reported by deviceRequest (§14.11).
     const err = toApiError(e);
-    useSyncStatus.setState({ error: err, online: err.code === 'NETWORK' ? false : true });
+    useSyncStatus.setState({ error: err });
     throw err;
   } finally {
     useSyncStatus.setState({ pulling: false });

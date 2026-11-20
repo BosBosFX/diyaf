@@ -6,13 +6,18 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 
-export const API = 'http://localhost:3100/api/v1';
-export const OWNER = process.env.SEED_OWNER_EMAIL ?? 'owner@diyaf.demo';
-export const PASSWORD = process.env.SEED_OWNER_PASSWORD ?? 'Diyaf@2026';
+// DEMO_BASE_URL switches the whole e2e kit to an external deployment (the `demo-remote` project):
+// API under that origin, credentials from the environment, never hardcoded.
+export const REMOTE_BASE = process.env.DEMO_BASE_URL?.replace(/\/+$/, '');
+export const API = REMOTE_BASE ? `${REMOTE_BASE}/api/v1` : 'http://localhost:3100/api/v1';
+const env = (k: string, fallback: string) =>
+  process.env[`DEMO_${k}`] ?? process.env[`SEED_${k}`] ?? fallback;
+export const OWNER = env('OWNER_EMAIL', 'owner@diyaf.demo');
+export const PASSWORD = env('OWNER_PASSWORD', 'Diyaf@2026');
 export const CASHIER_NAME = 'أحمد الحربي';
-export const CASHIER_PIN = '1234';
+export const CASHIER_PIN = env('CASHIER_PIN', '1234');
 export const MANAGER_NAME = 'فهد الشمري';
-export const MANAGER_PIN = '2468';
+export const MANAGER_PIN = process.env.DEMO_MANAGER_PIN ?? process.env.SEED_MANAGER_PIN ?? '2468';
 export const SELLER_VAT = '300000000000003';
 
 export async function pressPin(page: Page, pin: string, scope = page.locator('body')) {

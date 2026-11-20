@@ -374,3 +374,53 @@ export async function bindDevice(
     },
   );
 }
+
+// ─────────────────────────────── reset this device (§14.6, #119) ───────────────────────────────
+
+/** Thrown by assertCanResetDevice/resetDeviceData while a shift is open on this device. */
+export class DeviceResetBlockedError extends Error {
+  readonly code = 'OPEN_SHIFT';
+  constructor(readonly shiftId: string) {
+    super('A shift is open on this device; close it (Z report) before resetting the device');
+    this.name = 'DeviceResetBlockedError';
+  }
+}
+
+/** Every meta key survives a reset except these (all of them but `legacyMigrated`). */
+const RESET_KEEP_META: readonly MetaKey[] = ['legacyMigrated'];
+
+/** The guard shared by the pre-flight and the reset (must run inside a transaction over both stores). */
+async function assertResettable(): Promise<void> {
+  const counts = await blockingCounts();
+  if (counts) throw new UnsyncedDataError(counts);
+  const open = await db.shifts.where('status').equals('open').first();
+  if (open) throw new DeviceResetBlockedError(open.id);
+}
+
+/** Read-only pre-flight with the same checks as resetDeviceData. Throws UnsyncedDataError | DeviceResetBlockedError. */
+export async function assertCanResetDevice(): Promise<void> {
+  await db.transaction('r', [...BIND_BLOCKING_STORES, db.shifts], assertResettable);
+}
+
+/**
+ * One rw transaction over every store: throws UnsyncedDataError (outbox/outboxFailed non-empty) or
+ * DeviceResetBlockedError (a shifts row with status 'open'), writing nothing. Otherwise clears every REF
+ * store, every DEV store, outbox, outboxFailed, and every meta key except `legacyMigrated`
+ * (deviceToken, device, pullCursor, lastPulledAt, invoiceChain, ticketSeq, pushLease, lastPushedAt, closeReveal).
+ * Returns the binding that was removed (null if none).
+ *
+ * Safe for fiscal data: empty outboxes prove every invoice of this device is on the server (#57),
+ * and the next binding starts a new device code, so its counter/PIH chain starts afresh (#67).
+ */
+export async function resetDeviceData(): Promise<{ device: DeviceInfo | null }> {
+  return db.transaction('rw', db.tables, async () => {
+    await assertResettable();
+    const device = ((await db.meta.get('device'))?.value as DeviceInfo | undefined) ?? null;
+    const metaKeys = (await db.meta.toCollection().primaryKeys()).filter(
+      (k) => !RESET_KEEP_META.includes(k as MetaKey),
+    );
+    await Promise.all(db.tables.filter((t) => t.name !== 'meta').map((t) => t.clear()));
+    await db.meta.bulkDelete(metaKeys);
+    return { device };
+  });
+}

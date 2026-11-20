@@ -7,6 +7,8 @@ import {
   type SseOptions,
   type SseState,
 } from '../lib/sse';
+import { reportReachable } from '../sync/reachability';
+import { resetSyncStatus, useSyncStatus } from '../sync/status';
 import { errorResponse, fakeSseFetch, flush, setOnline } from './sse-stream';
 
 /** Every connection is closed after its test, even when an assertion failed mid-test. */
@@ -17,10 +19,13 @@ const connectSse = (o: SseOptions) => {
   return c;
 };
 
+beforeEach(() => resetSyncStatus());
 afterEach(() => {
   for (const c of open.splice(0)) c.close();
   setOnline(true);
+  resetSyncStatus();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -163,14 +168,11 @@ describe('connectSse', () => {
     c.close();
   });
 
-  it('5xx and network errors reconnect with exponential backoff; a message resets it', async () => {
+  it('enveloped 5xx and dropped streams reconnect with exponential backoff; a message resets it', async () => {
     vi.useFakeTimers();
     vi.spyOn(Math, 'random').mockReturnValue(0.5); // no jitter
     let fail = 3;
-    const f = fakeSseFetch(() => {
-      if (fail-- > 0) return fail % 2 ? errorResponse(503, 'INTERNAL') : new TypeError('offline');
-      return 'stream';
-    });
+    const f = fakeSseFetch(() => (fail-- > 0 ? errorResponse(503, 'INTERNAL') : 'stream'));
     const t = track();
     const c = connectSse({ path: '/kds/stream', getToken: () => 'dvt', ...t });
     await vi.advanceTimersByTimeAsync(0);
@@ -188,10 +190,12 @@ describe('connectSse', () => {
     expect(f.fetch).toHaveBeenCalledTimes(4);
     expect(c.state).toBe('open');
     expect(t.states.filter((s) => s.state === 'reconnecting').map((s) => s.code)).toEqual([
-      'NETWORK',
       'INTERNAL',
-      'NETWORK',
+      'INTERNAL',
+      'INTERNAL',
     ]);
+    // our own enveloped 503 is an answer: the server stays reachable (§14.11)
+    expect(useSyncStatus.getState()).toMatchObject({ online: true, reachable: true });
 
     // a message resets the backoff: the next drop retries after 1 s again
     f.last!.event('hello', {});
@@ -199,8 +203,81 @@ describe('connectSse', () => {
     f.last!.end();
     await vi.advanceTimersByTimeAsync(0);
     expect(c.state).toBe('reconnecting');
+    expect(useSyncStatus.getState().reachable).toBe(true); // a dropped stream is no verdict
     await vi.advanceTimersByTimeAsync(1000);
     expect(f.fetch).toHaveBeenCalledTimes(5);
+    c.close();
+  });
+
+  it('a network error or an un-enveloped 502 marks the server unreachable: offline, no retries, back when reachable', async () => {
+    vi.useFakeTimers();
+    const f = fakeSseFetch((n) =>
+      n === 1
+        ? new TypeError('Failed to fetch')
+        : n === 2
+          ? new Response('Bad Gateway', { status: 502 })
+          : 'stream',
+    );
+    const t = track();
+    const c = connectSse({ path: '/s', getToken: () => 'dvt', ...t });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(c.state).toBe('offline');
+    expect(useSyncStatus.getState()).toMatchObject({
+      online: false,
+      reachable: false,
+      offlineReason: 'server',
+    });
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(f.fetch).toHaveBeenCalledTimes(1); // no hammering: the probe owns recovery
+
+    reportReachable(); // e.g. the health probe succeeded
+    await vi.advanceTimersByTimeAsync(0);
+    expect(f.fetch).toHaveBeenCalledTimes(2);
+    expect(c.state).toBe('offline'); // Caddy/edge 502 without our envelope
+    expect(useSyncStatus.getState().offlineReason).toBe('server');
+
+    reportReachable();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(f.fetch).toHaveBeenCalledTimes(3);
+    expect(c.state).toBe('open');
+    expect(useSyncStatus.getState()).toMatchObject({ online: true, offlineReason: null });
+    c.close();
+  });
+
+  it('a connect without response headers times out after 10 s (unreachable)', async () => {
+    vi.useFakeTimers();
+    const f = fakeSseFetch((n) => (n === 1 ? new Promise<Response>(() => undefined) : 'stream'));
+    const t = track();
+    const c = connectSse({ path: '/s', getToken: () => 'dvt', ...t });
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(c.state).toBe('connecting');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(c.state).toBe('offline');
+    expect((f.calls[0]!.init.signal as AbortSignal).aborted).toBe(true);
+    expect(useSyncStatus.getState()).toMatchObject({ online: false, offlineReason: 'server' });
+    reportReachable();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(c.state).toBe('open');
+    // an open stream never times out on the connect timer (pings keep it alive)
+    await vi.advanceTimersByTimeAsync(20_000);
+    f.last!.send(': ping\n\n');
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(c.state).toBe('open');
+    c.close();
+  });
+
+  it('navigator offline wins over the server verdict (offlineReason device)', async () => {
+    const f = fakeSseFetch();
+    const c = connectSse({ path: '/s', getToken: () => 'dvt', onMessage: () => undefined });
+    await flush();
+    expect(c.state).toBe('open');
+    setOnline(false);
+    expect(c.state).toBe('offline');
+    expect(useSyncStatus.getState()).toMatchObject({ online: false, offlineReason: 'device' });
+    setOnline(true);
+    await flush();
+    expect(c.state).toBe('open');
+    expect(f.fetch).toHaveBeenCalledTimes(2);
     c.close();
   });
 

@@ -28,7 +28,7 @@ export function PosLayout() {
   useEffect(
     () =>
       subscribeKitchenReady((n) =>
-        toast.success(t('pos.kitchen.readyToast', { label: n.ticketLabel })),
+        toast.success({ key: 'pos.kitchen.readyToast', params: { label: n.ticketLabel } }),
       ),
     [t],
   );

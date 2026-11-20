@@ -1,5 +1,10 @@
-import { createBrowserRouter } from 'react-router';
-import { AdminLayout } from './components/layout/AdminLayout';
+import type { ComponentType } from 'react';
+import { createBrowserRouter, type RouteObject } from 'react-router';
+
+/** Route-level code split (decision #123): the admin subtree and /kds load on first visit. */
+function lazy<M>(load: () => Promise<M>, name: keyof M): RouteObject['lazy'] {
+  return async () => ({ Component: (await load())[name] as ComponentType });
+}
 import {
   BootGate,
   Home,
@@ -8,22 +13,10 @@ import {
   RequireOwnerAdmin,
   RequireSession,
 } from './app/guards';
-import { DevicesPage } from './features/admin/DevicesPage';
-import { FloorPage } from './features/admin/FloorPage';
-import { MenuPage } from './features/admin/MenuPage';
-import { ModifiersPage } from './features/admin/ModifiersPage';
-import { SettingsPage } from './features/admin/SettingsPage';
-import { StaffPage } from './features/admin/StaffPage';
-import { StationsPage } from './features/admin/StationsPage';
 import { AdminLogin } from './features/auth/AdminLogin';
 import { DeviceRevoked } from './features/auth/DeviceRevoked';
 import { PinLogin } from './features/auth/PinLogin';
 import { RegisterDevice } from './features/auth/RegisterDevice';
-import { DashboardPage } from './features/dashboard/DashboardPage';
-import { ExpensesPage } from './features/expenses/ExpensesPage';
-import { ReportPage } from './features/reports/ReportPage';
-import { ReportsListPage } from './features/reports/ReportsListPage';
-import { KdsPage } from './features/kds/KdsPage';
 import { OpenShiftPage } from './features/pos/OpenShiftPage';
 import { OrdersPage } from './features/pos/OrdersPage';
 import { PayPage } from './features/pos/pay/PayPage';
@@ -56,22 +49,52 @@ export const router = createBrowserRouter([
       },
       {
         path: '/admin',
-        element: <AdminLayout />,
+        lazy: lazy(() => import('./components/layout/AdminLayout'), 'AdminLayout'),
         children: [
-          { index: true, element: <DashboardPage /> },
-          { path: 'reports', element: <ReportsListPage /> },
-          { path: 'reports/:report', element: <ReportPage /> },
-          { path: 'expenses', element: <ExpensesPage /> },
+          {
+            index: true,
+            lazy: lazy(() => import('./features/dashboard/DashboardPage'), 'DashboardPage'),
+          },
+          {
+            path: 'reports',
+            lazy: lazy(() => import('./features/reports/ReportsListPage'), 'ReportsListPage'),
+          },
+          {
+            path: 'reports/:report',
+            lazy: lazy(() => import('./features/reports/ReportPage'), 'ReportPage'),
+          },
+          {
+            path: 'expenses',
+            lazy: lazy(() => import('./features/expenses/ExpensesPage'), 'ExpensesPage'),
+          },
           {
             element: <RequireOwnerAdmin />,
             children: [
-              { path: 'menu', element: <MenuPage /> },
-              { path: 'modifiers', element: <ModifiersPage /> },
-              { path: 'stations', element: <StationsPage /> },
-              { path: 'tables', element: <FloorPage /> },
-              { path: 'staff', element: <StaffPage /> },
-              { path: 'devices', element: <DevicesPage /> },
-              { path: 'settings', element: <SettingsPage /> },
+              { path: 'menu', lazy: lazy(() => import('./features/admin/MenuPage'), 'MenuPage') },
+              {
+                path: 'modifiers',
+                lazy: lazy(() => import('./features/admin/ModifiersPage'), 'ModifiersPage'),
+              },
+              {
+                path: 'stations',
+                lazy: lazy(() => import('./features/admin/StationsPage'), 'StationsPage'),
+              },
+              {
+                path: 'tables',
+                lazy: lazy(() => import('./features/admin/FloorPage'), 'FloorPage'),
+              },
+              {
+                path: 'staff',
+                lazy: lazy(() => import('./features/admin/StaffPage'), 'StaffPage'),
+              },
+              {
+                path: 'devices',
+                lazy: lazy(() => import('./features/admin/DevicesPage'), 'DevicesPage'),
+              },
+              {
+                path: 'settings',
+                lazy: lazy(() => import('./features/admin/SettingsPage'), 'SettingsPage'),
+              },
             ],
           },
         ],
@@ -109,7 +132,7 @@ export const router = createBrowserRouter([
   },
   {
     element: <RequireSession amr="pin" roles={['kitchen', 'manager', 'owner', 'admin']} />,
-    children: [{ path: '/kds', element: <KdsPage /> }],
+    children: [{ path: '/kds', lazy: lazy(() => import('./features/kds/KdsPage'), 'KdsPage') }],
   },
   { path: '*', element: <Home /> },
 ]);

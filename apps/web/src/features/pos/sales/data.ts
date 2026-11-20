@@ -28,3 +28,43 @@ export function useShiftSales(shiftId: string | null | undefined): SaleRow[] | u
     return rows;
   }, [shiftId]);
 }
+
+export interface ClosedOrderRow {
+  aggregate: OrderAggregate; // status 'cancelled' | 'refunded'
+  /** refunded: the simplified invoice; cancelled: null. */
+  invoice: InvoiceDto | null;
+  /** refunded: the credit note; cancelled: null. */
+  creditNote: InvoiceDto | null;
+}
+
+/**
+ * The /pos/orders Paid and Closed tabs for one shift (decision #121), newest first.
+ * Paid = status 'paid'; Closed = 'cancelled' + 'refunded'. undefined = loading.
+ */
+export function useShiftOrderTabs(
+  shiftId: string | null | undefined,
+): { paid: SaleRow[]; closed: ClosedOrderRow[] } | undefined {
+  return useLiveQuery(async () => {
+    if (!shiftId) return { paid: [], closed: [] };
+    const orders = await salesRepo.listShiftOrders(shiftId);
+    const paid: SaleRow[] = [];
+    const closed: ClosedOrderRow[] = [];
+    for (const aggregate of orders) {
+      const status = aggregate.order.status;
+      if (status !== 'paid' && status !== 'refunded' && status !== 'cancelled') continue;
+      if (status === 'cancelled') {
+        closed.push({ aggregate, invoice: null, creditNote: null });
+        continue;
+      }
+      const docs = await salesRepo.getInvoicesForOrder(aggregate.order.id);
+      const invoice = docs.find((d) => d.type === 'simplified') ?? null;
+      const creditNote = docs.find((d) => d.type === 'credit_note') ?? null;
+      if (status === 'paid') {
+        if (invoice) paid.push({ aggregate, invoice, creditNote });
+      } else {
+        closed.push({ aggregate, invoice, creditNote });
+      }
+    }
+    return { paid, closed };
+  }, [shiftId]);
+}

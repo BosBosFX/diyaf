@@ -5,6 +5,7 @@ import {
   MAX_LINE_QTY,
   ORDER_TYPES,
   formatTicketLabel,
+  newId,
   orderDiscountBase,
   type OrderLineDraft,
   type OrderType,
@@ -13,8 +14,15 @@ import { Amount } from '../../components/ui/Amount';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
+import type { ItemDto } from '@diyaf/shared';
+import { toast } from '../../stores/toast-store';
 import { Stepper } from '../../components/ui/Stepper';
-import { useNextTicketNo, useOrderKitchenSummary } from '../../db/repos';
+import {
+  catalogRepo,
+  useNextTicketNo,
+  useOrderKitchenSummary,
+  type ItemModifierGroup,
+} from '../../db/repos';
 import { KitchenBadge } from '../kds/KitchenBadge';
 import { useDeviceStore } from '../../stores/device-store';
 import { useName } from '../admin/shared';
@@ -22,8 +30,11 @@ import { useCartStore } from './cart/cart-store';
 import { useCartTotals } from './cart/useCartTotals';
 import { headerIssues, toLatinDigits } from './cart/validate';
 import { DiscountDialog } from './DiscountDialog';
-import { LineNoteDialog } from './LineDialog';
-import { useTableNames } from './data';
+import { replaceLineModifiers } from './cart/edit-line';
+import { salesErrorMessage } from './errors';
+import { LineActionsDialog, LineNoteDialog } from './LineDialog';
+import { ModifierSheet } from './ModifierSheet';
+import { useEditableOptionItems, useTableNames } from './data';
 
 export type CartAction = 'send' | 'hold' | 'bill' | 'pay' | 'cancel' | 'resume' | 'reopen';
 
@@ -49,7 +60,7 @@ export function CartPanel({
   const ticketNo = useCartStore((s) => s.ticketNo);
   const orderId = useCartStore((s) => s.orderId);
   const persisted = useCartStore((s) => s.expectedVersion !== null);
-  const { setType, patchHeader, patchLine, removeLine } = useCartStore.getState();
+  const { setType, patchHeader, patchLine, removeLine, replaceLine } = useCartStore.getState();
   const nextTicket = useNextTicketNo();
   const kitchen = useOrderKitchenSummary(persisted ? orderId : null);
   const tableNames = useTableNames();
@@ -57,14 +68,28 @@ export function CartPanel({
   const [noteLine, setNoteLine] = useState<OrderLineDraft | null>(null);
   const [discountLine, setDiscountLine] = useState<OrderLineDraft | null>(null);
   const [orderDiscount, setOrderDiscount] = useState(false);
+  const [actionLine, setActionLine] = useState<OrderLineDraft | null>(null);
+  const [editing, setEditing] = useState<{
+    line: OrderLineDraft;
+    item: ItemDto;
+    groups: ItemModifierGroup[];
+  } | null>(null);
+  const [showDetails, setShowDetails] = useState(false);
+  const optionItems = useEditableOptionItems(lines.map((l) => l.itemId));
 
   const editable = status === null || status === 'open';
   const issues = headerIssues(header);
   const ticket = ticketNo ?? nextTicket;
   const isDelivery = header.type === 'delivery';
 
-  const lineIcon =
-    'grid size-11 place-items-center rounded-xl text-xl active:bg-primary-soft disabled:opacity-40';
+  const startEditOptions = async (line: OrderLineDraft) => {
+    const item = await catalogRepo.getItem(line.itemId);
+    if (!item || !item.isActive) return;
+    const groups = (await catalogRepo.modifierGroupsForItem(item.id)).filter(
+      (g) => g.modifiers.length > 0,
+    );
+    if (groups.length > 0) setEditing({ line, item, groups });
+  };
 
   const actions: {
     a: CartAction;
@@ -95,48 +120,53 @@ export function CartPanel({
       aria-label={t('pos.cart.title')}
       className="flex h-full min-h-0 flex-col border-s border-line bg-white"
     >
-      <div className="border-b border-line p-3">
-        <div className="mb-2 flex items-center gap-2">
-          <h2 className="text-lg font-bold text-primary">{t('pos.cart.title')}</h2>
-          {ticket !== undefined && ticket !== null && (
-            <bdi
-              dir="ltr"
-              className="rounded-full bg-primary-soft px-3 py-1 text-sm font-bold text-primary-dark"
-            >
-              {formatTicketLabel(code, ticket)}
-            </bdi>
-          )}
-          {status && status !== 'open' && (
-            <Badge tone="sand">{t(`pos.orders.status.${status}`)}</Badge>
-          )}
-          <KitchenBadge state={kitchen?.state} />
+      <div className="border-b border-line p-2">
+        <div className="flex items-center gap-2">
+          <div className="flex shrink-0 flex-col items-start gap-0.5">
+            {ticket !== undefined && ticket !== null && (
+              <bdi
+                dir="ltr"
+                className="rounded-full bg-primary-soft px-2 py-0.5 text-sm font-bold text-primary-dark"
+              >
+                {formatTicketLabel(code, ticket)}
+              </bdi>
+            )}
+            {status && status !== 'open' && (
+              <Badge tone="sand">{t(`pos.orders.status.${status}`)}</Badge>
+            )}
+            <KitchenBadge state={kitchen?.state} />
+          </div>
+          <div
+            className="flex min-w-0 flex-1 gap-1"
+            role="radiogroup"
+            aria-label={t('pos.type.label')}
+          >
+            {ORDER_TYPES.map((k: OrderType) => (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={header.type === k}
+                disabled={!editable}
+                onClick={() => setType(k)}
+                className={`min-h-12 min-w-0 flex-1 rounded-2xl px-1 text-sm font-medium disabled:opacity-60 ${
+                  header.type === k
+                    ? 'bg-primary text-white'
+                    : 'bg-primary-soft text-primary-dark active:bg-primary/20'
+                }`}
+              >
+                {t(`pos.type.${k}`)}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
             disabled={busy || (!persisted && lines.length === 0)}
             onClick={() => onAction('cancel')}
-            className="ms-auto min-h-11 rounded-2xl px-3 text-base font-medium text-danger active:bg-danger/10 disabled:opacity-40"
+            className="min-h-12 shrink-0 rounded-2xl px-2 text-base font-medium text-danger active:bg-danger/10 disabled:opacity-40"
           >
             {t('pos.cart.cancel')}
           </button>
-        </div>
-        <div className="flex gap-1" role="radiogroup" aria-label={t('pos.type.label')}>
-          {ORDER_TYPES.map((k: OrderType) => (
-            <button
-              key={k}
-              type="button"
-              role="radio"
-              aria-checked={header.type === k}
-              disabled={!editable}
-              onClick={() => setType(k)}
-              className={`min-h-12 flex-1 rounded-2xl px-2 text-base font-medium disabled:opacity-60 ${
-                header.type === k
-                  ? 'bg-primary text-white'
-                  : 'bg-primary-soft text-primary-dark active:bg-primary/20'
-              }`}
-            >
-              {t(`pos.type.${k}`)}
-            </button>
-          ))}
         </div>
         {header.type === 'dine_in' && (
           <div className="mt-2 flex items-center gap-2">
@@ -212,75 +242,56 @@ export function CartPanel({
         {lines.map((l, i) => {
           const sent = l.kitchenStatus !== 'pending';
           const amounts = totals?.lines[i];
+          const mods = l.modifiers.map((m) => `+ ${nameOf(m)}`).join('، ');
           return (
-            <li key={l.id} className="border-b border-line px-3 py-2" data-testid="cart-line">
-              <div className="flex items-start gap-2">
-                <div className="min-w-0 flex-1">
-                  <div className="text-lg font-bold leading-tight">{nameOf(l)}</div>
-                  {l.modifiers.length > 0 && (
-                    <div className="text-sm text-ink-soft">
-                      {l.modifiers.map((m) => `+ ${nameOf(m)}`).join('، ')}
-                    </div>
+            <li
+              key={l.id}
+              className="flex items-center gap-2 border-b border-line px-3 py-1"
+              data-testid="cart-line"
+            >
+              <button
+                type="button"
+                disabled={!editable}
+                aria-label={`${t('pos.cart.lineActions')}: ${nameOf(l)}`}
+                onClick={() => setActionLine(l)}
+                className="min-h-11 min-w-0 flex-1 text-start"
+              >
+                <span className="block truncate text-base font-bold leading-tight">
+                  {nameOf(l)}
+                  {sent && (
+                    <span className="ms-2 align-middle">
+                      <Badge tone="green">{t('pos.cart.sent')}</Badge>
+                    </span>
                   )}
-                  {l.note && <div className="text-sm italic text-ink-soft">“{l.note}”</div>}
-                  {amounts && amounts.lineDiscount > 0 && (
-                    <div className="text-sm text-danger">
-                      {t('pos.cart.lineDiscount')}: −<Amount halalas={amounts.lineDiscount} />
-                    </div>
-                  )}
-                  {sent && <Badge tone="green">{t('pos.cart.sent')}</Badge>}
-                </div>
-                <div className="text-lg font-bold">
-                  {amounts ? <Amount halalas={amounts.total} /> : null}
-                </div>
+                </span>
+                {mods && <span className="block truncate text-sm text-ink-soft">{mods}</span>}
+                {l.note && (
+                  <span className="block truncate text-sm italic text-ink-soft">“{l.note}”</span>
+                )}
+                {amounts && amounts.lineDiscount > 0 && (
+                  <span className="block truncate text-sm text-danger">
+                    {t('pos.cart.lineDiscount')}: −<Amount halalas={amounts.lineDiscount} />
+                  </span>
+                )}
+              </button>
+              {editable &&
+                (sent ? (
+                  <bdi dir="ltr" className="min-w-10 text-lg font-bold">
+                    ×{l.qty}
+                  </bdi>
+                ) : (
+                  <Stepper
+                    value={l.qty}
+                    max={MAX_LINE_QTY}
+                    label={t('pos.cart.qty')}
+                    decLabel={t('pos.cart.decrease')}
+                    incLabel={t('pos.cart.increase')}
+                    onChange={(n) => patchLine(l.id, { qty: n })}
+                  />
+                ))}
+              <div className="min-w-16 text-end text-base font-bold">
+                {amounts ? <Amount halalas={amounts.total} /> : null}
               </div>
-              {editable && (
-                <div className="mt-1 flex items-center gap-1">
-                  {sent ? (
-                    <bdi dir="ltr" className="min-w-10 text-lg font-bold">
-                      ×{l.qty}
-                    </bdi>
-                  ) : (
-                    <Stepper
-                      value={l.qty}
-                      max={MAX_LINE_QTY}
-                      label={t('pos.cart.qty')}
-                      decLabel={t('pos.cart.decrease')}
-                      incLabel={t('pos.cart.increase')}
-                      onChange={(n) => patchLine(l.id, { qty: n })}
-                    />
-                  )}
-                  <div className="flex-1" />
-                  {!sent && (
-                    <>
-                      <button
-                        type="button"
-                        aria-label={t('pos.cart.note')}
-                        className={lineIcon}
-                        onClick={() => setNoteLine(l)}
-                      >
-                        ✎
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={t('pos.cart.lineDiscount')}
-                        className={lineIcon}
-                        onClick={() => setDiscountLine(l)}
-                      >
-                        %
-                      </button>
-                    </>
-                  )}
-                  <button
-                    type="button"
-                    aria-label={`${t('common.remove')}: ${nameOf(l)}`}
-                    className={`${lineIcon} text-danger`}
-                    onClick={() => removeLine(l.id)}
-                  >
-                    ✕
-                  </button>
-                </div>
-              )}
             </li>
           );
         })}
@@ -291,7 +302,7 @@ export function CartPanel({
           <button
             type="button"
             onClick={() => setOrderDiscount(true)}
-            className="mb-2 min-h-11 w-full rounded-2xl border border-dashed border-sand px-4 text-start text-sm font-medium active:bg-sand-soft"
+            className="mb-1 min-h-11 w-full rounded-2xl border border-dashed border-sand px-4 text-start text-sm font-medium active:bg-sand-soft"
           >
             {header.discountType
               ? t('pos.discount.orderApplied', { reason: header.discountReason ?? '' })
@@ -303,8 +314,8 @@ export function CartPanel({
             {t(`pos.errors.${error}`, { defaultValue: t('pos.errors.UNKNOWN') })}
           </p>
         ) : null}
-        <dl className="mb-2 text-sm leading-6" data-testid="totals">
-          <Row label={t('pos.totals.gross')} halalas={totals?.grossTotal ?? 0} />
+        <dl className="mb-1 text-sm leading-6" data-testid="totals">
+          {showDetails && <Row label={t('pos.totals.gross')} halalas={totals?.grossTotal ?? 0} />}
           {(totals?.discountTotal ?? 0) > 0 && (
             <Row
               label={t('pos.totals.discount')}
@@ -312,9 +323,25 @@ export function CartPanel({
               tone="text-danger"
             />
           )}
-          <Row label={t('pos.totals.vat')} halalas={totals?.vatTotal ?? 0} />
+          {showDetails && <Row label={t('pos.totals.vat')} halalas={totals?.vatTotal ?? 0} />}
           <Row label={t('pos.totals.total')} halalas={totals?.total ?? 0} big testId="total" />
+          {!showDetails && (
+            <div className="flex items-baseline justify-between text-ink-soft">
+              <dt>{t('pos.totals.inclVat')}</dt>
+              <dd>
+                <Amount halalas={totals?.vatTotal ?? 0} />
+              </dd>
+            </div>
+          )}
         </dl>
+        <button
+          type="button"
+          aria-expanded={showDetails}
+          onClick={() => setShowDetails((v) => !v)}
+          className="mb-2 min-h-11 w-full rounded-2xl text-sm font-medium text-primary active:bg-primary-soft"
+        >
+          {showDetails ? t('pos.totals.hideDetails') : t('pos.totals.showDetails')}
+        </button>
         <div className="flex flex-wrap gap-2">
           {actions
             .filter((x) => x.show)
@@ -332,6 +359,55 @@ export function CartPanel({
         </div>
       </div>
 
+      {actionLine && (
+        <LineActionsDialog
+          title={nameOf(actionLine)}
+          sent={actionLine.kitchenStatus !== 'pending'}
+          canEditOptions={
+            actionLine.sentAt === null && (optionItems?.has(actionLine.itemId) ?? false)
+          }
+          onClose={() => setActionLine(null)}
+          onNote={() => {
+            setNoteLine(actionLine);
+            setActionLine(null);
+          }}
+          onDiscount={() => {
+            setDiscountLine(actionLine);
+            setActionLine(null);
+          }}
+          onEditOptions={() => {
+            void startEditOptions(actionLine);
+            setActionLine(null);
+          }}
+          onRemove={() => {
+            removeLine(actionLine.id);
+            setActionLine(null);
+          }}
+        />
+      )}
+      {editing && (
+        <ModifierSheet
+          item={editing.item}
+          groups={editing.groups}
+          initialSelected={editing.line.modifiers.map((m) => m.modifierId)}
+          onClose={() => setEditing(null)}
+          onConfirm={(choice) => {
+            try {
+              // Read the live line: it may have changed while the sheet was open.
+              const live = useCartStore.getState().lines.find((x) => x.id === editing.line.id);
+              if (live) {
+                replaceLine(
+                  live.id,
+                  replaceLineModifiers(live, editing.groups, choice.selectedModifierIds, newId),
+                );
+              }
+            } catch (e) {
+              toast.error((tt) => salesErrorMessage(tt, e));
+            }
+            setEditing(null);
+          }}
+        />
+      )}
       {noteLine && (
         <LineNoteDialog
           line={noteLine}

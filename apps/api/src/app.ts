@@ -96,7 +96,10 @@ export async function buildApp(opts: BuildAppOpts = {}): Promise<FastifyInstance
   await app.register(
     async (api) => {
       await api.register(healthRoutes);
-      await api.register(authRoutes, { env, rateLimit: opts.rateLimit });
+      await api.register(authRoutes, {
+        env,
+        rateLimit: { ...opts.rateLimit, login: opts.rateLimit?.login ?? env.LOGIN_RATE_LIMIT },
+      });
       await api.register(deviceRoutes);
       await api.register(settingsRoutes);
       await api.register(stationsRoutes);

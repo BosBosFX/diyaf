@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { REASON_MAX } from '@diyaf/shared';
 import { Amount } from '../../../components/ui/Amount';
@@ -22,7 +22,8 @@ export function SalesPage() {
   const shift = useOpenShift();
   const sales = useShiftSales(shift?.id);
   const userId = useAuthStore((s) => s.user?.id ?? '');
-  const [query, setQuery] = useState('');
+  const [params] = useSearchParams();
+  const [query, setQuery] = useState(() => params.get('q') ?? '');
   const [target, setTarget] = useState<SaleRow | null>(null);
   const [reason, setReason] = useState('');
   const [askPin, setAskPin] = useState(false);
@@ -53,11 +54,11 @@ export function SalesPage() {
         approvedBy,
         userId,
       });
-      toast.success(t('pos.sales.done'));
+      toast.success({ key: 'pos.sales.done' });
       closeAll();
       void navigate(`/pos/receipt/${res.creditNote.id}?autoprint=1`);
     } catch (e) {
-      toast.error(salesErrorMessage(t, e));
+      toast.error((t) => salesErrorMessage(t, e));
       closeAll();
     } finally {
       setBusy(false);

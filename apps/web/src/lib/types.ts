@@ -51,4 +51,4 @@ export type RegisterDeviceResponse = z.infer<typeof createDeviceResponseSchema>;
 export type StaffTile = z.infer<typeof deviceStaffResponseSchema>['items'][number];
 
 /** Server error codes plus two client-side ones. */
-export type ErrorCode = SharedErrorCode | 'NETWORK' | 'UNKNOWN';
+export type ErrorCode = SharedErrorCode | 'NETWORK' | 'UPSTREAM_UNAVAILABLE' | 'UNKNOWN';

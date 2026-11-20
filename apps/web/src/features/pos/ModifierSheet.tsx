@@ -30,15 +30,23 @@ export function ModifierSheet({
   groups,
   onConfirm,
   onClose,
+  initialSelected,
 }: {
   item: ItemDto;
   groups: ItemModifierGroup[];
+  /** Edit mode (decision #122): preselect these ids (those no longer offered are dropped); no qty/note. */
+  initialSelected?: readonly string[];
   onConfirm: (choice: ModifierChoice) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const nameOf = useName();
-  const [selected, setSelected] = useState<string[]>(() => defaultModifierSelection(groups));
+  const [selected, setSelected] = useState<string[]>(() => {
+    if (!initialSelected) return defaultModifierSelection(groups);
+    const offered = new Set(groups.flatMap((g) => g.modifiers.map((m) => m.id)));
+    return initialSelected.filter((id) => offered.has(id));
+  });
+  const editing = initialSelected !== undefined;
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState('');
 
@@ -76,14 +84,16 @@ export function ModifierSheet({
       title={nameOf(item)}
       footer={
         <>
-          <Stepper
-            value={qty}
-            max={MAX_LINE_QTY}
-            onChange={setQty}
-            label={t('pos.cart.qty')}
-            decLabel={t('pos.cart.decrease')}
-            incLabel={t('pos.cart.increase')}
-          />
+          {!editing && (
+            <Stepper
+              value={qty}
+              max={MAX_LINE_QTY}
+              onChange={setQty}
+              label={t('pos.cart.qty')}
+              decLabel={t('pos.cart.decrease')}
+              incLabel={t('pos.cart.increase')}
+            />
+          )}
           <Button
             className="flex-1"
             disabled={issues.length > 0}
@@ -95,7 +105,7 @@ export function ModifierSheet({
               })
             }
           >
-            {t('pos.modifiers.add')}
+            {editing ? t('pos.modifiers.saveOptions') : t('pos.modifiers.add')}
           </Button>
         </>
       }
@@ -149,14 +159,16 @@ export function ModifierSheet({
             </section>
           );
         })}
-        <Textarea
-          id="mod-note"
-          label={t('pos.cart.note')}
-          value={note}
-          maxLength={NOTE_MAX}
-          rows={2}
-          onChange={(e) => setNote(e.target.value)}
-        />
+        {!editing && (
+          <Textarea
+            id="mod-note"
+            label={t('pos.cart.note')}
+            value={note}
+            maxLength={NOTE_MAX}
+            rows={2}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        )}
       </div>
     </Dialog>
   );

@@ -119,7 +119,7 @@ export function ExpenseForm({
     setErrors({});
     try {
       await create.mutateAsync(body);
-      toast.success(t('expenses.created'));
+      toast.success({ key: 'expenses.created' });
       onClose();
     } catch (err) {
       setServerError(expenseErrorMessage(t, err));

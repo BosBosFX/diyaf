@@ -41,7 +41,7 @@ export function ModifiersPage() {
   const q = useModifierGroups();
   const groupWrites = useGroupWrites();
   const [editing, setEditing] = useState<ModifierGroupAdminDto | 'new' | null>(null);
-  const del = useDeleteFlow<ModifierGroupAdminDto>(groupWrites.remove, t('modifiers.deleted'));
+  const del = useDeleteFlow<ModifierGroupAdminDto>(groupWrites.remove, 'modifiers.deleted');
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -102,7 +102,7 @@ function GroupCard({
   const otherOf = useOtherName();
   const [adding, setAdding] = useState(false);
   const modWrites = useModifierWrites();
-  const modDel = useDeleteFlow<ModifierDto>(modWrites.remove, t('modifiers.optionDeleted'));
+  const modDel = useDeleteFlow<ModifierDto>(modWrites.remove, 'modifiers.optionDeleted');
 
   return (
     <Card>
@@ -170,7 +170,7 @@ function ModifierRow({ modifier: m, onDelete }: { modifier: ModifierDto; onDelet
     try {
       await writes.update.mutateAsync({ id: m.id, body: { version: m.version, ...patch } });
     } catch (err) {
-      toast.error(errorMessage(t, err));
+      toast.error((t) => errorMessage(t, err));
     }
   };
 
@@ -251,7 +251,7 @@ function ModifierEditor({
         setErrors({});
         await writes.create.mutateAsync({ groupId: groupId!, body: parsed.data });
       }
-      toast.success(t(modifier ? 'modifiers.optionUpdated' : 'modifiers.optionCreated'));
+      toast.success({ key: modifier ? 'modifiers.optionUpdated' : 'modifiers.optionCreated' });
       onDone();
     } catch (err) {
       setSaveError(err);
@@ -364,7 +364,7 @@ function GroupForm({
         setErrors({});
         await writes.create.mutateAsync(parsed.data);
       }
-      toast.success(t(group ? 'modifiers.updated' : 'modifiers.created'));
+      toast.success({ key: group ? 'modifiers.updated' : 'modifiers.created' });
       onClose();
     } catch (err) {
       setSaveError(err);

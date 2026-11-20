@@ -44,13 +44,13 @@ export function CategoriesPanel() {
   const q = useCategories();
   const writes = useCategoryWrites();
   const [editing, setEditing] = useState<CategoryDto | 'new' | null>(null);
-  const del = useDeleteFlow<CategoryDto>(writes.remove, t('categories.deleted'));
+  const del = useDeleteFlow<CategoryDto>(writes.remove, 'categories.deleted');
 
   const toggle = async (c: CategoryDto, isActive: boolean) => {
     try {
       await writes.update.mutateAsync({ id: c.id, body: { version: c.version, isActive } });
     } catch (err) {
-      toast.error(errorMessage(t, err));
+      toast.error((t) => errorMessage(t, err));
     }
   };
 
@@ -192,7 +192,7 @@ function CategoryForm({
         setErrors({});
         await writes.create.mutateAsync(parsed.data);
       }
-      toast.success(t(category ? 'categories.updated' : 'categories.created'));
+      toast.success({ key: category ? 'categories.updated' : 'categories.created' });
       onClose();
     } catch (err) {
       setSaveError(err);

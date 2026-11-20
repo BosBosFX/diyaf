@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ImagePlaceholder } from '../../components/ui/ImagePlaceholder';
+import { ScrollFade } from '../../components/ui/ScrollFade';
 import { Amount } from '../../components/ui/Amount';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -23,26 +25,19 @@ import {
 type View = 'cards' | 'table';
 
 function Thumb({ url, className = '' }: { url: string | null; className?: string }) {
+  const [failed, setFailed] = useState(false);
   return (
     <div className={`shrink-0 overflow-hidden bg-primary-soft ${className}`}>
-      {url ? (
-        <img src={url} alt="" loading="lazy" className="size-full object-cover" />
+      {url && !failed ? (
+        <img
+          src={url}
+          alt=""
+          loading="lazy"
+          className="size-full object-cover"
+          onError={() => setFailed(true)}
+        />
       ) : (
-        <div className="grid size-full place-items-center text-primary/40">
-          <svg
-            aria-hidden
-            width="28"
-            height="28"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.6"
-          >
-            <rect x="3" y="4" width="18" height="16" rx="3" />
-            <circle cx="9" cy="10" r="1.8" />
-            <path d="m4 18 5-5 4 4 3-3 4 4" />
-          </svg>
-        </div>
+        <ImagePlaceholder />
       )}
     </div>
   );
@@ -61,7 +56,7 @@ export function ItemsPanel() {
   const groups = useModifierGroups();
   const items = useItems(categoryId);
   const writes = useItemWrites();
-  const del = useDeleteFlow<ItemAdminDto>(writes.remove, t('items.deleted'));
+  const del = useDeleteFlow<ItemAdminDto>(writes.remove, 'items.deleted');
 
   const catName = (id: string) => {
     const c = cats.data?.find((x) => x.id === id);
@@ -72,7 +67,7 @@ export function ItemsPanel() {
     try {
       await writes.update.mutateAsync({ id: it.id, body: { version: it.version, isActive } });
     } catch (err) {
-      toast.error(errorMessage(t, err));
+      toast.error((t) => errorMessage(t, err));
     }
   };
 
@@ -81,11 +76,7 @@ export function ItemsPanel() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
-        <div
-          role="group"
-          aria-label={t('items.filterByCategory')}
-          className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1"
-        >
+        <ScrollFade role="group" aria-label={t('items.filterByCategory')} className="flex-1">
           <Chip active={categoryId === undefined} onClick={() => setCategoryId(undefined)}>
             {t('items.allCategories')}
           </Chip>
@@ -94,7 +85,7 @@ export function ItemsPanel() {
               {nameOf(c)}
             </Chip>
           ))}
-        </div>
+        </ScrollFade>
         <div
           role="group"
           aria-label={t('items.view')}

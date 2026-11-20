@@ -69,10 +69,15 @@ describe('sync scheduler', () => {
     await flush();
     expect(pullOnce).toHaveBeenCalledTimes(1);
 
+    // offline → online (the combined flag turns true): sync now, forced
+    window.dispatchEvent(new Event('offline'));
+    await flush();
+    expect(useSyncStatus.getState()).toMatchObject({ online: false, offlineReason: 'device' });
+    expect(pullOnce).toHaveBeenCalledTimes(1);
     window.dispatchEvent(new Event('online'));
     await flush();
     expect(pullOnce).toHaveBeenCalledTimes(2);
-    expect(pushOnce).toHaveBeenLastCalledWith({ force: true });
+    expect(pushOnce).toHaveBeenLastCalledWith({ force: true, background: true });
 
     await vi.advanceTimersByTimeAsync(60_000);
     expect(pullOnce).toHaveBeenCalledTimes(3);

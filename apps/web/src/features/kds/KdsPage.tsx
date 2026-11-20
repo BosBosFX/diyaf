@@ -107,7 +107,7 @@ export function KdsPage() {
     try {
       await bumpTicket({ ticket, status, ...(lineId ? { lineIds: [lineId] } : {}) });
     } catch (e) {
-      toast.error(bumpErrorMessage(t, e));
+      toast.error((t) => bumpErrorMessage(t, e));
     } finally {
       setBusyId(null);
     }

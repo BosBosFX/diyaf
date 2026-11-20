@@ -5,7 +5,7 @@ import { kitchenRepo } from '../db/repos/kitchen';
 import type { ApiError } from '../lib/api-client';
 import { connectSse, type SseConnection, type SseMessage, type SseState } from '../lib/sse';
 import { useDeviceStore } from '../stores/device-store';
-import { handleDeviceRevoked } from './revoked';
+import { handleDeviceRevoked, isDeviceAuthLost } from './revoked';
 
 /*
  * POS kitchen feed (M3.0 contract; offline-sync-engineer, M3.3b). ARCHITECTURE §12.2, #88.
@@ -15,8 +15,9 @@ import { handleDeviceRevoked } from './revoked';
  *    badges update silently, NO toasts (offline catch-up must not flood the cashier);
  *  - `kitchen_status` → kitchenRepo.applyKitchenStatuses([event]); each `becameReady` entry is
  *    passed to subscribeKitchenReady listeners (the screen shows the toast "P01-7 ready");
- *  - offline → the stream stops (lib/sse 'offline'); on 'online' it reconnects and the snapshot
- *    resyncs; 'unauthorized' with DEVICE_REVOKED → handleDeviceRevoked().
+ *  - offline (OS offline or server unreachable, §14.11) → the stream stops (lib/sse 'offline');
+ *    back online it reconnects and the snapshot resyncs; 'unauthorized' with a 401
+ *    DEVICE_REVOKED/UNAUTHENTICATED from the server (isDeviceAuthLost, #118) → handleDeviceRevoked().
  * Payloads are parsed with kitchenSnapshotEventSchema / kitchenStatusEventSchema; invalid ones
  * are ignored. Other event names are ignored.
  */
@@ -108,7 +109,12 @@ function handleMessage(msg: SseMessage): void {
 
 function onState(state: SseState, info: { attempt: number; error?: ApiError }): void {
   useKitchenFeedStatus.setState({ connection: state });
-  if (state === 'unauthorized' && info.error?.code === 'DEVICE_REVOKED') {
+  // A missing token is reported as a local 401 too: only a bound device can lose its auth.
+  if (
+    state === 'unauthorized' &&
+    isDeviceAuthLost(info.error) &&
+    useDeviceStore.getState().deviceToken
+  ) {
     void handleDeviceRevoked();
   }
 }

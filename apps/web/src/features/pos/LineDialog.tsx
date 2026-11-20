@@ -46,3 +46,50 @@ export function LineNoteDialog({
     </Dialog>
   );
 }
+
+/** Per-line actions. Unsent lines: note, discount, edit options; every line: remove. */
+export function LineActionsDialog({
+  title,
+  sent,
+  canEditOptions,
+  onNote,
+  onDiscount,
+  onEditOptions,
+  onRemove,
+  onClose,
+}: {
+  title: string;
+  sent: boolean;
+  canEditOptions: boolean;
+  onNote: () => void;
+  onDiscount: () => void;
+  onEditOptions: () => void;
+  onRemove: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Dialog open onClose={onClose} title={title}>
+      <div className="flex flex-col gap-2">
+        {!sent && canEditOptions && (
+          <Button variant="secondary" onClick={onEditOptions}>
+            {t('pos.cart.editOptions')}
+          </Button>
+        )}
+        {!sent && (
+          <>
+            <Button variant="secondary" onClick={onNote}>
+              {t('pos.cart.note')}
+            </Button>
+            <Button variant="secondary" onClick={onDiscount}>
+              {t('pos.cart.lineDiscount')}
+            </Button>
+          </>
+        )}
+        <Button variant="danger" onClick={onRemove}>
+          {t('common.remove')}
+        </Button>
+      </div>
+    </Dialog>
+  );
+}

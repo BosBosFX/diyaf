@@ -61,7 +61,7 @@ export function ReportDisplay({
         await printA4();
       }
     } catch (err) {
-      toast.error(errorMessage(t, err));
+      toast.error((t) => errorMessage(t, err));
     } finally {
       setBusy(null);
     }

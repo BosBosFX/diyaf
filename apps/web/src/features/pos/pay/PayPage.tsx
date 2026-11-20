@@ -122,7 +122,7 @@ export function PayPage() {
         replace: true,
       });
     } catch (e) {
-      toast.error(salesErrorMessage(t, e));
+      toast.error((t) => salesErrorMessage(t, e));
       setBusy(false);
     }
   };

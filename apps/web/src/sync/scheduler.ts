@@ -8,6 +8,7 @@ import {
   setAutoPush,
   watchSyncCounts,
 } from './push';
+import { isOnline, onOnlineChange, startReachability } from './reachability';
 import { useSyncStatus } from './status';
 
 export const PULL_INTERVAL_MS = 60_000;
@@ -17,20 +18,23 @@ export const PUSH_INTERVAL_MS = 15_000;
 let stopCurrent: (() => void) | null = null;
 
 /** Push first (so the server has this device's ops), then pull reference data. Never rejects. */
-export async function syncNow(opts: { force?: boolean } = {}): Promise<void> {
+export async function syncNow(opts: { force?: boolean; background?: boolean } = {}): Promise<void> {
   await pushOnce(opts);
-  await pullOnce().catch(() => {
+  await pullOnce({ background: opts.background }).catch(() => {
     /* recorded in useSyncStatus; the next trigger retries */
   });
 }
 
 /**
- * Sync scheduler (ARCHITECTURE §5.2, §5.4.13):
- *  - push then pull on start (as soon as a device token is loaded or registered), on `online`
- *    (backoff reset), and every 60 s while online and the page is visible;
+ * Sync scheduler (ARCHITECTURE §5.2, §5.4.13, §14.11):
+ *  - push then pull on start (as soon as a device token is loaded or registered), whenever the
+ *    combined `online` flag (OS online AND server reachable) turns true (backoff reset), and every
+ *    60 s while online and the page is visible;
  *  - push every 15 s while online and the outbox is not empty (respecting the push backoff), a
  *    debounced push after every sales commit (requestPush), and a pull after each push that the
  *    server accepted;
+ *  - owns the reachability probe loop (startReachability): while the server is unreachable no
+ *    timer fires a request, the probe recovers and its success flips `online` back;
  *  - pending/failed kept live in useSyncStatus from the outbox stores.
  * Overlap is impossible: every trigger goes through the single-flight, Web-Locked pushOnce() and
  * pullOnce(). Returns a stop function. Idempotent: a second start replaces the first.
@@ -42,11 +46,12 @@ export function startSyncScheduler(
   const intervalMs = opts.intervalMs ?? PULL_INTERVAL_MS;
   const pushIntervalMs = opts.pushIntervalMs ?? PUSH_INTERVAL_MS;
 
-  const ready = () => !!useDeviceStore.getState().deviceToken && navigator.onLine !== false;
+  const ready = () => !!useDeviceStore.getState().deviceToken && isOnline();
   const trigger = (force = false) => {
-    if (ready()) void syncNow({ force });
+    if (ready()) void syncNow({ force, background: true });
   };
 
+  const stopReachability = startReachability();
   setAutoPush(true);
   void hydrateSyncStatus().catch(() => undefined);
   void hydratePushStatus().catch(() => undefined);
@@ -63,30 +68,28 @@ export function startSyncScheduler(
     }
   });
 
-  const onOnline = () => {
-    useSyncStatus.setState({ online: true });
+  // OS back online with the server reachable, or a successful probe: sync now.
+  const unOnline = onOnlineChange((online) => {
+    if (!online) return;
     resetPushBackoff();
     trigger(true);
-  };
-  const onOffline = () => useSyncStatus.setState({ online: false });
-  window.addEventListener('online', onOnline);
-  window.addEventListener('offline', onOffline);
+  });
 
   const pullTimer = setInterval(() => {
     if (document.visibilityState === 'visible') trigger();
   }, intervalMs);
   const pushTimer = setInterval(() => {
-    if (ready() && useSyncStatus.getState().pending > 0) void pushThenPull();
+    if (ready() && useSyncStatus.getState().pending > 0) void pushThenPull({ background: true });
   }, pushIntervalMs);
 
   const stop = () => {
     clearInterval(pullTimer);
     clearInterval(pushTimer);
     unsubscribe();
+    unOnline();
     unwatch();
     setAutoPush(false);
-    window.removeEventListener('online', onOnline);
-    window.removeEventListener('offline', onOffline);
+    stopReachability();
     if (stopCurrent === stop) stopCurrent = null;
   };
   stopCurrent = stop;

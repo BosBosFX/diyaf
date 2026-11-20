@@ -271,7 +271,8 @@
     "password": "Password",
     "submit": "Sign in",
     "submitting": "Signing in…",
-    "toPin": "Sign in with a PIN on this device"
+    "toPin": "Sign in with a PIN on this device",
+    "deviceSettings": "Device settings"
   },
   "device": {
     "title": "Set up this device",
@@ -288,6 +289,29 @@
     "alreadyTitle": "This device is registered",
     "alreadyBody": "This device is already registered. Continue to staff sign in.",
     "toPin": "Staff sign in",
+    "settingsTitle": "Device settings",
+    "registeredAs": "This device is registered as",
+    "reset": {
+      "button": "Reset this device",
+      "blockedUnsynced": "Cannot reset: {{count}} operation(s) are not synced yet. Sync them first.",
+      "blockedShift": "Cannot reset: a shift is open on this device. Close it with a Z report first.",
+      "title": "Reset device {{code}}",
+      "body": "Everything on this device will be wiped and {{code}} will be unregistered.",
+      "pointServer": "All sales are safe on the server.",
+      "pointNewCode": "Registering again gives the device a new code.",
+      "password": "Admin password",
+      "confirm": "Reset",
+      "working": "Resetting…",
+      "done": "Device reset. Register it again to continue.",
+      "revokeFailed": "Local data was reset, but the server could not be told. Revoke {{code}} in Devices.",
+      "problem": {
+        "wrongPassword": "Wrong password.",
+        "unsynced": "Cannot reset: there is unsynced data.",
+        "openShift": "Cannot reset: a shift is open on this device.",
+        "offline": "An internet connection is needed to verify the password.",
+        "failed": "Something went wrong. Try again."
+      }
+    },
     "needLogin": "Sign in as an admin first to set up this device."
   },
   "pin": {
@@ -312,7 +336,7 @@
     "stuckSales": "{{count}} unsynced sales are stuck on this device; contact your admin.",
     "stuckOps": "Unsynced operations on this device: {{count}}",
     "stuckKeepData": "Do not clear this browser's data: these sales exist only on this device.",
-    "revokedBody": "An admin deactivated this tablet. Ask an admin to register it again.",
+    "revokedBody": "This device is no longer registered on the server (deactivated, or the demo data was reset). Register it again.",
     "rebindBlocked": "Registering this tablet again is blocked until these operations reach the server.",
     "registerAgain": "Register this tablet again (admin)"
   },
@@ -330,6 +354,7 @@
     "RATE_LIMITED": "Too many attempts, wait a moment",
     "INTERNAL": "Server error",
     "NETWORK": "Cannot reach the server",
+    "UPSTREAM_UNAVAILABLE": "The server is temporarily unavailable. Try again shortly.",
     "UNKNOWN": "Unexpected error"
   },
   "fields": {
@@ -692,6 +717,8 @@
       "increase": "Increase",
       "decrease": "Decrease",
       "note": "Note",
+      "editOptions": "Edit options",
+      "lineActions": "Line options",
       "lineDiscount": "Line discount",
       "sent": "Sent to kitchen",
       "table": "Table {{name}}",
@@ -706,6 +733,9 @@
       "reopen": "Reopen"
     },
     "totals": {
+      "inclVat": "Incl. VAT",
+      "showDetails": "Show details",
+      "hideDetails": "Hide details",
       "gross": "Subtotal",
       "discount": "Discount",
       "vat": "VAT 15% (included)",
@@ -717,6 +747,7 @@
       "phoneInvalid": "Enter a Saudi mobile number (e.g. 05XXXXXXXX)"
     },
     "modifiers": {
+      "saveOptions": "Save options",
       "required": "Required",
       "optional": "Optional",
       "chooseOne": "Choose 1",
@@ -778,7 +809,15 @@
       "awaiting_payment": "Awaiting payment"
     },
     "orders": {
-      "title": "Open orders",
+      "title": "Orders",
+      "tab": {
+        "active": "Active",
+        "paid": "Paid",
+        "closed": "Closed"
+      },
+      "paidEmpty": "No paid orders in this shift",
+      "closedEmpty": "No cancelled or refunded orders in this shift",
+      "reason": "Reason",
       "emptyTitle": "No open orders",
       "emptyBody": "Orders you hold or send will appear here.",
       "continue": "Continue",

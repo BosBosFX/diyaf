@@ -36,7 +36,6 @@ export interface SeedResult {
 
 /** Idempotent: existing rows are left untouched, only missing ones are created. */
 export async function seedDemo(db: Db, env: Env): Promise<SeedResult> {
-  const managerPassword = 'Manager@2026';
   const staff: SeedUser[] = [
     {
       nameAr: 'مالك المطعم',
@@ -50,8 +49,8 @@ export async function seedDemo(db: Db, env: Env): Promise<SeedResult> {
       nameEn: 'Fahad Alshammari',
       role: 'manager',
       email: 'manager@diyaf.demo',
-      password: managerPassword,
-      pin: '2468',
+      password: env.SEED_MANAGER_PASSWORD,
+      pin: env.SEED_MANAGER_PIN,
     },
     {
       nameAr: 'أحمد الحربي',

@@ -106,6 +106,12 @@ export function PinLogin() {
       <Link to="/login" className="mt-6 block text-center text-primary underline">
         {t('pin.adminLogin')}
       </Link>
+      <Link
+        to="/login?next=/device-setup"
+        className="mt-1 flex min-h-12 items-center justify-center text-sm text-ink-soft underline"
+      >
+        {t('login.deviceSettings')}
+      </Link>
     </AuthShell>
   );
 }

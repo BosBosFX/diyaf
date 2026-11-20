@@ -1,8 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  CURRENCY,
-  formatHalalas,
   RECEIPT_LABELS,
   type Bilingual,
   type ReceiptAmount,
@@ -17,12 +15,7 @@ import { QrSvg } from './QrSvg';
  */
 
 const L = RECEIPT_LABELS;
-// RECEIPT_LABELS has no currency label, so derive it from shared (CURRENCY + the ar money formatter)
-// instead of keeping a private copy that could diverge.
-const CUR: Bilingual = {
-  ar: formatHalalas(0, { locale: 'ar', currency: true }).replace(/[\d.,\s\u00a0]+/g, ''),
-  en: CURRENCY,
-};
+const CUR: Bilingual = L.currency; // decision #124
 
 /** English text isolated as LTR so it never reorders inside an Arabic (RTL) line. */
 function En({ children, className = '' }: { children: ReactNode; className?: string }) {

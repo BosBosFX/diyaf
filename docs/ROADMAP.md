@@ -100,9 +100,18 @@ Carry-overs found during M4:
 - [x] M4.5 Opening balances for the cash box (10,000) and bank (50,000) in the seed (§13.4, #112) — `accounting-zatca-specialist` (rule) → `backend-dev` (migration, seed) + `frontend-dev` (i18n key)
 
 ## M5: Demo polish
-- [ ] M5.1 Run the full demo script from PRD end to end; fix gaps — master + owners
-- [ ] M5.2 Production docker build (nginx web, built api), Caddy + mkcert HTTPS proxy for LAN tablets, PWA install on tablet, Lighthouse PWA check — `devops`
-- [ ] M5.3 Demo guide (AR/EN) and reset-demo-data command — `devops`
+Decisions (user, 2026-11-20): the client demo runs **from Railway** (M6.1 merged into M5 as its last step; Railway-provided `*.up.railway.app` domain, no custom domain; EU West region; the user runs `railway login` when needed). This supersedes the earlier LAN plan (Caddy + mkcert, then USB/adb): no LAN TLS, no mkcert. Printer = **Bluetooth**, so the offline step = tablet Wi-Fi off (guide also documents "unplug the router uplink" for Wi-Fi printers). "Server unreachable" must count as offline, not only `navigator.onLine`. "Reset this device" is blocked while a shift is open; Railway setup is a checked-in runbook (`docs/RAILWAY.md`), not `railway.json` (deprecated 2026-12-01); on Railway the seed refuses default owner/manager passwords and the guide never prints them; fix **all** carried POS polish (item placeholder, chip fade, taller cart, toasts follow the language, `/pos/orders` Paid/Closed tabs, edit a line's modifiers in place, brighter juice photo); demo reset = `npm run demo:reset` (wipe + reseed) **plus an admin-gated "Reset this device" button** on the POS, allowed only when nothing is unsynced.
+- [x] M5.0 Contracts §14: prod topology, env, demo reset + device reset, polish contracts, ownership split — `architect`
+- [x] M5.1a Demo script (PRD steps 1–6) as one e2e spec on the prod build, with screenshots and a gap list — `qa-tester`
+- [x] M5.1b POS polish + bundle code-split + device-reset UI → M5.0 — `frontend-dev`
+- [x] M5.1c Device reset (Dexie wipe, unsynced guard) → M5.0 — `offline-sync-engineer`
+- [x] M5.1d Brighter free-license orange-juice photo — `researcher` → seed swap
+- [x] M5.1e Fix the gaps found by M5.1a — owners
+- [x] M5.0b Amend §14 for Railway (topology, env, offline = server unreachable) — `architect`
+- [x] M5.2 Production images (Caddy web, built api), local `docker-compose.prod.yml` on http://localhost:8080 for rehearsal, Railway config files, Lighthouse PWA check — `devops`
+- [x] M5.3 Demo guide (AR/EN) and reset-demo-data command — `devops`
+- [x] M5.4 Tests + review on the local prod stack — `qa-tester`, `reviewer`
+- [ ] M5.5 Deploy to Railway (Postgres, api, web, volume, env), run the demo spec against the live URL, PWA install on the tablet — `devops` + user (login)
 
 ## M6: Cloud (later, on request)
-- [ ] M6.1 Railway deploy: Postgres, api, web, domains, env — `devops`
+- [ ] ~~M6.1 Railway deploy~~ (moved into M5.5); M6 = custom domain, backups, monitoring later — `devops`

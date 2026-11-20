@@ -200,7 +200,7 @@ function SettingsForm({ data, onReload }: { data: SettingsDto; onReload: () => P
     if (!body.tenant && !body.branch) return;
     try {
       await save.mutateAsync(body);
-      toast.success(t('settings.saved'));
+      toast.success({ key: 'settings.saved' });
     } catch {
       /* shown by SaveError below */
     }

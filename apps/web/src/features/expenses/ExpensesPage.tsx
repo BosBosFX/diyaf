@@ -51,7 +51,7 @@ export function ExpensesPage() {
     },
     meta.data !== undefined && rangeIssue === null,
   );
-  const del = useDeleteFlow<ExpenseDto>(useDeleteExpense(), t('expenses.deleted'));
+  const del = useDeleteFlow<ExpenseDto>(useDeleteExpense(), 'expenses.deleted');
   const name = (x: { nameAr: string; nameEn: string }) =>
     i18n.language === 'ar' ? x.nameAr : x.nameEn;
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];

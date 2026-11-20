@@ -60,7 +60,7 @@ export function CashDialog({
         userId: user.id,
         approvedBy,
       });
-      toast.success(t('shifts.recorded'));
+      toast.success({ key: 'shifts.recorded' });
       close();
     } catch (e) {
       setError(salesErrorMessage(t, e));

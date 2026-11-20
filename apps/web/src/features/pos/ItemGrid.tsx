@@ -1,6 +1,7 @@
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CategoryDto, ItemDto } from '@diyaf/shared';
+import { ImagePlaceholder } from '../../components/ui/ImagePlaceholder';
 import { Amount } from '../../components/ui/Amount';
 import { useName } from '../admin/shared';
 
@@ -56,6 +57,7 @@ const Tile = memo(function Tile({
   onPick: (item: ItemDto) => void;
 }) {
   const { i18n } = useTranslation();
+  const [broken, setBroken] = useState(false);
   const name = i18n.language === 'ar' ? item.nameAr : item.nameEn;
   return (
     <button
@@ -64,7 +66,7 @@ const Tile = memo(function Tile({
       className="flex min-h-36 flex-col overflow-hidden rounded-3xl bg-white text-start shadow-sm active:scale-[0.98] active:bg-primary-soft"
     >
       <div className="aspect-[4/3] w-full bg-sand-soft">
-        {item.imageUrl && (
+        {item.imageUrl && !broken ? (
           <img
             src={item.imageUrl}
             alt=""
@@ -72,7 +74,10 @@ const Tile = memo(function Tile({
             decoding="async"
             draggable={false}
             className="size-full object-cover"
+            onError={() => setBroken(true)}
           />
+        ) : (
+          <ImagePlaceholder />
         )}
       </div>
       <div className="flex flex-1 flex-col justify-between gap-1 p-3">

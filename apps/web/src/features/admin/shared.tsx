@@ -88,7 +88,7 @@ export function SaveError({ error, onReload }: { error: unknown; onReload?: () =
 /** Confirm-then-delete flow. Server refusals (409 has_dependants, last_owner…) stay in the dialog. */
 export function useDeleteFlow<T extends { id: string }>(
   mutation: UseMutationResult<void, Error, string>,
-  successMessage: string,
+  successKey: string,
 ) {
   const { t } = useTranslation();
   const [target, setTarget] = useState<T | null>(null);
@@ -106,7 +106,7 @@ export function useDeleteFlow<T extends { id: string }>(
       if (!target) return;
       try {
         await mutation.mutateAsync(target.id);
-        toast.success(successMessage);
+        toast.success({ key: successKey });
         setTarget(null);
       } catch (err) {
         setError(errorMessage(t, err));

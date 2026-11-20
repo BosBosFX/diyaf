@@ -1,7 +1,7 @@
 # Diyaf: Architecture
 
 > Owned by the `architect` agent. Workers follow this and propose changes through the master.
-> This is the contract for M0–M4. Any change goes through `architect`, who logs it in the decision log at the end.
+> This is the contract for M0–M5. Any change goes through `architect`, who logs it in the decision log at the end.
 
 ---
 
@@ -16,7 +16,7 @@ npm workspaces, ESM everywhere (`"type": "module"` in every package.json). Runti
 | `apps/web` | `@diyaf/web` | React PWA: POS, KDS and back office as routes in one app |
 | `packages/shared` | `@diyaf/shared` | Pure TS: types, zod schemas, money/VAT, id, ZATCA, order math, posting rules |
 
-`docker-compose.yml`: `postgres` (postgres:16, port 5432), `api` (3000), `web` (5173 in dev with Vite; nginx in prod mode).
+`docker-compose.yml`: `postgres` (postgres:16, port 5432), `api` (3000), `web` (5173 in dev with Vite). Prod (§14.1): Railway (`web` = Caddy image serving the PWA and proxying the api, no nginx; `api`; Railway Postgres; TLS at Railway's edge), and the same images locally via `docker-compose.prod.yml` on `http://localhost:8080`.
 
 ### 1.2 How apps consume `@diyaf/shared` (no build step)
 - `packages/shared/package.json`: `"exports": { ".": "./src/index.ts" }`, `"types": "./src/index.ts"`. Single barrel export. No `dist`.
@@ -33,8 +33,9 @@ npm workspaces, ESM everywhere (`"type": "module"` in every package.json). Runti
 ├─ package.json                 workspaces: ["apps/*","packages/*"]; root scripts
 ├─ tsconfig.base.json
 ├─ eslint.config.js  .prettierrc  vitest.workspace.ts (or projects in vitest.config.ts)
-├─ docker-compose.yml  .env.example
-├─ docs/  brand/
+├─ docker-compose.yml  docker-compose.prod.yml (M5)  .env.example
+├─ docker/                      api.Dockerfile, web.Dockerfile, Caddyfile (M5, §14.1; same images locally and on Railway)
+├─ docs/  brand/                docs/DEMO.ar.md + DEMO.en.md, docs/RAILWAY.md (M5)
 ├─ packages/shared/
 │  ├─ package.json  tsconfig.json
 │  └─ src/
@@ -92,7 +93,8 @@ npm workspaces, ESM everywhere (`"type": "module"` in every package.json). Runti
 │     │  ├─ shifts/ reports/ expenses/ accounts/ dashboard/                                          (M3, M4)
 │     │  └─ (each module: index.ts = fastify plugin registering routes; service.ts = DB logic; *.test.ts)
 │     ├─ services/posting.ts    postEvent() hook: no-op in M2 (§5.4.11), shared posting rules inside the sync/expense txn (M4.2, §13.2)
-│     ├─ scripts/backfill-postings.ts   `npm run db:backfill-postings` (M4.2)
+│     ├─ scripts/backfill-postings.ts   `npm run db:backfill-postings` (M4.2); demo-reset.ts (M5, §14.4)
+│     ├─ cli/                   seed.ts, demo-reset.ts: unguarded entry wrappers bundled by tsup (M5)
 │     └─ seed/
 │        ├─ index.ts            `npm run db:seed` (idempotent): demo tenant, branch, owner, staff, CoA, demo expenses, then backfill
 │        ├─ chart-of-accounts.ts  seedChartOfAccounts(tx, tenantId) from @diyaf/shared posting/chart-of-accounts
@@ -408,7 +410,7 @@ Not in MVP, but anticipated by the model: user↔branch memberships (`users.bran
 - **Pagination**: lists that grow (orders, invoices, journal, expenses, shifts) are keyset-paginated: `?limit=1..200 (default 50)&cursor=<opaque>` → `{ items: T[], nextCursor: string | null }`. Catalog and settings lists are unpaginated: `{ items: T[] }`.
 - **CRUD pattern (M1)**: `GET /x`, `GET /x/:id`, `POST /x` (body may carry a client `id`; otherwise the server uses `newId()`), `PATCH /x/:id` (body must include `version`; on mismatch → `409 VERSION_CONFLICT`), `DELETE /x/:id` (soft delete). Every REF write bumps `change_seq` (§5.1).
 - **Request id**: `x-request-id` is accepted or generated, and echoed in the response and envelope. Logs use pino.
-- Same-origin deployment: Vite dev proxies `/api` and `/uploads` to `api:3000`, and nginx does the same in prod, so there is no CORS in the normal setup (`CORS_ORIGIN` is for exceptions only).
+- Same-origin deployment: Vite dev proxies `/api` and `/uploads` to `api:3000`, and Caddy does the same in prod (§14.1), so there is no CORS in the normal setup (`CORS_ORIGIN` is for exceptions only).
 
 ### 3.1 M0 endpoints
 Shared types (in `schemas/auth.ts`):
@@ -423,7 +425,7 @@ type DeviceDto = { id; branchId; code; name; type: 'pos'|'kds'; stationId: strin
 | Method/path | Auth | Request | Response |
 |---|---|---|---|
 | `GET /health` | none | – | `200 { status:'ok', db:'ok'\|'down', version:string, time:string }` |
-| `POST /auth/login` | none, rate-limited 10/min/IP | `{ email: string(email), password: string(min 8) }` | `200 TokenResponse` + `Set-Cookie: diyaf_rt=<opaque>; HttpOnly; Secure(prod); SameSite=Strict; Path=/api/v1/auth; Max-Age=30d`. `401 INVALID_CREDENTIALS` |
+| `POST /auth/login` | none, rate-limited `LOGIN_RATE_LIMIT`/min/IP (default 10, §14.3) | `{ email: string(email), password: string(min 8) }` | `200 TokenResponse` + `Set-Cookie: diyaf_rt=<opaque>; HttpOnly; Secure(prod); SameSite=Strict; Path=/api/v1/auth; Max-Age=30d`. `401 INVALID_CREDENTIALS` |
 | `POST /auth/refresh` | `diyaf_rt` cookie | – | `200 TokenResponse` + rotated cookie. Reuse of a revoked token revokes the whole family → `401 UNAUTHENTICATED` |
 | `POST /auth/logout` | cookie | – | `204`, revokes the family and clears the cookie |
 | `GET /auth/me` | user JWT | – | `200 Me` |
@@ -862,19 +864,26 @@ Hashing in shared (M2.1) must use `@noble/hashes/sha2` (synchronous, pure JS). `
 | `JWT_SECRET` | api | ≥ 32 random chars (required) |
 | `ACCESS_TOKEN_TTL` / `PIN_TOKEN_TTL` / `REFRESH_TOKEN_TTL_DAYS` | api | `15m` / `12h` / `30` |
 | `COOKIE_SECURE` | api | `false` dev, `true` prod |
-| `TRUST_PROXY` | api | `false` (default/compose), `loopback` for host dev behind the Vite proxy (`xfwd`), the proxy hop count or CIDR behind Caddy/nginx in prod. Never `true` on a directly exposed port: a forged `X-Forwarded-For` would bypass rate limits |
+| `TRUST_PROXY` | api | `false` (default/dev compose), `loopback` for host dev behind the Vite proxy (`xfwd`), **`1` in the local `docker-compose.prod.yml`** (Caddy is the only hop; the api port is not published), **`false` on Railway** (edge → Caddy → api with an undocumented edge header contract; one shared login bucket, `LOGIN_RATE_LIMIT=30`; §14.1, #126). Never `true` on a directly exposed port: a forged `X-Forwarded-For` would bypass rate limits |
+| `LOGIN_RATE_LIMIT` | api | `10` (`POST /auth/login` per minute per IP); the e2e API server sets `1000`, Railway `30` (§14.3, #126) |
 | `TEST_DATABASE_URL` | api tests | base URL; each run creates and drops its own `<db>_<pid>_<rand>_test` |
 | `CORS_ORIGIN` | api | empty (same-origin) |
 | `LOG_LEVEL` | api | `info` |
 | `RUN_MIGRATIONS` | api | `true` in prod container (migrate on boot) |
-| `UPLOAD_DIR` / `UPLOAD_MAX_BYTES` | api | `/data/uploads` (docker volume) / `2097152` |
+| `UPLOAD_DIR` / `UPLOAD_MAX_BYTES` | api, seed, demo reset | `./data/uploads` = `<repo>/data/uploads` (a relative path resolves against the repo root, not the cwd; dev compose uses the same dir through its bind mount); `/data/uploads` (volume) in prod, where it must be absolute (§14.3) / `2097152` |
+| `DEMO_RESET_CONFIRM` | `demo-reset` CLI | must be `yes` when `NODE_ENV=production` (`demo:reset:prod` / `demo:reset:railway` set it, §14.4) |
+| `SEED_MANAGER_PASSWORD` | seed | `Manager@2026`; production seed/reset refuse the default owner and manager passwords (§14.3) |
+| `PORT` | prod `web` (Caddy) | injected by Railway; `8080` in the local `docker-compose.prod.yml`. Also set to `3000` on the Railway `api` so its healthcheck hits the api port |
+| `API_UPSTREAM` | prod `web` (Caddy) | `http://api:3000` (local) / `http://${{api.RAILWAY_PRIVATE_DOMAIN}}:3000` (Railway) |
+| `PROD_WEB_PORT` | local prod compose | `8080` (published on `127.0.0.1` only) |
+| `RAILWAY_DOCKERFILE_PATH` / `RAILWAY_RUN_UID` | Railway | `/docker/api.Dockerfile` or `/docker/web.Dockerfile` / `0` on `api` (volume mounted as root) (§14.1) |
 | `SEED_OWNER_EMAIL` / `SEED_OWNER_PASSWORD` | seed | `owner@diyaf.demo` / `Diyaf@2026` |
 | `SEED_CASHIER_PIN` / `SEED_KITCHEN_PIN` | seed | `1234` / `5678` |
 | `VITE_API_BASE` | web | `/api/v1` |
 | `VITE_PROXY_TARGET` | web (dev) | `http://api:3000` (`http://localhost:3000` outside docker) |
 | `WEB_PORT` | web | `5173` |
 
-Ports: postgres **5432**, api **3000**, web **5173**.
+Ports: postgres **5432**, api **3000**, web **5173** (dev). Local prod stack: only **127.0.0.1:8080** (Caddy). Railway: only the `web` domain; the api listens on `::`:3000 (private network). `API_HOST` accepts `::`.
 
 ---
 
@@ -940,7 +949,7 @@ Workbox `generateSW` via vite-plugin-pwa (`apps/web/vite.config.ts`, `registerTy
 - **No service-worker route for `/api`**: API requests, including the fetch-based SSE stream in M3, bypass the service worker entirely (no `respondWith`), so the browser handles them natively and nothing is ever cached (decision #42).
 - **Image warm-up**: after each successful pull, the app warms the `diyaf-images` cache with the item and category images (`apps/web/src/sync/image-cache.ts`), so the menu shows its pictures offline.
 
-Service workers require a **secure context** (HTTPS or `localhost`), which matters for the tablet demo (see the open question in the M0 report).
+Service workers require a **secure context** (HTTPS or `localhost`), which matters for the tablet demo: from M5 the tablet uses the Railway HTTPS domain, and laptop rehearsals use `http://localhost:8080` (§14.1). `navigator.onLine` alone is not the offline signal any more: an unreachable server also counts (§14.11). From M5 the `/admin` subtree and `/kds` are lazy chunks; `**/*.js` in `globPatterns` precaches them, so they still open offline (§14.8).
 
 ## 11. POS screens (M2)
 Target: 10–11" landscape tablet, touch, Arabic RTL by default. All strings in i18n `pos` namespace; amounts via the `Amount` component; logical CSS only.
@@ -1217,6 +1226,239 @@ Contract files (`packages/shared/src/schemas/{accounts,expenses,reports,dashboar
 
 ---
 
+## 14. M5: Demo polish
+User decisions (2026-11-20): fix **all** carried POS polish; demo reset = `npm run demo:reset` **plus** an admin-gated "Reset this device" on the tablet, allowed only when nothing is unsynced **and no shift is open** (user-confirmed). Amended the same day (M5.0b): the client demo runs **from Railway** (old M6.1 is now M5.5, the last M5 step), on the Railway-provided `*.up.railway.app` domain, region **EU West**; Railway terminates TLS, so there is **no mkcert, no LAN TLS, no `certs/`, no CA download and no `LAN_IP`** (#115 superseded by #125). The same images run locally on `http://localhost:8080` for rehearsal. The receipt printer is **Bluetooth**, so the offline step is "tablet Wi-Fi off". "Server unreachable" counts as offline (#128).
+Constraints: **no Dexie schema version bump** (#92 still holds), **no DB migration**, **no new API endpoint**, **no new runtime npm dependency** (Caddy is a container image, not an npm package). Decisions #114, #116–#128 (#115 superseded).
+
+### 14.1 Production topology (M5.2 local, M5.5 Railway; decisions #114, #125)
+```
+Railway:  browser ──https──► Railway edge (TLS) ──http $PORT──► web (Caddy: static PWA + reverse proxy)
+                                    ──http, private network──► api.railway.internal:3000 ──► Railway Postgres (private)
+Local:    browser ──http://localhost:8080──► web (same image) ──► api:3000 ──► postgres:5432   (docker-compose.prod.yml)
+```
+- **No nginx.** One `web` image = Caddy serving `apps/web/dist` and proxying `/api/*` and `/uploads/*` to the api. **Caddy never terminates TLS** (Railway's edge does; `localhost` is a secure context without TLS, so the service worker and PWA install work in the local rehearsal). Supersedes the "nginx in prod mode" of §1.1/§3.
+- **Images (both environments run exactly the same images; only env differs):**
+  - **`docker/api.Dockerfile`** (multi-stage, `node:24-alpine`, `WORKDIR /app`): build stage `npm ci` + `npm run build -w @diyaf/api`; runtime stage `npm ci --omit=dev -w @diyaf/api` (shared is inlined by tsup, but its npm deps such as `@noble/hashes` must be installed), copies `apps/api/dist`, `apps/api/drizzle` (migrator looks in `dist/../drizzle`) and `apps/api/src/seed/assets/menu` → **`apps/api/dist/assets/menu`** (`demo-menu.ts` resolves `./assets/menu/` from `import.meta.url`, which is a file in `dist/` once bundled); `mkdir /data/uploads` owned by `node`; `USER node`; `CMD ["node", "apps/api/dist/server.js"]` (this CMD is the start command on Railway too). The image therefore contains the seed and demo-reset CLIs and the seed photos.
+  - **tsup entries** (`apps/api/tsup.config.ts`): `{ server: 'src/server.ts', seed: 'src/cli/seed.ts', 'demo-reset': 'src/cli/demo-reset.ts' }`. The `src/cli/*.ts` files are thin wrappers that call exported functions **unconditionally** (no `import.meta.url === argv[1]` guard: with several entries tsup moves module code into shared chunks, so such a guard would silently never fire in `dist`). The existing guarded `seed/index.ts` keeps working under tsx.
+  - **`docker/web.Dockerfile`**: build stage `node:24-alpine` (`npm ci`, `npm run build -w @diyaf/web`); runtime `caddy:<exact 2.x alpine tag>` with `apps/web/dist` → `/srv/app` and `docker/Caddyfile` → `/etc/caddy/Caddyfile`. Image tags are pinned exactly (no `latest`).
+- **`docker/Caddyfile`** rules (contract; syntax is devops's):
+  - Global: `admin off`, `auto_https off`. One site **`:{$PORT}`** (plain HTTP; `:port` listens on all interfaces, IPv4 and IPv6). `PORT` is injected by Railway and set to `8080` by the local compose. `encode zstd gzip`.
+  - `handle /api/*` → `reverse_proxy {$API_UPSTREAM} { flush_interval -1 }` (SSE `/api/v1/kds/stream` is never buffered; no read timeout). `handle /uploads/*` → `reverse_proxy {$API_UPSTREAM}` (the api already sends `immutable`). `API_UPSTREAM` = `http://api:3000` locally, `http://${{api.RAILWAY_PRIVATE_DOMAIN}}:3000` on Railway (= `http://api.railway.internal:3000`). Caddy resolves the upstream per dial, so start order does not matter (a cold api gives a few 502s that the client treats as unreachable, #128).
+  - `handle /assets/*` → `file_server` with `Cache-Control: public, max-age=31536000, immutable` and **no SPA fallback** (a missing hashed chunk must 404, never return `index.html` as JavaScript).
+  - Everything else: `try_files {path} /index.html` + `file_server`. `Cache-Control: no-cache` for `/index.html`, `/sw.js`, `/registerSW.js`, `/manifest.webmanifest` and every other non-hashed file (icons, brand, favicon). `workbox-*.js` is content-named and may be cached like `/assets`.
+  - Headers on every response: `X-Content-Type-Options nosniff`, `Referrer-Policy same-origin`. No HSTS from Caddy (Railway's edge owns TLS).
+  - No `trusted_proxies`: Caddy replaces any incoming `X-Forwarded-For` with the address of its direct peer (see `TRUST_PROXY` below).
+- **`TRUST_PROXY`** (decision #126): **Railway `false`**, local prod compose **`1`**. On Railway the chain is edge → Caddy → api. Caddy replaces `X-Forwarded-For` with its peer, which is the Railway edge's internal address, so the client IP never reaches the api through XFF. Railway does not document its edge header contract (whether client XFF is replaced or appended, the hop count, the edge IP ranges), and its staff answers conflict. `false` is the only setting that cannot be bypassed: `request.ip` = Caddy's private address, so all clients share **one** login bucket, and Railway sets `LOGIN_RATE_LIMIT=30` so the demo team never trips it. bcrypt cost 12 at 30/min keeps online guessing impractical, and the PIN limiter is per device token, so it is unaffected. Upgrade path after the demo (not M5): measure that the edge overwrites a client-sent `X-Real-IP`, then Caddy `header_up X-Forwarded-For {http.request.header.X-Real-IP}` + `TRUST_PROXY=1`. Locally Caddy is the only hop and the api is unpublished, so `1` is exact (#30).
+- **Local `docker-compose.prod.yml`** (`name: diyaf-prod`, so its volumes never mix with the dev stack's; M5.2 rehearsal):
+
+| Service | Image | Published | Env / volumes |
+|---|---|---|---|
+| `postgres` | `postgres:16-alpine` | **none** | `POSTGRES_*` from `.env`; volume `pgdata`; healthcheck as dev |
+| `api` | `docker/api.Dockerfile` | **none** (`expose: 3000`) | `NODE_ENV=production`, `API_HOST=0.0.0.0`, `API_PORT=3000`, `DATABASE_URL=postgres://…@postgres:5432/…`, `JWT_SECRET=${JWT_SECRET:?}` (must not contain `dev-only`, parseEnv refuses), `COOKIE_SECURE=true` (Chrome accepts Secure cookies on `http://localhost`), `TRUST_PROXY=1`, `RUN_MIGRATIONS=true`, `UPLOAD_DIR=/data/uploads`, `LOG_LEVEL`, `SEED_*`; volume `uploads:/data/uploads`; healthcheck `GET /api/v1/health`; depends on postgres healthy |
+| `web` | `docker/web.Dockerfile` | **`127.0.0.1:${PROD_WEB_PORT:-8080}:8080`** | `PORT=8080`, `API_UPSTREAM=http://api:3000`; depends on api |
+
+  Rehearse on the laptop's Chrome at `http://localhost:8080` (DevTools "Offline" or stopping `api` for the offline steps). A tablet cannot use this stack: a LAN IP over http is not a secure context, so tablets always use Railway. The dev stack (5432/3000/5173) and this stack can run at the same time.
+- **Railway project** (M5.5, decision #127): region **EU West** for every service and the volume; Railway-generated domain on `web` only.
+
+| Service | Source | Public | Settings | Variables |
+|---|---|---|---|---|
+| `Postgres` | Railway Postgres | no | EU West | (provided) |
+| `api` | this repo, Dockerfile | **no domain** (private `api.railway.internal`) | `RAILWAY_DOCKERFILE_PATH=/docker/api.Dockerfile`; healthcheck path `/api/v1/health` (timeout 120 s); **replicas 1** (in-process SSE bus #22 and in-memory rate limits); restart on failure; volume **`api-uploads` mounted at `/data/uploads`** | `NODE_ENV=production`, **`API_HOST=::`**, `API_PORT=3000`, `PORT=3000` (the healthcheck targets `PORT`), `DATABASE_URL=${{Postgres.DATABASE_URL}}` (private URL), `JWT_SECRET` (`openssl rand -base64 48`, sealed), `COOKIE_SECURE=true`, `TRUST_PROXY=false`, `LOGIN_RATE_LIMIT=30`, `RUN_MIGRATIONS=true`, `UPLOAD_DIR=/data/uploads`, **`RAILWAY_RUN_UID=0`** (Railway mounts volumes as root; the image runs as `node`), `LOG_LEVEL=info`, `SEED_OWNER_EMAIL`, **`SEED_OWNER_PASSWORD`** and **`SEED_MANAGER_PASSWORD`** (strong, sealed), `SEED_CASHIER_PIN`, `SEED_KITCHEN_PIN` |
+| `web` | this repo, Dockerfile | **Railway domain** `<name>.up.railway.app` → target port = `PORT` | `RAILWAY_DOCKERFILE_PATH=/docker/web.Dockerfile`; healthcheck path `/` ; replicas 1 | `API_UPSTREAM=http://${{api.RAILWAY_PRIVATE_DOMAIN}}:3000` (`PORT` is injected) |
+
+  - **Why no config-as-code file**: Railway has deprecated `railway.json`/`railway.toml` (new services cannot opt in; existing ones stop working after 2026-12-01), and its replacement `.railway/railway.ts` cannot express the Dockerfile path, the service region or the generated domain, and would add the `railway` npm package. So "as code" = the Dockerfiles (build + `CMD`) plus `RAILWAY_DOCKERFILE_PATH`; every other setting is the table above, written up as a **runbook `docs/RAILWAY.md`** (devops) with copy-paste Railway CLI commands (`railway variables --set …`) and dashboard steps. Revisit IaC after the MVP.
+  - **Railway gotchas** (into the runbook): private DNS resolves to IPv6 in environments created before 2025-10-16 (IPv6 only), so the api binds **`::`** (Node listens dual-stack); the private network does not exist at **build** time, and volumes are mounted neither at build nor at **pre-deploy** time (migrations run at boot, `RUN_MIGRATIONS=true`; no pre-deploy command); a service with a volume restarts on each deploy, so there are a few seconds of downtime (fine for the demo; the POS queues offline); Railway's edge limits request duration, so the SSE stream is cut now and then and reconnects to a fresh snapshot (#86, no change); if `RAILWAY_DOCKERFILE_PATH` is ignored, set the builder and Dockerfile path in Service Settings and check the deployment's builder (known Railway issue); use the leading `/` in the path.
+- **Ports**: Railway: only the `web` domain (443 at the edge). Local: only `127.0.0.1:8080`.
+
+### 14.2 Certificates (superseded, decision #115 → #125)
+No certificates in M5. Railway's edge serves TLS for `*.up.railway.app`, and the local rehearsal uses `http://localhost` (a secure context). The mkcert design (CA container, `certs/`, `/diyaf-ca.crt`, `LAN_IP`) is dropped; history is kept in decision #115.
+
+### 14.3 Environment changes (decision #116)
+Owner: devops. Files: `apps/api/src/env.ts`, `apps/api/src/app.ts` (one line), `apps/api/src/seed/index.ts` (manager password line only), `.env.example`, `docker-compose.yml`, `docker-compose.prod.yml`.
+- **`UPLOAD_DIR`**: `parseEnv` returns it **absolute**. Absolute input → unchanged. Relative input → resolved against the **repo root** = the nearest ancestor of `process.cwd()` (inclusive) whose `package.json` has a `workspaces` field; if none is found, `process.cwd()`. With `NODE_ENV=production` a relative value is an error (`Invalid environment: UPLOAD_DIR must be absolute in production`). Default stays `./data/uploads` (→ `<repo>/data/uploads`, gitignored). Seed, demo reset and api all read `env.UPLOAD_DIR`, so they agree whatever their cwd. Unit tests: absolute kept; relative from `<repo>` and from `<repo>/apps/api` give the same path; production + relative throws.
+- **Dev compose**: the `api` service drops `UPLOAD_DIR: /data/uploads` and the `uploads` named volume, so it uses `/app/data/uploads` = the host's `<repo>/data/uploads` through the existing bind mount. Host-run seed/reset and the containerised dev api then share the same files. (Images in the old volume are recreated by the next seed.)
+- **`LOGIN_RATE_LIMIT`**: integer 1..100000, default `10`: `POST /auth/login` requests per minute per client IP. `app.ts` passes `login: opts.rateLimit?.login ?? env.LOGIN_RATE_LIMIT` (tests' explicit option still wins). The PIN limit is unchanged (10/min/device). `playwright.config.ts` sets `LOGIN_RATE_LIMIT: '1000'` on its API web server (**qa-tester's file**, see §14.10).
+- **`API_HOST`** accepts `::` (Railway, §14.1); the default stays `0.0.0.0`.
+- **`SEED_MANAGER_PASSWORD`** (new, default `Manager@2026`): replaces the hardcoded manager password in `seed/index.ts` (the demo is on a public URL, and a manager can read reports). **Production seed guard**: with `NODE_ENV=production`, the seed and demo-reset CLIs refuse to run while `SEED_OWNER_PASSWORD` or `SEED_MANAGER_PASSWORD` is still its default (`Invalid environment: SEED_*_PASSWORD must be changed in production`). The check lives in the CLI wrappers (`src/cli/*`), not in `parseEnv`, so the api boots without seed variables.
+- New `.env.example` keys: `LOGIN_RATE_LIMIT=10`, `SEED_MANAGER_PASSWORD=Manager@2026`, `PROD_WEB_PORT=8080`, plus a note that `JWT_SECRET` must be a real random value for the local prod stack. Railway variables are not in `.env`; they are listed in §14.1 and `docs/RAILWAY.md`.
+- §7 is updated accordingly.
+
+### 14.4 Demo reset, server side (M5.3, decision #117)
+- `apps/api/src/scripts/demo-reset.ts`:
+  ```ts
+  export type DemoResetRefusal = 'production_unconfirmed' | 'foreign_tenants';
+  export class DemoResetRefusedError extends Error { readonly reason: DemoResetRefusal }
+  export interface DemoResetResult extends SeedResult { removedUploadDirs: number }
+  /** Wipe the whole database and the tenant upload dirs, migrate, seed the demo tenant. */
+  export async function demoReset(env: Env, opts: { confirmed: boolean }): Promise<DemoResetResult>;
+  ```
+  1. `env.NODE_ENV === 'production' && !opts.confirmed` → refuse `production_unconfirmed`.
+  2. If `to_regclass('public.tenants')` is not null and any tenant has `slug <> 'demo'` (`DEMO_SLUG`, deleted ones included) → refuse `foreign_tenants` (never wipe a real customer DB).
+  3. One transaction: `DROP SCHEMA IF EXISTS drizzle CASCADE; DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;` (the drizzle migrator journal lives in schema `drizzle`). Works while the api is running (idle pooled connections hold no locks).
+  4. `runMigrations(env.DATABASE_URL)`.
+  5. Delete every directory directly under `env.UPLOAD_DIR` whose name is a UUID (old tenants' uploads; nothing else is touched, so a mis-set `UPLOAD_DIR` can't delete unrelated files) → `removedUploadDirs`.
+  6. `seedDemo(db, env)` (chart, opening balances, demo expenses, backfill). The `devices` table is empty, so the **first registered tablet is `P01` again** and the old revoked P01/P02 are gone.
+- CLI `src/cli/demo-reset.ts`: `confirmed = NODE_ENV !== 'production' || process.env.DEMO_RESET_CONFIRM === 'yes'`; prints the seed summary and credentials like `db:seed`; exit code 1 with a clear message on refusal.
+- Scripts: root `demo:reset` = `npm run demo:reset -w @diyaf/api` (api: `tsx --env-file-if-exists=../../.env src/cli/demo-reset.ts`), i.e. the **dev DB** from `.env` (`localhost:5432`, `<repo>/data/uploads`). Root `demo:reset:prod` = `docker compose -f docker-compose.prod.yml exec -e DEMO_RESET_CONFIRM=yes api node apps/api/dist/demo-reset.js` (local rehearsal stack). Root **`demo:reset:railway`** = `railway ssh --service api -- env DEMO_RESET_CONFIRM=yes node apps/api/dist/demo-reset.js`: it runs **inside the deployed api container**, where the private `DATABASE_URL`, the `/data/uploads` volume and the seed photos are (`railway run` would run on the laptop, which reaches neither the private DB URL nor the volume). It needs the Railway CLI, logged in and linked to the project (`railway login`, `railway link`). Both prod variants are also the **first seed** of a fresh stack (migrations already ran at boot). Other root scripts: `prod:up` (`docker compose -f docker-compose.prod.yml up -d --build`), `prod:down`, `prod:logs`.
+- Tablets bound to the wiped DB recover by themselves: their token is now unknown, the server answers `401 UNAUTHENTICATED`, and the client treats that like a revoke (§14.5) → re-register. **Before a reset the tablet must be synced** (pending 0, failed 0); unsynced ops of a wiped DB can never sync and block re-registration (the guide says so, and how to clear site data as the last resort).
+
+### 14.5 Device auth lost (client, decision #118)
+- Today an unknown device token (device row gone, e.g. after `demo:reset`) answers `401 UNAUTHENTICATED` and the tablet silently fails every pull/push forever. **Client rule**: a `401` with code `DEVICE_REVOKED` **or** `UNAUTHENTICATED` answered to a **device-token** request (pull, push, stream, `/auth/pin-login`, `/device/me`) runs the existing `handleDeviceRevoked()` flow (#62/#68: binding cleared, outbox kept, `/device-revoked`, re-register when nothing is stuck). No server change; `INVALID_CREDENTIALS` (wrong PIN) and 5xx are unaffected.
+- `apps/web/src/sync/revoked.ts`:
+  ```ts
+  /** True for an ApiError with status 401 and code DEVICE_REVOKED or UNAUTHENTICATED (device-token requests only). */
+  export function isDeviceAuthLost(e: unknown): boolean;
+  ```
+  Used instead of `code === 'DEVICE_REVOKED'` in `sync/pull.ts`, `sync/push.ts`, `sync/kds-feed.ts` (stream state and bump), `sync/kitchen-feed.ts`, `features/auth/pin-auth.ts`.
+- The `/device-revoked` wording (`sync.revokedBody`) becomes neutral: "This device is no longer registered on the server (deactivated, or the demo data was reset). Register it again." (frontend-dev).
+
+### 14.6 Reset this device (client, decision #119)
+- **Where and who**: on **`/device-setup`** (route already `RequireOwnerAdmin`, i.e. an owner/admin **password** session; a manager or PIN session can never reach it). When the browser holds a binding, the page shows a card "This device is registered as `P03 · <name>`" with **Go to PIN login** and a danger **Reset this device** button; the registration form appears once there is no binding. The PIN screen (`/pin`) gets a low-emphasis footer link **"Device settings"** → `/login?next=/device-setup`; `AdminLogin` honours `next` **only** when it equals `/device-setup` and the user is owner/admin (allow-list, no open redirect), also when already signed in. Offline the admin cannot sign in, so reset is online-only by construction (the owner password is never stored on the device).
+- **Guards** (UI disables the button with the reason; the repo re-checks atomically): (a) `outbox` + `outboxFailed` empty (`UnsyncedDataError`, the M1.5 bind guard; UI shows `useUnsyncedCounts().ops`); (b) **no open shift** on the device (`DeviceResetBlockedError`, code `OPEN_SHIFT`; UI uses `useOpenShift()`): wiping an open shift would leave it open on the server forever (dashboard `openShifts`, drawer float never closed). Close it with a Z first.
+- **Dexie** (`apps/web/src/db/dexie.ts`, offline-sync-engineer):
+  ```ts
+  export class DeviceResetBlockedError extends Error { readonly code = 'OPEN_SHIFT'; constructor(readonly shiftId: string) }
+  /** Read-only pre-flight with the same checks as resetDeviceData. Throws UnsyncedDataError | DeviceResetBlockedError. */
+  export async function assertCanResetDevice(): Promise<void>;
+  /**
+   * One rw transaction over every store: throws UnsyncedDataError (outbox/outboxFailed non-empty) or
+   * DeviceResetBlockedError (a shifts row with status 'open'), writing nothing. Otherwise clears every REF
+   * store, every DEV store, outbox, outboxFailed, and every meta key except `legacyMigrated`
+   * (deviceToken, device, pullCursor, lastPulledAt, invoiceChain, ticketSeq, pushLease, lastPushedAt, closeReveal).
+   * Returns the binding that was removed (null if none).
+   */
+  export async function resetDeviceData(): Promise<{ device: DeviceInfo | null }>;
+  ```
+- **Orchestration** (`apps/web/src/sync/device-reset.ts`, new, offline-sync-engineer): the only function the UI calls.
+  ```ts
+  /**
+   * resetDeviceData(), then: useDeviceStore → { deviceToken: null, info: null }; a PIN session (if any) is cleared;
+   * useSyncStatus back to its initial state (revoked false, pending/failed 0); best effort (never throws after the wipe):
+   * caches.delete(IMAGE_CACHE), localStorage 'diyaf.kds.station' and every 'diyaf.pinlock.*' key.
+   * Kept: the admin session, the service worker + precache, 'diyaf.lang', 'diyaf.pos.autoprint', 'diyaf.kds.muted'.
+   * Pull/push schedulers find no token and idle; SSE feeds are owned by unmounted screens.
+   * @throws UnsyncedDataError | DeviceResetBlockedError (nothing changed)
+   */
+  export async function resetThisDevice(): Promise<{ device: DeviceInfo | null }>;
+  ```
+- **Server is told, best effort, after the wipe**: the UI calls the existing `useRevokeDevice()` (`POST /devices/:id/revoke`, owner/admin pwd) with the returned `device.id`. `200` or `404` (already gone, e.g. after `demo:reset`) → success; any other failure → an error toast "Local data was reset, but the server could not be told; revoke `<code>` in Devices", and the reset still stands. Wipe first, revoke second: a revoke followed by a refused wipe would strand data on a revoked device.
+- **Flow**: confirm dialog (shows the code, "all sales are on the server", "a new registration gets a new code") → `resetThisDevice()` → revoke → success toast → the page shows the registration form (same admin session) → Register → `P0n` → "Continue" (logs the admin out, `/pin`), as today.
+- After a server-side `demo:reset` the tablet never needs this button: §14.5 sends it to `/device-revoked` → "Register again" → `/device-setup`, and `bindDevice` already clears DEV stores and the chain (#57, #67).
+
+### 14.7 POS polish (M5.1b, frontend-dev)
+1. **Item placeholder**: extract the admin `Thumb` icon into `apps/web/src/components/ui/ImagePlaceholder.tsx` (`<ImagePlaceholder className? />`, decorative, `aria-hidden`); POS tiles show it when `imageUrl` is null **or the image fails to load** (`onError`, e.g. an uncached image offline). Admin `ItemsPanel` reuses it.
+2. **Chip fade**: `apps/web/src/components/ui/ScrollFade.tsx` (`<ScrollFade className? children />`): a horizontally scrollable row with a gradient on the inline-start/inline-end edge only while more content exists that way (two sentinels + `IntersectionObserver`, so it is direction-agnostic in RTL). Used by the admin `ItemsPanel` category filter chips and the POS `TableGrid` area tabs; the active chip/tab is scrolled into view (`scrollIntoView({ inline: 'nearest', block: 'nearest' })`).
+3. **Taller, denser cart**: acceptance at a **1280 × 800** Chrome viewport (landscape 10" tablet): a takeaway order with 8 lines, each with one modifier, shows **≥ 6 lines** without scrolling the line list, while the order-type control, totals and the action buttons stay fully visible with no page scroll. Means (frontend's choice): one-row header (type segmented control + ticket), two-row line items (name + qty stepper; modifiers on one truncated line), totals collapsed to Total with "incl. VAT n" and an expander for subtotal/discount/VAT. Touch targets ≥ 44 px, primary actions ≥ 48 px.
+4. **Toasts follow the language** (decision #120), `apps/web/src/stores/toast-store.ts`:
+   ```ts
+   import type { TFunction } from 'i18next';
+   /** Translated at render time with the CURRENT language; never a pre-rendered string. */
+   export type ToastMessage =
+     | { key: string; params?: Record<string, unknown> }
+     | ((t: TFunction) => string);          // e.g. (t) => salesErrorMessage(t, err)
+   export interface ToastItem { id: number; kind: 'success' | 'error'; message: ToastMessage }
+   export const toast: { success(m: ToastMessage): void; error(m: ToastMessage): void };
+   ```
+   `Toaster` renders `typeof m === 'function' ? m(t) : t(m.key, m.params)`. Plain strings are no longer accepted (tsc finds every call site; all ~35 are migrated).
+5. **`/pos/orders` tabs** (decision #121): tabs **Active · Paid · Closed** with counts, URL state `?tab=active|paid|closed` (default `active`). Data: **Dexie only** (DEV stores hold only this device's rows, so it works offline), scoped to the **current open shift** (the route requires one; the same scope as `/pos/sales` and the X report). Active = `useOpenOrders()` (unchanged); Paid = status `paid`; Closed = `cancelled` + `refunded`. New hook next to `useShiftSales` in `apps/web/src/features/pos/sales/data.ts`:
+   ```ts
+   export interface ClosedOrderRow {
+     aggregate: OrderAggregate;              // status 'cancelled' | 'refunded'
+     invoice: InvoiceDto | null;             // refunded: the simplified invoice; cancelled: null
+     creditNote: InvoiceDto | null;          // refunded: the credit note; cancelled: null
+   }
+   /** undefined = loading. Newest first. */
+   export function useShiftOrderTabs(shiftId: string | null | undefined):
+     { paid: SaleRow[]; closed: ClosedOrderRow[] } | undefined;
+   ```
+   Paid row: ticket, type/table, invoice number, time, total; actions **Receipt** (`/pos/receipt/:invoiceId?copy=1`) and **Refund** (`/pos/sales?q=<invoiceNumber>`; `SalesPage` pre-fills its search from `?q=`; refunds stay on `/pos/sales`, #83). Closed row: status badge, reason (`order.cancelReason` or the credit note's `creditReason`), time, total; refunded rows link to the credit note receipt. Earlier shifts are out of scope.
+6. **Edit a line's options in place** (decision #122): only an **unsent** line (`sentAt === null`) in an editable cart (`status` null or `open`) whose item is still in the local catalog and active, and offers ≥ 1 modifier group. The line dialog gets **"Edit options"**, which opens `ModifierSheet` in edit mode preselecting the line's modifier ids that are still offered (dropped ones are simply unselected; the sheet's normal min/max gate applies). Sent lines keep §5.4.4 (remove + re-add). New pure helper `apps/web/src/features/pos/cart/edit-line.ts` (unit-tested):
+   ```ts
+   /**
+    * Same line id, lineNo, qty, note, createdAt and ITEM SNAPSHOT (names, unitPrice, vatRateBp, stationId: the price
+    * does not change); modifiers rebuilt from the current groups via shared buildOrderLineDraft. A modifier row
+    * whose modifierId stays selected keeps its old row id. The line discount is kept if discountIssue(spec, newGross)
+    * is null, else cleared (type/value/reason null). @throws Error('line_sent') if line.sentAt !== null;
+    * OrderMathError('invalid_modifiers') as buildOrderLineDraft.
+    */
+   export function replaceLineModifiers(
+     line: OrderLineDraft, groups: readonly ModifierGroupWithModifiers[],
+     selectedModifierIds: readonly string[], newId: () => string,
+   ): OrderLineDraft;
+   ```
+   The cart applies it with a new store action `replaceLine(lineId: string, line: OrderLineDraft)` that sets `dirty` and **always clears `header.discountApprovedBy`** (the gross changed, like `removeLine`). The repo and server already accept modifier changes on pending lines (`mergeLines`, push modifier diff); nothing else changes.
+7. **Receipt currency label** (decision #124): `RECEIPT_LABELS.currency = { ar: 'ر.س', en: 'SAR' }` (added to `packages/shared/src/receipt/labels.ts` by the architect); `Receipt80mm.tsx` uses it instead of deriving it from `formatHalalas`.
+8. **Orange-juice photo** (M5.1d): replace `apps/api/src/seed/assets/menu/fresh_orange_juice.webp` (same key and format, similar dimensions/quality as its neighbours) and its `CREDITS.md` entry; no code change, the content-hashed name (#38) busts caches on the next seed/reset.
+
+### 14.8 Bundle code-split (M5.1b, decision #123)
+- `router.tsx`: React Router **`lazy`** routes for the whole `/admin` subtree (`AdminLayout` and every page, including dashboard, reports and expenses) and `/kds`. **Eager** (in the entry chunk): `/`, `/login`, `/pin`, `/device-setup`, `/device-revoked`, every `/pos/*` route, the receipt and the shift report, so the cashier path never waits for a chunk.
+- `vite.config.ts` (`build.rollupOptions.output.manualChunks` only; the PWA block is untouched): a `vendor-react` chunk (`react`, `react-dom`, `react-router`, `scheduler`) and a `vendor` chunk for the other `node_modules` used by the entry, or similar. Acceptance: `npm run build` prints **no chunk-size warning (> 500 kB)**, and the JS loaded for `/pos` (entry + its static imports) is ≥ 25 % smaller than today's single bundle (report before/after sizes).
+- Offline: Workbox `globPatterns` already include `**/*.js`, so **every lazy chunk is precached** and the admin/KDS screens still open offline after the first load (verify in the M5.1a/M5.4 offline e2e). Stale chunks after a redeploy: `main.tsx` listens for `vite:preloadError` and reloads once (a `sessionStorage` flag prevents a loop).
+
+### 14.9 Demo guide (M5.3, devops)
+Two files, **`docs/DEMO.ar.md`** (primary) and **`docs/DEMO.en.md`** (same structure), plus the deploy runbook **`docs/RAILWAY.md`** (English; §14.1 settings table, CLI commands, gotchas, how to redeploy and read logs). The guide covers:
+- **Prerequisites**: the Railway URL (`https://<name>.up.railway.app`), the Railway CLI logged in and linked (only for resets), an Android tablet with Chrome, and the Bluetooth 80 mm printer paired with the tablet.
+- **One-time setup**: deploy per `docs/RAILWAY.md`; first seed with `npm run demo:reset:railway`; note the credentials (owner and manager passwords come from the sealed Railway variables, not the docs).
+- **Tablet**: open the Railway URL in Chrome, install the PWA (Add to Home screen / Install app; record the manual check of carry-over M5.2), open it from the icon, register as **P01** through `/pin` → "Device settings" → admin login → `/device-setup`. Then the printer setup from §11.6 (vendor print-service plugin, 80 mm roll, margins None, scale 100 %).
+- **The PRD demo script, steps 1–6**, with credentials and exact clicks. **Step 4 (offline)**: turn the tablet's **Wi-Fi off** (the Bluetooth printer keeps printing), take 3 orders and print receipts, Wi-Fi on, watch pending go to 0 and the KDS and reports update. Alternative for a **Wi-Fi printer**: keep Wi-Fi on and **unplug the router's internet uplink**; the POS shows the same offline badge because the server is unreachable (#128). Plug it back in and sync resumes within the probe backoff (≤ 30 s) or at once on reconnect.
+- **Step 6**: open the installed PWA in airplane mode.
+- **Reset between rehearsals**: sync the tablet first (pending 0, failed 0), close the shift, run `npm run demo:reset:railway`; the tablet goes to "Register again" by itself (#118). Use "Reset this device" (#119) for the tablet alone.
+- **Rehearsal on the laptop**: `npm run prod:up`, `npm run demo:reset:prod`, `http://localhost:8080` in Chrome (DevTools Offline for step 4).
+- **Troubleshooting**: Railway 502 right after a deploy (wait for the healthcheck); tablet stuck with unsynced data (clear site data as the last resort, losing those sales); an old version after a deploy (reopen the app; the service worker updates itself).
+
+Also `CLAUDE.md` Commands: `demo:reset`, `demo:reset:prod`, `demo:reset:railway`, `prod:up/down/logs`.
+
+### 14.10 Ownership split (M5, disjoint files)
+| Worker | Task | Files (exclusive) |
+|---|---|---|
+| frontend-dev | M5.1b | `apps/web/src/features/pos/**` (incl. new `cart/edit-line.ts`, `cart/cart-store.ts`, `sales/data.ts`, `receipt/Receipt80mm.tsx`, `OrdersPage.tsx`, `SyncPill.tsx`), `apps/web/src/features/{admin,expenses,kds,reports,shifts,dashboard}/**` (toast call sites, `ItemsPanel` placeholder + fade), `apps/web/src/features/auth/{RegisterDevice,PinLogin,AdminLogin,DeviceRevoked}.tsx`, `apps/web/src/components/**` (new `ui/ImagePlaceholder.tsx`, `ui/ScrollFade.tsx`, `ui/Toaster.tsx`), `apps/web/src/stores/toast-store.ts`, `apps/web/src/router.tsx`, `apps/web/src/main.tsx`, `apps/web/vite.config.ts` (`build` section only), `apps/web/src/i18n/locales/{ar,en}.json` (keys under `pos.*`, `device.*`, `login.*`, `sync.revokedBody`, `common.*`), `apps/web/src/test/**` except the offline-sync files below (new tests `m5-*.test.tsx`) |
+| offline-sync-engineer | M5.1c | `apps/web/src/db/dexie.ts` (`resetDeviceData`, `assertCanResetDevice`, `DeviceResetBlockedError`), new `apps/web/src/sync/device-reset.ts`, **new `apps/web/src/sync/reachability.ts`** (§14.11), `apps/web/src/sync/{revoked,pull,push,http,kds-feed,kitchen-feed,status,scheduler}.ts`, `apps/web/src/stores/device-store.ts`, `apps/web/src/lib/sse.ts` (reachability + connect timeout), `apps/web/src/features/auth/pin-auth.ts` (the `isDeviceAuthLost` check, the reachability gate and the pin-login timeout only), tests `apps/web/src/test/m5-device-reset.test.ts`, `apps/web/src/test/m5-device-auth-lost.test.ts`, **`apps/web/src/test/m5-reachability.test.ts`** (+ existing sync tests they break) |
+| devops | M5.2, M5.3, M5.5, M5.1d swap | new `docker/{api.Dockerfile,web.Dockerfile,Caddyfile}`, new `docker-compose.prod.yml` (local, `127.0.0.1:8080`), `docker-compose.yml` (api `UPLOAD_DIR`/volume only), `.env.example`, `apps/api/src/env.ts`, `apps/api/src/app.ts` (the login-limit line only), `apps/api/src/seed/index.ts` (the `SEED_MANAGER_PASSWORD` line only), new `apps/api/src/scripts/demo-reset.ts`, new `apps/api/src/cli/{seed,demo-reset}.ts` (incl. the production seed-password guard), `apps/api/tsup.config.ts`, `apps/api/package.json` + root `package.json` (scripts only), new `apps/api/test/m5-*.test.ts` (env resolution, `API_HOST=::`, login limit from env, demo reset: refusals, wipe + reseed gives one tenant, first device code `P01`, upload dirs, seed-password guard), `apps/api/src/seed/assets/menu/{fresh_orange_juice.webp,CREDITS.md}`, **the Railway project itself** (services, variables, volume, domain, region per §14.1; no config file in the repo), new `docs/RAILWAY.md`, new `docs/DEMO.ar.md` + `docs/DEMO.en.md`, `CLAUDE.md` (Commands section only). No mkcert, no `certs/` |
+| qa-tester (already running M5.1a) | M5.1a | `e2e/**`, `playwright.config.ts` (add `LOGIN_RATE_LIMIT: '1000'` to the API web server env) |
+
+**Not yours**: frontend-dev never edits `db/**`, `sync/**`, `stores/device-store.ts`, `lib/sse.ts`, `features/auth/pin-auth.ts`, anything under `apps/api`, docker or compose files, `e2e/**`, `playwright.config.ts`. (#128 needs **no** frontend change: `SyncPill` keeps reading `useSyncStatus.online`; an optional tooltip for `offlineReason` is a later nicety.) offline-sync-engineer never edits screens, `router.tsx`, locales, `toast-store.ts` or anything outside `apps/web/src/{db,sync,stores/device-store.ts,lib/sse.ts,features/auth/pin-auth.ts}`. devops never edits `apps/web/**`, `e2e/**`, `playwright.config.ts`, or api code beyond the files listed (no route, schema, migration or seed logic change; if `seedDemo` needs a change, stop and report). Contract files (`packages/shared/**`, this document) change only through the architect.
+**Sequencing**: all three run in parallel. frontend-dev codes the reset UI against the §14.6 signatures (stub-import until M5.1c lands; the master merges M5.1c first if both finish together). devops' Docker/Caddy work does not depend on the web changes; the final `prod:up` check runs after M5.1b/M5.1c land, and the Railway deploy (M5.5) is the last step of M5, after M5.4's tests and review pass on the local prod stack. An existing test broken by a change is fixed by the owner of that change; if a test file would need edits from two workers, report it to the master instead of editing it.
+
+### 14.11 Server unreachable counts as offline (M5.1c, offline-sync-engineer, decision #128)
+Today pull, push, the scheduler, `lib/sse.ts`, `kds-feed` and `pin-auth.ts` gate on `navigator.onLine`. With Wi-Fi up but no internet (unplugged uplink, captive router) or the server down, `navigator.onLine` stays `true`, so the badge says online while requests hang. The rule: **the device is offline when the OS says so OR our server is unreachable.**
+- **Status** (`sync/status.ts`, additive; no frontend change needed):
+  ```ts
+  type OfflineReason = 'device' | 'server';
+  interface SyncStatus {
+    /** navigator.onLine && reachable. The ONE flag screens read (SyncPill offline badge, gating). Meaning widened, name kept. */
+    online: boolean;
+    /** Last verdict about our server; true until a request proves otherwise. */
+    reachable: boolean;
+    /** null when online; 'device' = navigator.onLine false (wins); 'server' = unreachable. */
+    offlineReason: OfflineReason | null;
+    // …existing fields unchanged
+  }
+  ```
+- **What counts as unreachable** (`sync/reachability.ts`): `isUnreachableError(e)` is true for (a) an `ApiError` with status 0 and code `NETWORK` (fetch rejected, including our **timeout** aborts, message `'timeout'`); (b) status **502, 503 or 504 without our JSON error envelope** (Caddy or Railway's edge saying the upstream is down), which `sync/http.ts` maps to `ApiError(status, 'UPSTREAM_UNAVAILABLE')`. **Never** unreachable: any response carrying our envelope (incl. our own 5xx, e.g. DB down: the server answered), and every 4xx. In particular **401 (`DEVICE_REVOKED`/`UNAUTHENTICATED`) is a server answer**: it marks the server reachable and goes to `isDeviceAuthLost` (#118); the two predicates are disjoint by construction (status 0/502–504 vs 401).
+- **API** (`apps/web/src/sync/reachability.ts`):
+  ```ts
+  export const SYNC_TIMEOUTS = { pullMs: 15_000, pushMs: 20_000, probeMs: 5_000, pinLoginMs: 8_000, sseConnectMs: 10_000 } as const;
+  export function isUnreachableError(e: unknown): boolean;
+  /** Any HTTP response from our server (2xx, 4xx, enveloped 5xx). Sets reachable = true; on a false → true flip
+   *  triggers push + pull now and wakes the SSE feeds. */
+  export function reportReachable(): void;
+  /** A request failed with isUnreachableError. Sets reachable = false and starts the probe loop. */
+  export function reportUnreachable(cause: ApiError): void;
+  /** One GET /api/v1/health (no auth, cache 'no-store', SYNC_TIMEOUTS.probeMs). Any 200 → reportReachable(). */
+  export function probeNow(): Promise<boolean>;
+  /** Installs listeners: 'online' → probeNow(); 'offline' → offlineReason 'device'; visibilitychange to visible while
+   *  unreachable → probeNow(). Returns a disposer. Called by startPullScheduler. */
+  export function startReachability(): () => void;
+  /** Subscribe to the combined online flag (lib/sse uses it instead of window online/offline events). */
+  export function onOnlineChange(fn: (online: boolean) => void): () => void;
+  ```
+- **Timeouts**: every request through `sync/http.ts` takes an `AbortSignal.timeout(ms)` (pull `pullMs`, push `pushMs`, KDS bump and `/orders/open` `pullMs`); `pin-auth` background `/auth/pin-login` `pinLoginMs`; `lib/sse.ts` aborts a connect that has no response headers after `sseConnectMs` (the existing 45 s idle timeout stays). A timeout = `ApiError(0, 'NETWORK', 'timeout')`. **A push that times out** may still have been applied by the server; that is already safe, because push is idempotent by `opId` (#23: the retry answers `duplicate`).
+- **Recovery**: while `reachable` is false and `navigator.onLine` is true, a single probe loop calls `probeNow()` with backoff 2 s, 4 s, 8 s, 16 s, then every 30 s (reset on success, on `online` and when the tab becomes visible). Pull and push **skip** with reason `'offline'` while `online` is false (no hammering; the probe owns recovery), but a push or pull that is explicitly requested (Retry button, after a repo commit) still makes **one** attempt, and its outcome reports reachability. `lib/sse.ts` goes to state `'offline'` when `onOnlineChange(false)` and reconnects (backoff reset) on `true`, so the KDS and the kitchen feed resync with a snapshot (#86). The probe uses `/api/v1/health`, which always answers 200 when the api runs (`db: 'down'` still counts as reachable).
+- **Replaces** every direct `navigator.onLine` check in `sync/pull.ts`, `sync/push.ts`, `sync/scheduler.ts`, `sync/kds-feed.ts`, `lib/sse.ts` and `features/auth/pin-auth.ts` with `useSyncStatus.getState().online`, and every `online: err.code === 'NETWORK' ? false : true` write with `reportUnreachable`/`reportReachable`. Offline PIN login (local bcrypt) and offline sales already work and are unchanged.
+- **Tests** (`m5-reachability.test.ts`): a fetch rejection, a timeout and an un-enveloped 502 each set `online=false, offlineReason='server'`; an enveloped 500 and a 401 do not; a 401 unknown device still runs `handleDeviceRevoked` and leaves `reachable=true`; the probe backoff sequence; a successful probe triggers push + pull; `navigator.onLine=false` wins as `'device'`.
+
+---
+
 ## Decision log
 | # | Date | Decision | Why |
 |---|---|---|---|
@@ -1246,7 +1488,7 @@ Contract files (`packages/shared/src/schemas/{accounts,expenses,reports,dashboar
 | 24 | 2026-11-19 | `hash_scheme` column on invoices; SHA-256 via `@noble/hashes` | Phase 2 can switch to the XML hash without breaking the chain; works on non-HTTPS origins |
 | 25 | 2026-11-19 | Migrations: drizzle-kit generate (committed SQL); applied by programmatic migrator (`db:migrate` in dev, on boot in prod) | drizzle-kit not needed in the prod image |
 | 26 | 2026-11-19 | User-confirmed: admin email unique globally; default manager-PIN discount threshold 10% (editable setting) | Simple email login with no tenant picker; sensible cashier control |
-| 27 | 2026-11-19 | Tablet demo over HTTPS via a local Caddy reverse proxy with an mkcert certificate (added in M5.2) | Service worker and PWA install need a secure origin on LAN IPs; keeps the demo fully local |
+| 27 | 2026-11-19 | Tablet demo over HTTPS via a local Caddy reverse proxy with an mkcert certificate (added in M5.2). **Superseded by #125**: the tablet uses Railway's HTTPS domain | Service worker and PWA install need a secure origin on LAN IPs; keeps the demo fully local |
 | 28 | 2026-11-19 | Add `GET /device/staff` (online staff list for PIN tiles) in M0 | PIN login must be demoable before `/sync/pull` lands in M1.3; carries no hashes |
 | 29 | 2026-11-19 | Arabic currency label stays "ر.س" (not the new U+20C1 riyal sign); UI renders amounts inside `<bdi dir="ltr">` | Renders in every font and on browser-printed 80mm receipts; bdi keeps the minus sign and digits in order in RTL. One-line switch in `formatHalalas` later |
 | 30 | 2026-11-19 | `trustProxy` from `TRUST_PROXY` env (default off); pin-login limiter keyed on the normalised device token | Review M0.7: a forged XFF and a changed Bearer case bypassed the login and PIN rate limits |
@@ -1333,3 +1575,18 @@ Contract files (`packages/shared/src/schemas/{accounts,expenses,reports,dashboar
 | 111 | 2026-11-19 | As-built adjustments after M4 implementation (§5.4.11, §13.2–13.4, §13.7): `shareBp` clamped to 10000 (zod cap unchanged); P&L section = first ancestor with a section key; trial balance also lists a header account that has lines; builders sum duplicate item/payment/movement rows, duplicate days throw; posting: bad amount/date → `INCONSISTENT_INPUT`, `UNBALANCED` only from `assertBalancedEntry`, zero → null → `empty`; `DELETE /expenses/:id` fails only on reversal `failed` (accepts `empty`), POST still requires `posted`; `postEvent` `auth.branchId` optional; expense errors `400 VALIDATION_FAILED` with an issues array (`not_expense_category`/`future_date`), `409 CONFLICT id_exists`, `403 FORBIDDEN branch_scope`; report role guards in `onRequest` (403 before 400); A4 tenant name from the web session | Refunds can make a row exceed the net total; ancestor walk survives tenant sub-headers; never hide ledger lines; tolerate un-merged GROUP BY output but catch broken day buckets; deleting an expense with nothing to reverse is not an error; role refusal must not leak validation detail; the report DTO carries no tenant name |
 | 112 | 2026-11-19 | User-approved: the demo seed posts opening balances, Dr `petty_cash` 10,000.00 and Dr `bank` 50,000.00, Cr `opening_equity` 60,000.00, as a new source type `opening_balance` through the shared rule and `postEvent` (event carries the input; no source table). source_id = the branch id (one seeded entry per branch; seed runs only when the tenant has none); branch = the seed's main branch; entry_date = first day of the month of the earliest dated activity (invoices, shifts, cash movements, expenses) or today. Lines are `{ key: 'petty_cash' \| 'bank', debit, credit }`, the rule balances to `opening_equity`. Not backfilled | Demo cash box and bank went negative (cash expenses 3,870.00, bank 21,900.00); round figures that stay positive. Shared rule keeps "entries only via posting rules"; branch id gives free idempotency through UNIQUE(tenant, source_type, source_id) and stays valid per branch for multi-branch; a later opening-balance screen adds `{ id }` lines and its own document id without a schema change; dating at the month start keeps every report range non-negative |
 | 113 | 2026-11-20 | M4 review outcomes (§13.3, §13.4, §13.7): (1) `POST /expenses` is idempotent on `id`: same tenant + same payload → `200` with the stored DTO, posted once; a different payload, a soft-deleted expense or another tenant's id → `409 CONFLICT id_exists` with no foreign data; `INSERT … ON CONFLICT DO NOTHING` + re-select, only the inserting transaction posts (a concurrent pair → one 201 + one 200, one row, one entry). (2) Trial balance and P&L load accounts via `loadReportAccounts` (tenant-scoped, soft-deleted included). (3) Web: one shared `queryClient` (`lib/query-client.ts`) cleared whenever the auth `user.id` changes. Deferred: the DTO's `vatIncluded = vatAmount > 0` misreports VAT-inclusive receipts ≤ 7 halalas; needs a stored `vat_included` column (post-M4) | A retry after a lost response must not show an error for an expense that was saved, and must never double-post; reports must not break on a line whose account was later soft-deleted; a shared device must never show one user's cached reports, branches or accounts to the next |
+| 114 | 2026-11-20 | **Amended by #125/#126**: Caddy no longer terminates TLS (Railway's edge does), the local compose is http on `127.0.0.1:8080`, and Railway uses `TRUST_PROXY=false`. The rest stands (Caddy-only web, SPA/cache rules, unbuffered SSE, api not public). Original: prod topology (§14.1): `docker-compose.prod.yml` (project `diyaf-prod`) = postgres + built api (tsup, `RUN_MIGRATIONS=true`, `COOKIE_SECURE=true`, `TRUST_PROXY=1`, not published) + one Caddy `web` image that terminates TLS, serves `apps/web/dist` (SPA fallback except `/assets/*`; `no-cache` for index.html/sw.js/manifest, `immutable` for hashed assets) and proxies `/api` (SSE unbuffered, `flush_interval -1`) and `/uploads` to the api. **No nginx** (amends §1.1/§3 and #27's "local Caddy reverse proxy") | Caddy is required for TLS anyway; a second static server adds a hop and a second proxy config to keep right (headers, SSE buffering, XFF). With Caddy the only hop and the api unexposed, `TRUST_PROXY=1` is exact and Caddy discards client-sent XFF. The same image serves M6 with TLS off |
+| 115 | 2026-11-20 | **Superseded by #125 (2026-11-20, M5.0b): the demo runs on Railway; no mkcert, no `certs/`, no `LAN_IP`.** Original: user decision: tablet HTTPS via an mkcert CA. mkcert runs in a pinned container (`npm run prod:certs`, compose profile `tools`); `certs/` (gitignored) holds `ca/` (secret key, never mounted), `site/` (leaf for `LAN_IP`, `localhost`, `127.0.0.1`, mounted read-only into Caddy) and `public/diyaf-ca.crt`, which Caddy serves over plain http at `/diyaf-ca.crt` for the one-time tablet install; `LAN_IP` is an env var | mkcert is not on the host and must not need installing; the CA survives `docker compose down -v` as plain files (unlike Caddy `tls internal`), so the tablet installs it once even if the IP changes; serving only the public cert over http makes the install a single URL on the tablet |
+| 116 | 2026-11-20 | `parseEnv` returns an absolute `UPLOAD_DIR`: relative values resolve against the repo root (nearest ancestor of cwd with a `workspaces` package.json), production requires an absolute value; the dev compose api uses `<repo>/data/uploads` via the bind mount instead of a named volume. New `LOGIN_RATE_LIMIT` (default 10/min/IP) replaces the hardcoded login limit; e2e raises it | Seed, reset and api started from different cwds disagreed on the upload dir (M1 carry-over); host-run `demo:reset` must write where the containerised dev api reads; e2e login throttling made specs flaky without weakening production |
+| 117 | 2026-11-20 | `demo:reset` (§14.4): drop schemas `drizzle` + `public`, migrate, delete UUID-named tenant upload dirs, run the normal seed; refuses when any non-`demo` tenant exists and, under `NODE_ENV=production`, without `DEMO_RESET_CONFIRM=yes`. Dev: `npm run demo:reset` (host, `.env` DB). Prod: `npm run demo:reset:prod` runs `node apps/api/dist/demo-reset.js` in the api container (also the first seed); tsup bundles unguarded `src/cli/*` entries and the image ships `dist/assets/menu` | A schema drop resets every sequence and device code (first tablet `P01` again) without a superuser or terminating the api's connections; the tenant check makes it impossible to wipe a real customer DB by mistake; seeding inside the container is the only way to reach the prod volume and DB |
+| 118 | 2026-11-20 | Client: `401 UNAUTHENTICATED` (unknown device token) on a device-token request is handled exactly like `401 DEVICE_REVOKED` (`isDeviceAuthLost`, §14.5): binding cleared, outbox kept, `/device-revoked`, re-register. No server change | After a DB reset or a deleted device row the tablet otherwise pulls and pushes into 401s forever with no way out; the existing revoke flow already keeps unsynced data safe and blocks re-binding while it exists |
+| 119 | 2026-11-20 | "Reset this device" (§14.6) lives on `/device-setup` (owner/admin password session; `/pin` links to it via `/login?next=/device-setup`, allow-listed). Allowed only with empty `outbox`/`outboxFailed` and **no open shift**. `resetDeviceData` wipes every REF/DEV/outbox store and every meta key except `legacyMigrated` in one transaction (no schema bump); `resetThisDevice` then clears stores, image cache and device-scoped localStorage; the UI revokes the old device on the server **after** the wipe through the existing `POST /devices/:id/revoke` (best effort, 404 accepted) | The owner password is the only admin proof the device can't forge (PINs are identity, not security, #19) and it needs no new endpoint; an open shift wiped locally would stay open on the server forever; wipe-then-revoke can never strand data on a revoked device; a revoke keeps the Devices list honest |
+| 120 | 2026-11-20 | Toasts store a `ToastMessage` = `{ key, params }` or `(t) => string`, rendered with the current language by `Toaster`; plain strings are no longer accepted | Toasts kept the language they were created in; render-time translation fixes it everywhere, and the type change makes tsc find every call site |
+| 121 | 2026-11-20 | `/pos/orders` has tabs Active · Paid · Closed (cancelled + refunded) from Dexie only, scoped to the current open shift; Paid rows link to the receipt and to `/pos/sales?q=` for refunds. Amends #83 ("active orders only") | Works offline and needs no API (PIN sessions can't use the admin order list); same scope as `/pos/sales` and the X report; refunds keep one home |
+| 122 | 2026-11-20 | In-place modifier edit for **unsent** lines only: same line id/lineNo/qty/note and item snapshot (price unchanged), modifiers rebuilt from the current catalog, retained modifier rows keep their ids, the line discount survives only if still valid, and any edit clears the order's discount approval. Sent lines keep remove + re-add (§5.4.4) | The kitchen never sees silent edits; keeping the snapshot price avoids a surprise reprice; reusing ids keeps the server's modifier diff minimal; the gross changed, so an approval given for the old gross must not carry over |
+| 123 | 2026-11-20 | Code-split: React Router `lazy` for `/admin/**` and `/kds`, everything on the cashier path eager, vendor `manualChunks`; all chunks stay precached; a `vite:preloadError` reloads once | The POS boots without loading back-office code; precaching keeps offline boot intact; the reload recovers a tab that outlived a deploy |
+| 124 | 2026-11-20 | `RECEIPT_LABELS.currency = { ar: 'ر.س', en: 'SAR' }` in shared; the receipt stops deriving it from `formatHalalas` output | Fiscal wording lives in one constant (#52); string-stripping a formatted amount was fragile. Not hashed, so the chain is unaffected |
+| 125 | 2026-11-20 | User decision (M5.0b): the client demo runs **from Railway** (M5.5, last M5 step), on the Railway-provided `*.up.railway.app` domain, region EU West, with TLS at Railway's edge. Services: `web` (the Caddy image, plain HTTP on `$PORT`, proxying `/api` and `/uploads` to `http://api.railway.internal:3000` over the private network), `api` (no public domain, binds `::`, volume at `/data/uploads`, replicas 1, `RUN_MIGRATIONS=true`), Railway Postgres (private URL). The same images run locally in `docker-compose.prod.yml` on `http://127.0.0.1:8080` for rehearsal. **Supersedes #115 and #27**, amends #114 (no TLS in Caddy). User-confirmed the same day: "Reset this device" stays blocked while a shift is open (#119); "Closed" tab = cancelled + refunded (#121); Bluetooth printer, so the offline step is tablet Wi-Fi off | A public HTTPS URL removes every LAN-certificate step on the client's tablet; `localhost` is a secure context, so the local rehearsal needs no TLS either; private networking keeps the api and DB off the internet; `::` because older Railway environments' private DNS is IPv6-only; one replica because SSE fan-out and rate limits are in-process (#22) |
+| 126 | 2026-11-20 | `TRUST_PROXY=false` on Railway and `LOGIN_RATE_LIMIT=30` there; `1` in the local prod compose | Behind Railway, Caddy sees only the edge, and Railway's client-IP header contract (XFF replaced vs appended, hop count, edge IP ranges) is undocumented, with conflicting staff answers. `false` cannot be bypassed by a forged header: all logins share one bucket, so 30/min avoids locking out the demo team, and bcrypt cost 12 keeps guessing impractical. Post-demo upgrade: map the edge's `X-Real-IP` to XFF in Caddy + `TRUST_PROXY=1` once measured |
+| 127 | 2026-11-20 | Railway settings are not committed as `railway.json`/`railway.toml` (deprecated by Railway; new services can't opt in; cutoff 2026-12-01) nor `.railway/railway.ts` (cannot set the Dockerfile path, region or generated domain; would add an npm dependency). "As code" = Dockerfiles (build + `CMD`) + `RAILWAY_DOCKERFILE_PATH`, and a checked-in runbook `docs/RAILWAY.md` with the full settings table and CLI commands. Seed and reset run **inside** the api container via `railway ssh` (`demo:reset:railway`); the seed CLIs refuse default owner/manager passwords in production; new `SEED_MANAGER_PASSWORD` | Only a supported mechanism is safe 11 days before a hard cutoff; `railway ssh` is the only path that reaches the private DB URL and the volume (`railway run` runs on the laptop); a public URL must not ship with the passwords printed in our docs |
+| 128 | 2026-11-20 | "Server unreachable" counts as offline (§14.11): `useSyncStatus.online` = `navigator.onLine && reachable`, plus `reachable` and `offlineReason ('device' \| 'server')`. Unreachable = fetch failure, our timeout (pull 15 s, push 20 s, probe 5 s, pin-login 8 s, SSE connect 10 s) or an un-enveloped 502/503/504; any enveloped response and every 4xx (incl. the 401 of #118) count as reachable. Recovery: a `GET /api/v1/health` probe with backoff 2→30 s, plus on `online` and on tab visible; a flip back triggers push + pull and SSE reconnect. Owner offline-sync-engineer; no UI change (the pill already reads `online`) | Wi-Fi up with no internet (or a server outage) is the common real case and is how the "unplug the uplink" demo behaves; without timeouts requests hang and the badge lies. Keeping the `online` name means every screen picks up the new meaning for free; the predicates for unreachable (status 0/502–504) and auth-lost (401) are disjoint, so a deleted device can never look like a network outage |

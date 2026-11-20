@@ -1,0 +1,48 @@
+# Plain HTTP only: Railway's edge terminates TLS, localhost is a secure context (ARCHITECTURE §14.1).
+{
+	admin off
+	auto_https off
+}
+
+:{$PORT} {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+		Content-Security-Policy "frame-ancestors 'none'"
+	}
+
+	# SSE (/api/v1/kds/stream) must never be buffered.
+	handle /api/* {
+		reverse_proxy {$API_UPSTREAM} {
+			flush_interval -1
+		}
+	}
+
+	# The api already sends `immutable` on uploads.
+	handle /uploads/* {
+		reverse_proxy {$API_UPSTREAM}
+	}
+
+	# Hashed build output: cache forever, and 404 (never index.html) when a chunk is missing.
+	handle /assets/* {
+		root * /srv/app
+		@found file {path}
+		header @found Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	handle {
+		root * /srv/app
+		# workbox-*.js is content-named like /assets; everything else outside /assets
+		# (index.html, sw.js, registerSW.js, manifest, icons) must revalidate.
+		@workbox path_regexp workbox ^/workbox-[A-Za-z0-9_-]+\.js$
+		header @workbox Cache-Control "public, max-age=31536000, immutable"
+		@revalidate not path_regexp workbox ^/workbox-[A-Za-z0-9_-]+\.js$
+		header @revalidate Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

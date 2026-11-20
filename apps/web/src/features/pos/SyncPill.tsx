@@ -79,7 +79,7 @@ function FailedOpsDialog({ onClose }: { onClose: () => void }) {
     try {
       const n = await retryFailedOps();
       requestPush();
-      toast.success(t('pos.sync.retried', { count: n }));
+      toast.success({ key: 'pos.sync.retried', params: { count: n } });
       onClose();
     } finally {
       setBusy(false);

@@ -22,11 +22,13 @@ import type {
   KdsTicketDto,
   KdsStatusResponse,
 } from '@diyaf/shared';
-import { ApiError, request } from '../lib/api-client';
+import type { ApiError } from '../lib/api-client';
 import { connectSse, type SseConnection, type SseMessage, type SseState } from '../lib/sse';
 import { useAuthStore } from '../stores/auth-store';
 import { useDeviceStore } from '../stores/device-store';
-import { handleDeviceRevoked } from './revoked';
+import { deviceRequest } from './http';
+import { SYNC_TIMEOUTS, isOnline } from './reachability';
+import { handleDeviceRevoked, isDeviceAuthLost } from './revoked';
 
 /*
  * KDS live board (M3.0 contract; offline-sync-engineer, M3.3b). ARCHITECTURE §12.1–§12.2.
@@ -43,7 +45,8 @@ import { handleDeviceRevoked } from './revoked';
  *  - every 5 s (and on each change) a sweep moves tickets with isKdsTicketCleared(t, serverNow)
  *    (and expired recalls) from `tickets` to `recent` — the server has no timers (decision #86);
  *  - payloads are parsed with the shared zod schemas; an invalid payload is ignored and logged;
- *  - SseState 'unauthorized' with DEVICE_REVOKED → handleDeviceRevoked().
+ *  - SseState 'unauthorized' with a 401 DEVICE_REVOKED/UNAUTHENTICATED from the server
+ *    (isDeviceAuthLost, #118) → handleDeviceRevoked().
  * Station filtering (kdsTicketMatchesStation) happens in the hooks, so changing the filter never
  * reconnects. Columns are sorted by activeSince ascending (oldest first), then ticketLabel.
  */
@@ -252,7 +255,12 @@ function onState(state: SseState, info: { attempt: number; error?: ApiError }): 
   if (info.error) patch.error = { code: info.error.code, message: info.error.message };
   else if (state === 'open') patch.error = null;
   useKdsFeed.setState(patch);
-  if (state === 'unauthorized' && info.error?.code === 'DEVICE_REVOKED') {
+  // A missing token is reported as a local 401 too: only a bound device can lose its auth.
+  if (
+    state === 'unauthorized' &&
+    isDeviceAuthLost(info.error) &&
+    useDeviceStore.getState().deviceToken
+  ) {
     void handleDeviceRevoked();
   }
 }
@@ -395,7 +403,7 @@ export function subscribeKdsNewTicket(listener: (ticket: KdsTicketDto) => void):
 }
 
 export const KDS_BUMP_ERROR_CODES = [
-  'OFFLINE', // navigator offline: KDS actions are online-only
+  'OFFLINE', // OS offline or server unreachable (§14.11): KDS actions are online-only
   'NO_SESSION', // no signed-in user in the auth store
   'DEVICE_NOT_BOUND', // no device token
 ] as const;
@@ -426,12 +434,11 @@ export interface BumpTicketInput {
  * already past clearAt goes to `recent`; a ticket no longer on the board (removed by a stream event
  * while the request was in flight) is not re-added. Throws KdsBumpError (OFFLINE, NO_SESSION,
  * DEVICE_NOT_BOUND) before the request, or ApiError (FORBIDDEN user_not_allowed, NOT_FOUND,
- * CONFLICT order_cancelled, NETWORK, DEVICE_REVOKED → handleDeviceRevoked()). No automatic retry.
+ * CONFLICT order_cancelled, NETWORK (incl. a SYNC_TIMEOUTS.pullMs timeout), DEVICE_REVOKED or
+ * UNAUTHENTICATED → handleDeviceRevoked()). No automatic retry.
  */
 export async function bumpTicket(input: BumpTicketInput): Promise<KdsTicketDto> {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    throw new KdsBumpError('OFFLINE');
-  }
+  if (!isOnline()) throw new KdsBumpError('OFFLINE');
   const user = useAuthStore.getState().user;
   if (!user) throw new KdsBumpError('NO_SESSION');
   if (!useDeviceStore.getState().deviceToken) throw new KdsBumpError('DEVICE_NOT_BOUND');
@@ -451,17 +458,18 @@ export async function bumpTicket(input: BumpTicketInput): Promise<KdsTicketDto> 
   };
   let res: KdsStatusResponse;
   try {
-    res = await request<KdsStatusResponse>(`/kds/tickets/${ticket.orderId}/status`, {
+    res = await deviceRequest<KdsStatusResponse>(`/kds/tickets/${ticket.orderId}/status`, {
       method: 'POST',
       body,
-      auth: 'device',
+      timeoutMs: SYNC_TIMEOUTS.pullMs,
+      pendingOps: false,
     });
   } catch (e) {
     // Roll back only our own optimistic state (a stream event may have replaced it meanwhile).
     if (optimistic && useKdsFeed.getState().tickets[ticket.id] === optimistic) {
       useKdsFeed.setState((s) => ({ tickets: { ...s.tickets, [ticket.id]: before! } }));
     }
-    if (e instanceof ApiError && e.code === 'DEVICE_REVOKED') void handleDeviceRevoked();
+    if (isDeviceAuthLost(e)) void handleDeviceRevoked();
     throw e;
   }
 

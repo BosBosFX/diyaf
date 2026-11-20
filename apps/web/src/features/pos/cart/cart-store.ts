@@ -37,6 +37,8 @@ export interface CartState {
   addLine: (line: OrderLineDraft) => void;
   patchLine: (lineId: string, patch: Partial<OrderLineDraft>) => void;
   removeLine: (lineId: string) => void;
+  /** Swaps a rebuilt line in place (edit options). Like removeLine, the gross changed: approval is dropped. */
+  replaceLine: (lineId: string, line: OrderLineDraft) => void;
 }
 
 export function emptyHeader(
@@ -150,6 +152,13 @@ export const useCartStore = create<CartState>((set) => ({
     set((s) => ({
       dirty: true,
       lines: s.lines.filter((l) => l.id !== lineId),
+      header: { ...s.header, discountApprovedBy: null },
+    })),
+
+  replaceLine: (lineId, line) =>
+    set((s) => ({
+      dirty: true,
+      lines: s.lines.map((l) => (l.id === lineId ? line : l)),
       header: { ...s.header, discountApprovedBy: null },
     })),
 }));

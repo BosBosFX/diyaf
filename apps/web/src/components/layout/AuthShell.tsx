@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Logo } from '../Logo';
 import { LangToggle } from '../LangToggle';
+import { Toaster } from '../ui/Toaster';
 
 export function AuthShell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
   const { t } = useTranslation();
@@ -20,6 +21,7 @@ export function AuthShell({ children, wide = false }: { children: ReactNode; wid
       >
         {children}
       </div>
+      <Toaster />
     </main>
   );
 }

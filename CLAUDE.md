@@ -42,6 +42,9 @@ Keep this list current. Config comes only from env vars (`cp .env.example .env` 
 - `npm run db:migrate` / `npm run db:seed`: apply migrations / seed demo data
 - `npm test`: Vitest across all workspaces (`npm run test:watch` to watch); `npm run e2e`: Playwright
 - `npm run lint` / `npm run typecheck` / `npm run format` (`format:check` to verify)
+- `npm run demo:reset`: wipe + migrate + reseed the dev DB (refuses if a non-demo tenant exists); first device code is `P01` again
+- `npm run prod:up` / `prod:down` / `prod:logs`: local production stack (`docker-compose.prod.yml`, same images as Railway, http://localhost:8080). Needs a real `JWT_SECRET` and non-default `SEED_OWNER_PASSWORD`/`SEED_MANAGER_PASSWORD` in `.env`
+- `npm run demo:reset:prod`: demo reset inside the local prod api container (also the first seed); `npm run demo:reset:railway`: same on Railway via `railway ssh` (needs `railway login` + `railway link`; see `docs/RAILWAY.md`, demo guide in `docs/DEMO.en.md` / `docs/DEMO.ar.md`)
 - `npm run build`: api (tsup to `dist/server.js`) + web (Vite to `dist/`)
 - `npm run ci`: lint + typecheck + test
 - Health check: `curl http://localhost:3000/api/v1/health`

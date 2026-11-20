@@ -16,6 +16,13 @@ import {
 } from './sync/revoked';
 import { startPullScheduler } from './sync/scheduler';
 
+// Stale lazy chunk after a redeploy: reload once (the flag prevents a loop).
+window.addEventListener('vite:preloadError', () => {
+  if (sessionStorage.getItem('diyaf.chunkReload')) return;
+  sessionStorage.setItem('diyaf.chunkReload', '1');
+  window.location.reload();
+});
+
 initAuthBroadcast();
 setDeviceRevokedHandler(() => void router.navigate(DEVICE_REVOKED_PATH, { replace: true }));
 // Pulls as soon as bootstrapSession has loaded a device token, then on `online` and every 60 s.

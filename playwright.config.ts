@@ -10,6 +10,12 @@ const PREVIEW_PORT = 4174;
 const UPLOAD_DIR = path.join(tmpdir(), 'diyaf-e2e-uploads');
 const DB = process.env.E2E_DATABASE_URL ?? 'postgres://diyaf:diyaf@localhost:5432/diyaf_e2e';
 
+// DEMO_BASE_URL=<origin> selects the `demo-remote` project instead: the demo-script spec against an
+// already-running deployment (local prod stack on http://127.0.0.1:8080, later the Railway URL).
+// No web servers are started; owner/PIN credentials come from DEMO_OWNER_EMAIL, DEMO_OWNER_PASSWORD,
+// DEMO_CASHIER_PIN, DEMO_MANAGER_PIN, DEMO_KITCHEN_PIN (fallbacks: SEED_* then the dev defaults).
+const REMOTE = process.env.DEMO_BASE_URL?.replace(/\/+$/, '');
+
 export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.spec.ts',
@@ -18,53 +24,64 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: [['list']],
   use: { baseURL: `http://localhost:${WEB_PORT}`, trace: 'retain-on-failure' },
-  projects: [
-    {
-      name: 'chromium',
-      testIgnore: '**/m*-offline.spec.ts',
-      use: { ...devices['Desktop Chrome'] },
-    },
-    {
-      // Service-worker / offline specs run against the production build (secure context = localhost).
-      name: 'pwa',
-      testMatch: '**/m*-offline.spec.ts',
-      use: {
-        ...devices['Desktop Chrome'],
-        baseURL: `http://localhost:${PREVIEW_PORT}`,
-        serviceWorkers: 'allow',
-      },
-    },
-  ],
-  webServer: [
-    {
-      // Prepares an isolated DB, then starts the API against it.
-      command: 'npx tsx e2e/prepare-db.ts && npx tsx apps/api/src/server.ts',
-      url: `http://localhost:${API_PORT}/api/v1/health`,
-      timeout: 120_000,
-      reuseExistingServer: false,
-      env: {
-        NODE_ENV: 'development',
-        DATABASE_URL: DB,
-        E2E_DATABASE_URL: DB,
-        API_PORT: String(API_PORT),
-        JWT_SECRET: 'e2e-only-jwt-secret-0123456789-abcdefghij',
-        LOG_LEVEL: 'warn',
-        UPLOAD_DIR,
-      },
-    },
-    {
-      command: `npm run dev -w @diyaf/web -- --port ${WEB_PORT} --strictPort`,
-      url: `http://localhost:${WEB_PORT}`,
-      timeout: 120_000,
-      reuseExistingServer: false,
-      env: { VITE_PROXY_TARGET: `http://localhost:${API_PORT}` },
-    },
-    {
-      command: `npm run build -w @diyaf/web && npm run preview -w @diyaf/web -- --port ${PREVIEW_PORT} --strictPort --host localhost`,
-      url: `http://localhost:${PREVIEW_PORT}`,
-      timeout: 180_000,
-      reuseExistingServer: false,
-      env: { VITE_PROXY_TARGET: `http://localhost:${API_PORT}` },
-    },
-  ],
+  projects: REMOTE
+    ? [
+        {
+          name: 'demo-remote',
+          testMatch: '**/m5-demo-offline.spec.ts',
+          use: { ...devices['Desktop Chrome'], baseURL: REMOTE, serviceWorkers: 'allow' },
+        },
+      ]
+    : [
+        {
+          name: 'chromium',
+          testIgnore: '**/m*-offline.spec.ts',
+          use: { ...devices['Desktop Chrome'] },
+        },
+        {
+          // Service-worker / offline specs run against the production build (secure context = localhost).
+          name: 'pwa',
+          testMatch: '**/m*-offline.spec.ts',
+          use: {
+            ...devices['Desktop Chrome'],
+            baseURL: `http://localhost:${PREVIEW_PORT}`,
+            serviceWorkers: 'allow',
+          },
+        },
+      ],
+  webServer: REMOTE
+    ? undefined
+    : [
+        {
+          // Prepares an isolated DB, then starts the API against it.
+          command: 'npx tsx e2e/prepare-db.ts && npx tsx apps/api/src/server.ts',
+          url: `http://localhost:${API_PORT}/api/v1/health`,
+          timeout: 120_000,
+          reuseExistingServer: false,
+          env: {
+            NODE_ENV: 'development',
+            DATABASE_URL: DB,
+            E2E_DATABASE_URL: DB,
+            API_PORT: String(API_PORT),
+            JWT_SECRET: 'e2e-only-jwt-secret-0123456789-abcdefghij',
+            LOG_LEVEL: 'warn',
+            LOGIN_RATE_LIMIT: '1000',
+            UPLOAD_DIR,
+          },
+        },
+        {
+          command: `npm run dev -w @diyaf/web -- --port ${WEB_PORT} --strictPort`,
+          url: `http://localhost:${WEB_PORT}`,
+          timeout: 120_000,
+          reuseExistingServer: false,
+          env: { VITE_PROXY_TARGET: `http://localhost:${API_PORT}` },
+        },
+        {
+          command: `npm run build -w @diyaf/web && npm run preview -w @diyaf/web -- --port ${PREVIEW_PORT} --strictPort --host localhost`,
+          url: `http://localhost:${PREVIEW_PORT}`,
+          timeout: 180_000,
+          reuseExistingServer: false,
+          env: { VITE_PROXY_TARGET: `http://localhost:${API_PORT}` },
+        },
+      ],
 });

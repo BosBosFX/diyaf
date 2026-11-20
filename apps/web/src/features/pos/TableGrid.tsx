@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TableDto } from '@diyaf/shared';
+import { ScrollFade } from '../../components/ui/ScrollFade';
 import { Amount } from '../../components/ui/Amount';
 import { useKitchenSummaries, useTableOccupancy, type TableOccupancy } from '../../db/repos';
 import { KitchenBadge } from '../kds/KitchenBadge';
@@ -39,7 +40,7 @@ export function TableGrid({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div role="tablist" className="flex gap-2 overflow-x-auto pb-3">
+      <ScrollFade role="tablist" className="pb-2">
         {areas.map((a) => (
           <button
             key={a.id}
@@ -54,7 +55,7 @@ export function TableGrid({
             {nameOf(a)}
           </button>
         ))}
-      </div>
+      </ScrollFade>
       <div className="mb-3 flex flex-wrap gap-4 text-sm text-ink-soft" aria-hidden>
         {(['free', 'occupied', 'awaiting_payment'] as const).map((k) => (
           <span key={k} className="inline-flex items-center gap-2">

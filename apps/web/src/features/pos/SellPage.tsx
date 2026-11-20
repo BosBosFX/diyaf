@@ -70,16 +70,15 @@ export function SellPage() {
 
   // Latest values for the unmount flush (the session may already be cleared by Lock).
   const userId = useRef(user?.id);
-  const tRef = useRef(t);
   useEffect(() => {
     userId.current = user?.id ?? userId.current;
-    tRef.current = t;
   });
 
   const flushFailed = useCallback(
     (code: string) =>
       toast.error(
-        `${tRef.current('pos.errors.draftNotSaved')}: ${tRef.current(`pos.errors.${code}`, { defaultValue: tRef.current('pos.errors.UNKNOWN') })}`,
+        (tt) =>
+          `${tt('pos.errors.draftNotSaved')}: ${tt(`pos.errors.${code}`, { defaultValue: tt('pos.errors.UNKNOWN') })}`,
       ),
     [],
   );
@@ -153,7 +152,7 @@ export function SellPage() {
         }),
       );
     } catch (e) {
-      toast.error(salesErrorMessage(t, e));
+      toast.error((t) => salesErrorMessage(t, e));
     }
   };
 
@@ -205,7 +204,7 @@ export function SellPage() {
     const id = result.order.id;
     if (kind === 'hold') {
       cart.reset();
-      toast.success(t('pos.held'));
+      toast.success({ key: 'pos.held' });
       if (orderParam || tableParam) void navigate('/pos', { replace: true });
       else cart.startDraft();
       return;
@@ -217,7 +216,7 @@ export function SellPage() {
     } else if (kind === 'pay') {
       void navigate(`/pos/pay/${id}`);
     } else {
-      toast.success(t('pos.sentToKitchen'));
+      toast.success({ key: 'pos.sentToKitchen' });
       if (orderParam !== id) void navigate(`/pos/order/${id}`, { replace: true });
     }
   };
@@ -261,7 +260,7 @@ export function SellPage() {
       } as const;
       afterPersist(kind, await salesRepo[method[kind]](input));
     } catch (e) {
-      toast.error(salesErrorMessage(t, e));
+      toast.error((t) => salesErrorMessage(t, e));
     } finally {
       setBusy(false);
     }
@@ -279,7 +278,7 @@ export function SellPage() {
         kind === 'resume' ? await salesRepo.resumeOrder(ref) : await salesRepo.reopenOrder(ref);
       useCartStore.getState().loadOrder(result);
     } catch (e) {
-      toast.error(salesErrorMessage(t, e));
+      toast.error((t) => salesErrorMessage(t, e));
     } finally {
       setBusy(false);
     }
@@ -305,10 +304,10 @@ export function SellPage() {
         approvedBy,
       });
       setCancelOpen(false);
-      toast.success(t('pos.cancel.done'));
+      toast.success({ key: 'pos.cancel.done' });
       leaveAfterCancel();
     } catch (e) {
-      toast.error(salesErrorMessage(t, e));
+      toast.error((t) => salesErrorMessage(t, e));
     } finally {
       setBusy(false);
     }

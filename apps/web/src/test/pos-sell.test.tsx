@@ -27,6 +27,7 @@ const m = vi.hoisted(() => ({
     listItems: vi.fn(),
     listItemsByCategory: vi.fn(),
     modifierGroupsForItem: vi.fn(),
+    getItem: vi.fn(async () => undefined),
   },
   floorRepo: { listAreas: vi.fn(), listTablesByArea: vi.fn() },
   settingsRepo: { getTenant: vi.fn() },

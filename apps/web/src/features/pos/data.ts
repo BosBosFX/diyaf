@@ -39,3 +39,21 @@ export const useFailedOps = () =>
       (await db.outboxFailed.toArray()).sort((a, b) => (a.failedAt < b.failedAt ? 1 : -1)),
     [],
   );
+
+/**
+ * Item ids (of the given cart lines) that are still in the local catalog, active, and offer at
+ * least one modifier: the lines whose options can be edited in place (decision #122).
+ */
+export const useEditableOptionItems = (itemIds: readonly string[]) => {
+  const key = [...new Set(itemIds)].sort().join(',');
+  return useLiveQuery(async () => {
+    const out = new Set<string>();
+    for (const id of key === '' ? [] : key.split(',')) {
+      const item = await catalogRepo.getItem(id);
+      if (!item || !item.isActive) continue;
+      const groups = await catalogRepo.modifierGroupsForItem(id);
+      if (groups.some((g) => g.modifiers.length > 0)) out.add(id);
+    }
+    return out;
+  }, [key]);
+};

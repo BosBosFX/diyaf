@@ -1,20 +1,30 @@
 import { create } from 'zustand';
 import { ApiError } from '../lib/api-client';
 
+/** Why the device counts as offline (§14.11): the OS says so ('device', wins) or our server is unreachable. */
+export type OfflineReason = 'device' | 'server';
+
 /**
- * Reactive sync status for the UI (`useSyncStatus(selector)`), ARCHITECTURE §11.3.
+ * Reactive sync status for the UI (`useSyncStatus(selector)`), ARCHITECTURE §11.4, §14.11.
  * Written only by apps/web/src/sync/* (offline-sync-engineer); screens only read it.
  * Offline badge: `!online`. Pending counter: `pending` (+ `failed` in a warning colour).
  */
 export interface SyncStatus {
-  /** navigator.onLine as last observed (true can be optimistic; a failed fetch is the truth). */
+  /**
+   * navigator.onLine && reachable (decision #128). The ONE flag screens read (SyncPill offline
+   * badge, gating). Connectivity fields are written only by sync/reachability.ts.
+   */
   online: boolean;
+  /** Last verdict about our server; true until a request proves otherwise. */
+  reachable: boolean;
+  /** null when online; 'device' = navigator.onLine false (wins); 'server' = unreachable. */
+  offlineReason: OfflineReason | null;
   pulling: boolean;
   /** ISO time of the last applied pull (device clock), restored from meta on start. */
   lastPulledAt: string | null;
   /** Last pull error, cleared by the next successful pull. */
   error: ApiError | null;
-  /** Set when the server answered DEVICE_REVOKED; the device binding has been cleared. */
+  /** Set when the server rejected the device token (#68, #118); the device binding has been cleared. */
   revoked: boolean;
   // ── push (M2.3b) ──
   pushing: boolean;
@@ -28,8 +38,21 @@ export interface SyncStatus {
   pushError: ApiError | null;
 }
 
-const initial: SyncStatus = {
-  online: typeof navigator === 'undefined' ? true : navigator.onLine !== false,
+export type Connectivity = Pick<SyncStatus, 'online' | 'reachable' | 'offlineReason'>;
+
+/** The three connectivity fields from the two inputs (pure). */
+export function connectivityOf(deviceOnline: boolean, reachable: boolean): Connectivity {
+  return {
+    online: deviceOnline && reachable,
+    reachable,
+    offlineReason: !deviceOnline ? 'device' : !reachable ? 'server' : null,
+  };
+}
+
+const deviceOnlineAtLoad = typeof navigator === 'undefined' || navigator.onLine !== false;
+
+/** Everything except connectivity: what a fresh device binding starts with. */
+const freshSync = (): Omit<SyncStatus, keyof Connectivity> => ({
   pulling: false,
   lastPulledAt: null,
   error: null,
@@ -39,16 +62,27 @@ const initial: SyncStatus = {
   failed: 0,
   lastPushedAt: null,
   pushError: null,
-};
+});
 
-export const useSyncStatus = create<SyncStatus>(() => ({ ...initial }));
+export const useSyncStatus = create<SyncStatus>(() => ({
+  ...connectivityOf(deviceOnlineAtLoad, true),
+  ...freshSync(),
+}));
 
 export function toApiError(e: unknown): ApiError {
   if (e instanceof ApiError) return e;
   return new ApiError(0, 'UNKNOWN', e instanceof Error ? e.message : String(e));
 }
 
-/** Test helper. */
+/**
+ * Back to the initial sync state after a device wipe (§14.6): revoked false, pending/failed 0,
+ * no errors or timestamps. Connectivity is a fact about the network, so it is kept.
+ */
+export function clearSyncStatus(): void {
+  useSyncStatus.setState(freshSync());
+}
+
+/** Test helper: initial state, online and reachable. */
 export function resetSyncStatus(): void {
-  useSyncStatus.setState({ ...initial, online: true });
+  useSyncStatus.setState({ ...connectivityOf(true, true), ...freshSync() });
 }

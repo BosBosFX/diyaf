@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { AuthShell } from '../../components/layout/AuthShell';
 import { Button } from '../../components/ui/Button';
@@ -10,6 +10,7 @@ import { useUnsyncedCounts } from '../../db/repos/sales-hooks';
 import { api } from '../../lib/api-client';
 import type { DeviceType } from '../../lib/types';
 import { logout } from '../../lib/session';
+import { ResetDeviceCard } from './ResetDeviceCard';
 import { useDeviceStore } from '../../stores/device-store';
 
 export function RegisterDevice() {
@@ -80,19 +81,21 @@ export function RegisterDevice() {
     );
   }
 
+  // §14.6: with a binding the page offers PIN login and "Reset this device"; the form comes back
+  // once there is no binding.
+  if (registered) {
+    return (
+      <AuthShell>
+        <h2 className="mb-4 text-2xl font-bold">{t('device.settingsTitle')}</h2>
+        <ResetDeviceCard />
+      </AuthShell>
+    );
+  }
+
   return (
     <AuthShell>
       <h2 className="text-2xl font-bold">{t('device.title')}</h2>
       <p className="mb-5 text-ink-soft">{t('device.subtitle')}</p>
-      {registered && (
-        <div className="mb-5 rounded-2xl bg-sand-soft p-4">
-          <p className="font-medium">{t('device.alreadyTitle')}</p>
-          <p className="text-sm text-ink-soft">{t('device.alreadyBody')}</p>
-          <Link to="/pin" className="mt-2 block text-primary underline">
-            {t('device.toPin')}
-          </Link>
-        </div>
-      )}
       <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
         <Field
           id="device-name"

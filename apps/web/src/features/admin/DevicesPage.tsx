@@ -66,7 +66,7 @@ export function DevicesPage() {
     if (!target) return;
     try {
       await revoke.mutateAsync(target.id);
-      toast.success(t('devices.revoked'));
+      toast.success({ key: 'devices.revoked' });
       setTarget(null);
     } catch (err) {
       setError(errorMessage(t, err));

@@ -122,7 +122,7 @@ export function ItemForm({
       if (!sameLinks(links, saved.modifierGroups)) {
         await setGroups.mutateAsync({ id: saved.id, groups: links });
       }
-      toast.success(t(item ? 'items.updated' : 'items.created'));
+      toast.success({ key: item ? 'items.updated' : 'items.created' });
       onClose();
     } catch (err) {
       setSaveError(err);

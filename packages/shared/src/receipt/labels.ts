@@ -56,5 +56,7 @@ export const RECEIPT_LABELS = {
   copy: { ar: 'نسخة', en: 'COPY' },
   pricesIncludeVat: { ar: 'الأسعار شاملة ضريبة القيمة المضافة', en: 'Prices include VAT' },
   thankYou: { ar: 'شكراً لزيارتكم', en: 'Thank you for your visit' },
+  /** Currency label for amount headers (M5, #124). Matches formatHalalas' 'ر.س' / 'SAR' (#29). */
+  currency: { ar: 'ر.س', en: 'SAR' },
 } as const satisfies Record<string, Bilingual>;
 export type ReceiptLabelKey = keyof typeof RECEIPT_LABELS;

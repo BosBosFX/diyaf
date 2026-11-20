@@ -1,6 +1,15 @@
 import { KDS_STREAM_IDLE_TIMEOUT_MS } from '@diyaf/shared';
+import { toError } from '../sync/http';
+import {
+  SYNC_TIMEOUTS,
+  isOnline,
+  onOnlineChange,
+  reportOutcome,
+  reportReachable,
+  reportUnreachable,
+  timeoutError,
+} from '../sync/reachability';
 import { API_BASE, ApiError } from './api-client';
-import type { ErrorCode } from './types';
 
 /*
  * Fetch-based Server-Sent Events reader (M3.0 contract; offline-sync-engineer, M3.3b).
@@ -20,8 +29,15 @@ import type { ErrorCode } from './types';
  *    reset to initialMs once a message (any event, not a comment) has been received.
  *  - Idle watchdog: no bytes (events or `: ping` comments) for idleTimeoutMs (45 000 =
  *    KDS_STREAM_IDLE_TIMEOUT_MS) → abort and reconnect.
- *  - Offline: on window 'offline' abort, state 'offline', no retries; on 'online' reconnect
- *    immediately with the backoff reset. navigator.onLine === false at start → 'offline'.
+ *  - Connect timeout (§14.11): no response headers within connectTimeoutMs (10 000 =
+ *    SYNC_TIMEOUTS.sseConnectMs) → abort, ApiError(0, NETWORK, 'timeout').
+ *  - Reachability (§14.11, #128): a failed connect (network error, timeout, un-enveloped
+ *    502/503/504) reports the server unreachable; any other response reports it reachable. A
+ *    stream that ends or goes idle after it opened is NOT a reachability verdict (proxies cut
+ *    long streams), it just reconnects with backoff.
+ *  - Offline: when the combined online flag (sync/reachability onOnlineChange: OS online AND
+ *    server reachable) turns false → abort, state 'offline', no retries; when it turns true →
+ *    reconnect immediately with the backoff reset. Offline at start → 'offline'.
  *  - close(): abort, remove listeners and timers, state 'closed'; no further callbacks.
  *  - reconnectNow(): abort the current attempt/stream and connect immediately (backoff reset).
  * Parsing (createSseParser): UTF-8 streaming decode; lines split on \n, \r\n or \r; a line
@@ -35,7 +51,7 @@ export type SseState =
   | 'connecting' // request in flight
   | 'open' // 2xx received, stream reading
   | 'reconnecting' // waiting for the next attempt (backoff)
-  | 'offline' // navigator offline; waits for 'online'
+  | 'offline' // OS offline or our server unreachable (§14.11); waits for online again
   | 'unauthorized' // 401/403 or no token; stopped until reconnectNow() / a new connectSse
   | 'closed'; // close() was called
 
@@ -57,6 +73,8 @@ export interface SseOptions {
   idleTimeoutMs?: number;
   /** Defaults { initialMs: 1000, maxMs: 30000 }. */
   backoff?: { initialMs?: number; maxMs?: number };
+  /** Default SYNC_TIMEOUTS.sseConnectMs. */
+  connectTimeoutMs?: number;
 }
 
 export interface SseConnection {
@@ -80,33 +98,14 @@ export function sseBackoffDelay(
   return Math.max(0, Math.round(base * (1 - JITTER + 2 * JITTER * random())));
 }
 
-async function parseError(res: Response): Promise<ApiError> {
-  try {
-    const j = (await res.json()) as {
-      error?: { code?: ErrorCode; message?: string; details?: unknown; requestId?: string };
-    };
-    if (j.error) {
-      return new ApiError(
-        res.status,
-        j.error.code ?? 'UNKNOWN',
-        j.error.message ?? res.statusText,
-        j.error.requestId,
-        j.error.details,
-      );
-    }
-  } catch {
-    /* non-JSON body */
-  }
-  return new ApiError(res.status, res.status >= 500 ? 'INTERNAL' : 'UNKNOWN', res.statusText);
-}
-
-const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+const isOffline = () => !isOnline();
 
 /** Opens and maintains one SSE connection (behaviour above). */
 export function connectSse(opts: SseOptions): SseConnection {
   const initialMs = opts.backoff?.initialMs ?? DEFAULT_INITIAL_MS;
   const maxMs = opts.backoff?.maxMs ?? DEFAULT_MAX_MS;
   const idleMs = opts.idleTimeoutMs ?? KDS_STREAM_IDLE_TIMEOUT_MS;
+  const connectMs = opts.connectTimeoutMs ?? SYNC_TIMEOUTS.sseConnectMs;
 
   let state: SseState = 'connecting';
   /** Failed attempts since the last received message (drives the backoff). */
@@ -119,6 +118,7 @@ export function connectSse(opts: SseOptions): SseConnection {
   let ctrl: AbortController | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  let connectTimer: ReturnType<typeof setTimeout> | null = null;
 
   const setState = (s: SseState, error?: ApiError) => {
     state = s;
@@ -126,11 +126,17 @@ export function connectSse(opts: SseOptions): SseConnection {
     opts.onStateChange?.(s, error ? { attempt, error } : { attempt });
   };
 
+  const clearConnectTimer = () => {
+    if (connectTimer) clearTimeout(connectTimer);
+    connectTimer = null;
+  };
+
   const clearTimers = () => {
     if (retryTimer) clearTimeout(retryTimer);
     if (idleTimer) clearTimeout(idleTimer);
     retryTimer = null;
     idleTimer = null;
+    clearConnectTimer();
   };
 
   /** Invalidates the current attempt and aborts its request/stream. */
@@ -146,7 +152,7 @@ export function connectSse(opts: SseOptions): SseConnection {
     abortCurrent();
     if (closed) return;
     if (isOffline()) {
-      setState('offline');
+      if (state !== 'offline') setState('offline');
       return;
     }
     failures++;
@@ -162,6 +168,16 @@ export function connectSse(opts: SseOptions): SseConnection {
     }, idleMs);
   };
 
+  /**
+   * A connect that never got an answer from our server: report it (which may flip `online` to
+   * false and so move this connection to 'offline' via the listener), then retry if still ours.
+   */
+  const connectFailed = (myGen: number, err: ApiError) => {
+    reportUnreachable(err);
+    if (myGen !== gen || closed) return;
+    scheduleRetry(err);
+  };
+
   async function run(myGen: number, c: AbortController, token: string): Promise<void> {
     const stale = () => myGen !== gen || closed;
     let res: Response;
@@ -174,16 +190,22 @@ export function connectSse(opts: SseOptions): SseConnection {
         signal: c.signal,
       });
     } catch {
-      if (!stale()) scheduleRetry(new ApiError(0, 'NETWORK', 'Network error'));
+      if (!stale()) {
+        clearConnectTimer();
+        connectFailed(myGen, new ApiError(0, 'NETWORK', 'Network error'));
+      }
       return;
     }
     if (stale()) {
       void res.body?.cancel().catch(() => undefined);
       return;
     }
+    clearConnectTimer();
     if (!res.ok) {
-      const err = await parseError(res);
+      const err = await toError(res);
       if (stale()) return;
+      reportOutcome(err);
+      if (stale()) return; // the server is unreachable: the listener moved us to 'offline'
       if (res.status === 401 || res.status === 403) {
         abortCurrent();
         setState('unauthorized', err);
@@ -197,6 +219,8 @@ export function connectSse(opts: SseOptions): SseConnection {
       return;
     }
 
+    reportReachable();
+    if (stale()) return;
     setState('open');
     armIdle(myGen);
     const reader = res.body.getReader();
@@ -229,7 +253,7 @@ export function connectSse(opts: SseOptions): SseConnection {
     abortCurrent();
     if (closed) return;
     if (isOffline()) {
-      setState('offline');
+      if (state !== 'offline') setState('offline');
       return;
     }
     const token = opts.getToken();
@@ -244,6 +268,11 @@ export function connectSse(opts: SseOptions): SseConnection {
     setState('connecting');
     // A request that never answers is treated like a silent stream.
     armIdle(myGen);
+    connectTimer = setTimeout(() => {
+      connectTimer = null;
+      if (myGen !== gen || closed) return;
+      connectFailed(myGen, timeoutError());
+    }, connectMs);
     void run(myGen, c, token);
   }
 
@@ -255,15 +284,11 @@ export function connectSse(opts: SseOptions): SseConnection {
     connect();
   };
   const onOffline = () => {
-    if (closed || state === 'unauthorized') return;
+    if (closed || state === 'unauthorized' || state === 'offline') return;
     abortCurrent();
     setState('offline');
   };
-  const hasWindow = typeof window !== 'undefined';
-  if (hasWindow) {
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
-  }
+  const unOnline = onOnlineChange((online) => (online ? onOnline() : onOffline()));
 
   connect();
 
@@ -275,10 +300,7 @@ export function connectSse(opts: SseOptions): SseConnection {
       if (closed) return;
       closed = true;
       abortCurrent();
-      if (hasWindow) {
-        window.removeEventListener('online', onOnline);
-        window.removeEventListener('offline', onOffline);
-      }
+      unOnline();
       state = 'closed';
     },
     reconnectNow() {

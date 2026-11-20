@@ -6,7 +6,8 @@ import { useDeviceStore } from '../stores/device-store';
 import { deviceRequest } from './http';
 import { toWireOp } from './outbox';
 import { pullOnce } from './pull';
-import { handleDeviceRevoked } from './revoked';
+import { SYNC_TIMEOUTS, isOnline } from './reachability';
+import { handleDeviceRevoked, isDeviceAuthLost } from './revoked';
 import { toApiError, useSyncStatus } from './status';
 
 /*
@@ -24,6 +25,9 @@ import { toApiError, useSyncStatus } from './status';
  *      · the server refuses the request itself (400/413) → the batch is halved down to one op,
  *        and that op is parked (REQUEST_REJECTED).
  *    Parked rows stay on the device (never deleted) and show in the failed counter.
+ *  - Reachability (§14.11): each request has a SYNC_TIMEOUTS.pushMs timeout; a timed-out push may
+ *    still have been applied, which is safe because ops are idempotent by opId (the retry answers
+ *    `duplicate`). Background rounds skip while the server is unreachable (the probe recovers).
  */
 
 export const PUSH_LOCK = 'diyaf-push';
@@ -128,13 +132,22 @@ async function withPushLock(fn: () => Promise<PushResult>): Promise<PushResult> 
 let inflight: Promise<PushResult> | null = null;
 let again = false;
 
+export interface PushOptions {
+  /** Ignore the backoff window (manual sync, back online, a new registration). */
+  force?: boolean;
+  /**
+   * A background round (retry timer, the follow-up round): skipped while the server is
+   * unreachable. Explicit pushes (after a repo commit, Retry) still make one attempt (§14.11).
+   */
+  background?: boolean;
+}
+
 /**
  * Push the outbox until it is empty (or a retry is needed). Never rejects. Single-flight: a call
  * made while a push runs joins it, and one more round runs after it (so an op committed at the
  * very end of a round is not left waiting for the next tick).
- * `force` ignores the backoff window.
  */
-export function pushOnce(opts: { force?: boolean } = {}): Promise<PushResult> {
+export function pushOnce(opts: PushOptions = {}): Promise<PushResult> {
   if (inflight) {
     again = true;
     return inflight;
@@ -144,7 +157,7 @@ export function pushOnce(opts: { force?: boolean } = {}): Promise<PushResult> {
   }
   const p = (async () => {
     try {
-      return await withPushLock(runPush);
+      return await withPushLock(() => runPush(opts));
     } catch (e) {
       // Dexie failure (quota, closed DB…): keep everything, retry later.
       const error = toApiError(e);
@@ -160,7 +173,7 @@ export function pushOnce(opts: { force?: boolean } = {}): Promise<PushResult> {
     inflight = null;
     if (again) {
       again = false;
-      if (autoPush) void pushOnce();
+      if (autoPush) void pushOnce({ background: true });
     }
   });
   return p;
@@ -170,11 +183,10 @@ function isRequestRefused(e: ApiError): boolean {
   return e.status === 400 || e.status === 413;
 }
 
-async function runPush(): Promise<PushResult> {
+async function runPush(opts: PushOptions): Promise<PushResult> {
   const { deviceToken: token, info: device } = useDeviceStore.getState();
   if (!token || !device) return { status: 'skipped', reason: 'no-device' };
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    useSyncStatus.setState({ online: false });
+  if (!isOnline() && (opts.background || useSyncStatus.getState().offlineReason === 'device')) {
     return { status: 'skipped', reason: 'offline' };
   }
 
@@ -193,10 +205,11 @@ async function runPush(): Promise<PushResult> {
         method: 'POST',
         token,
         body: { deviceId: device.id, ops: batch.map(toWireOp) },
+        timeoutMs: SYNC_TIMEOUTS.pushMs,
       });
     } catch (e) {
       const err = toApiError(e);
-      if (err.code === 'DEVICE_REVOKED') {
+      if (isDeviceAuthLost(err)) {
         await handleDeviceRevoked();
         useSyncStatus.setState({ pushError: err });
         return { status: 'revoked' };
@@ -213,11 +226,9 @@ async function runPush(): Promise<PushResult> {
         batchSize = PUSH_MAX_OPS;
         continue;
       }
+      // Reachability was already reported by deviceRequest (§14.11).
       await markAttempt(batch, { code: err.code, message: err.message });
-      useSyncStatus.setState({
-        pushError: err,
-        ...(err.code === 'NETWORK' ? { online: false } : {}),
-      });
+      useSyncStatus.setState({ pushError: err });
       noteFailure();
       await refreshSyncCounts();
       return { status: 'error', error: err };
@@ -257,7 +268,7 @@ async function runPush(): Promise<PushResult> {
   if (answered) {
     const now = new Date().toISOString();
     await setMeta('lastPushedAt', now);
-    useSyncStatus.setState({ lastPushedAt: now, online: true });
+    useSyncStatus.setState({ lastPushedAt: now });
     if (total.deferred === 0) {
       useSyncStatus.setState({ pushError: null });
       noteSuccess();
@@ -375,14 +386,14 @@ function scheduleRetry(): void {
   retryTimer = setTimeout(
     () => {
       retryTimer = null;
-      void pushThenPull();
+      void pushThenPull({ background: true });
     },
     Math.max(0, retryAt - Date.now()),
   );
 }
 
 /** Push; when the server accepted anything, pull right after (§5.4.13). Never rejects. */
-export async function pushThenPull(opts: { force?: boolean } = {}): Promise<PushResult> {
+export async function pushThenPull(opts: PushOptions = {}): Promise<PushResult> {
   const r = await pushOnce(opts);
   if (r.status === 'done' && r.acked > 0) await pullOnce().catch(() => undefined);
   return r;

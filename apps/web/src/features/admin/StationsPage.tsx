@@ -26,7 +26,7 @@ export function StationsPage() {
   const q = useStations();
   const writes = useStationWrites();
   const [editing, setEditing] = useState<StationDto | 'new' | null>(null);
-  const del = useDeleteFlow<StationDto>(writes.remove, t('stations.deleted'));
+  const del = useDeleteFlow<StationDto>(writes.remove, 'stations.deleted');
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -91,7 +91,7 @@ export function StationsPage() {
                 id: editing.id,
                 body: { ...v, version: editing.version },
               });
-            toast.success(t(editing === 'new' ? 'stations.created' : 'stations.updated'));
+            toast.success({ key: editing === 'new' ? 'stations.created' : 'stations.updated' });
           }}
         />
       )}

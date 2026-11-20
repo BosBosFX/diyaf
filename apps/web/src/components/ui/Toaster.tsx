@@ -18,7 +18,11 @@ export function Toaster() {
             i.kind === 'success' ? 'bg-primary' : 'bg-danger'
           }`}
         >
-          <span className="flex-1">{i.message}</span>
+          <span className="flex-1">
+            {typeof i.message === 'function'
+              ? i.message(t)
+              : t(i.message.key, { ...i.message.params })}
+          </span>
           <button
             type="button"
             aria-label={t('common.close')}

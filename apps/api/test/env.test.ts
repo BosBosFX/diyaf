@@ -20,8 +20,13 @@ describe('env', () => {
         JWT_SECRET: 'dev-only-insecure-jwt-secret-change-me-0123456789',
       }),
     ).toThrow(/JWT_SECRET/);
-    expect(parseEnv({ ...base, NODE_ENV: 'production', COOKIE_SECURE: 'true' }).NODE_ENV).toBe(
-      'production',
-    );
+    expect(
+      parseEnv({
+        ...base,
+        NODE_ENV: 'production',
+        COOKIE_SECURE: 'true',
+        UPLOAD_DIR: '/data/uploads',
+      }).NODE_ENV,
+    ).toBe('production');
   });
 });

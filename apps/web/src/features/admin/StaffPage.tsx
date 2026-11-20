@@ -52,13 +52,13 @@ export function StaffPage() {
   const q = useStaff();
   const writes = useStaffWrites();
   const [editing, setEditing] = useState<StaffAdminDto | 'new' | null>(null);
-  const del = useDeleteFlow<StaffAdminDto>(writes.remove, t('staff.deleted'));
+  const del = useDeleteFlow<StaffAdminDto>(writes.remove, 'staff.deleted');
 
   const toggle = async (u: StaffAdminDto, isActive: boolean) => {
     try {
       await writes.update.mutateAsync({ id: u.id, body: { version: u.version, isActive } });
     } catch (err) {
-      toast.error(errorMessage(t, err));
+      toast.error((t) => errorMessage(t, err));
     }
   };
 
@@ -244,7 +244,7 @@ function StaffForm({ user, onClose }: { user?: StaffAdminDto; onClose: () => voi
         setErrors({});
         await writes.create.mutateAsync(p.data);
       }
-      toast.success(t(user ? 'staff.updated' : 'staff.created'));
+      toast.success({ key: user ? 'staff.updated' : 'staff.created' });
       onClose();
     } catch (err) {
       setSaveError(err);

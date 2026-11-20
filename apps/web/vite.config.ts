@@ -66,6 +66,21 @@ export default defineConfig(({ mode }) => {
         },
       }),
     ],
+    build: {
+      rollupOptions: {
+        output: {
+          // §14.8: keep third-party code out of the entry so the POS chunk stays small. React is
+          // its own long-lived chunk; the rest of node_modules shared by the entry is `vendor`.
+          manualChunks(id: string) {
+            if (!id.includes('node_modules')) return undefined;
+            if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'vendor-react';
+            // react-router + react-dom together would exceed the 500 kB chunk warning.
+            if (/node_modules\/react-router\//.test(id)) return 'vendor-router';
+            return 'vendor';
+          },
+        },
+      },
+    },
     server: {
       host: '0.0.0.0',
       port: Number(env.WEB_PORT || 5173),
