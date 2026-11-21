@@ -145,7 +145,7 @@ Decisions (user, 2026-11-20): new `docs-writer` agent; Arabic first + English ed
 - [x] M7.2 Accounting accuracy review of the business chapters vs the posting rules → M7.1 — `accounting-zatca-specialist`
 - [x] M7.3 In-app Help page → M7.0 — `frontend-dev`
 - [ ] M7.4 (deferred: later session) Guide screenshots (final UI) → M6.3, M7.1 — `qa-tester`
-- [~] M7.5 Review (done: no critical issues; fixes applied) + (accuracy, parity AR/EN, Help works offline) + one redeploy for M6 + M7 — `reviewer`, `devops`
+- [x] M7.5 Review (done: no critical issues; fixes applied) + (accuracy, parity AR/EN, Help works offline) + one redeploy for M6 + M7 — `reviewer`, `devops`
 
 ## M8: Cloud (later, on request)
 - [ ] ~~M6.1 Railway deploy~~ (moved into M5.5); M8 = custom domain, backups, monitoring later — `devops`
