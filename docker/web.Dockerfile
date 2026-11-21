@@ -10,7 +10,10 @@ RUN npm ci
 COPY tsconfig.base.json ./
 COPY packages/shared packages/shared
 COPY apps/web apps/web
-RUN npm run build -w @diyaf/web
+# In-app Help bundles the user guide at build time (§16, import.meta.glob of docs/guide).
+COPY docs/guide docs/guide
+RUN npm run build -w @diyaf/web \
+ && grep -rqs "VAT" /app/apps/web/dist/assets/ || (echo "Help guide missing from the build" >&2; exit 1)
 
 FROM caddy:2.11.9-alpine
 ENV PORT=8080
