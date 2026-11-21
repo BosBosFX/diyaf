@@ -167,6 +167,9 @@ export function CartPanel({
             <Badge tone="sand">{t(`pos.orders.status.${status}`)}</Badge>
           )}
           <KitchenStatus summary={kitchen} />
+          {lines.some((l) => l.kitchenStatus !== 'pending') && (
+            <Badge tone="green">{t('pos.cart.sent')}</Badge>
+          )}
           {editable && lines.length > 0 && (
             <Button
               variant="outline"
