@@ -15,6 +15,20 @@ await c.connect();
 await c.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
 await c.query(`CREATE DATABASE "${name}"`);
 await c.end();
-const env = { ...process.env, DATABASE_URL: E2E_DB_URL };
+// Pin the seed credentials to what the specs log in with (e2e/support: DEMO_* ?? SEED_* ?? default).
+// db:seed runs with --env-file-if-exists=../../.env; set variables win over that file, so a developer's
+// own SEED_* values in .env never leak into the isolated e2e DB.
+const pick = (k: string, fallback: string) =>
+  process.env[`DEMO_${k}`] ?? process.env[`SEED_${k}`] ?? fallback;
+const env = {
+  ...process.env,
+  DATABASE_URL: E2E_DB_URL,
+  SEED_OWNER_EMAIL: pick('OWNER_EMAIL', 'owner@diyaf.demo'),
+  SEED_OWNER_PASSWORD: pick('OWNER_PASSWORD', 'Diyaf@2026'),
+  SEED_MANAGER_PASSWORD: pick('MANAGER_PASSWORD', 'Manager@2026'),
+  SEED_MANAGER_PIN: pick('MANAGER_PIN', '2468'),
+  SEED_CASHIER_PIN: pick('CASHIER_PIN', '1234'),
+  SEED_KITCHEN_PIN: pick('KITCHEN_PIN', '5678'),
+};
 execFileSync('npm', ['run', 'db:migrate', '-w', '@diyaf/api'], { env, stdio: 'inherit' });
 execFileSync('npm', ['run', 'db:seed', '-w', '@diyaf/api'], { env, stdio: 'inherit' });

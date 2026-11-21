@@ -4,6 +4,7 @@ import { ImagePlaceholder } from '../../components/ui/ImagePlaceholder';
 import { ScrollFade } from '../../components/ui/ScrollFade';
 import { Amount } from '../../components/ui/Amount';
 import { Badge } from '../../components/ui/Badge';
+import { PrimaryAction } from '../../components/ui/Fab';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ListCard, ListCards } from '../../components/ui/ListCard';
@@ -111,9 +112,12 @@ export function ItemsPanel() {
             ))}
           </div>
         )}
-        <Button onClick={() => setEditing('new')} disabled={!!noCategories}>
-          {t('items.new')}
-        </Button>
+        <PrimaryAction
+          label={t('items.new')}
+          onClick={() => setEditing('new')}
+          disabled={!!noCategories}
+          hideOnPhone={!noCategories && items.data?.length === 0}
+        />
       </div>
 
       <LoadState

@@ -1,5 +1,13 @@
 import { GateBlockedContext } from '../../app/device-gate/blocked-context';
-import { createContext, useContext, useEffect, useId, useRef, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
@@ -10,6 +18,20 @@ import { useTranslation } from 'react-i18next';
  */
 const active = new Map<string, { parent: string | null; t: number }>();
 let clock = 0;
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((l) => l());
+
+/** True while any dialog or bottom sheet is open (the phone FAB hides itself). */
+export function useAnyDialogOpen(): boolean {
+  return useSyncExternalStore(
+    (cb) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+    () => active.size > 0,
+    () => false,
+  );
+}
 const ParentDialog = createContext<string | null>(null);
 
 function isAncestor(anc: string, of: string): boolean {
@@ -86,6 +108,7 @@ export function Dialog({
     if (!open || gateBlocked) return;
     const token = titleId;
     active.set(token, { parent, t: ++clock });
+    emit();
     panel.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (!isTop(token)) return;
@@ -117,6 +140,7 @@ export function Dialog({
     return () => {
       document.removeEventListener('keydown', onKey);
       active.delete(token);
+      emit();
     };
   }, [open, gateBlocked, titleId, parent]);
 

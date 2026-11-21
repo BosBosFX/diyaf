@@ -1,4 +1,5 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useCallback, useState, type CSSProperties, type ReactNode } from 'react';
+import { FabPresenceContext } from '../ui/fab-context';
 import { useBreakpoint } from '../../lib/breakpoints';
 import { ScrollArea } from '../ui/ScrollArea';
 
@@ -36,6 +37,11 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const bp = useBreakpoint();
+  const [fabs, setFabs] = useState(0);
+  const registerFab = useCallback(
+    (on: boolean) => setFabs((n) => Math.max(0, n + (on ? 1 : -1))),
+    [],
+  );
   const phone = bp === 'phone';
   const showTabBar = phone && !!bottomNav;
   const vars = {
@@ -62,9 +68,9 @@ export function AppShell({
           id="app-content"
           data-testid="app-content"
           resetKey={scrollKey}
-          className="flex-1 scroll-pt-4 scroll-pb-24"
+          className={`flex-1 scroll-pt-4 scroll-pb-24 ${fabs > 0 ? 'pb-24' : ''}`}
         >
-          {children}
+          <FabPresenceContext.Provider value={registerFab}>{children}</FabPresenceContext.Provider>
         </ScrollArea>
       </div>
       {showTabBar && <div className="shrink-0">{bottomNav}</div>}

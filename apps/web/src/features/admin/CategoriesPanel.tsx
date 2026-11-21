@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createCategoryBodySchema, updateCategoryBodySchema } from '@diyaf/shared';
+import { PrimaryAction } from '../../components/ui/Fab';
 import { Button } from '../../components/ui/Button';
 import { Dialog } from '../../components/ui/Dialog';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -57,8 +58,12 @@ export function CategoriesPanel() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex justify-end">
-        <Button onClick={() => setEditing('new')}>{t('categories.new')}</Button>
+      <div className="flex justify-end max-md:contents">
+        <PrimaryAction
+          label={t('categories.new')}
+          onClick={() => setEditing('new')}
+          hideOnPhone={q.data?.length === 0}
+        />
       </div>
       <LoadState isPending={q.isPending} error={q.error} onRetry={() => void q.refetch()} />
       {q.data && q.data.length === 0 && (

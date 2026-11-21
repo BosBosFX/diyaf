@@ -54,7 +54,11 @@ export function FloorPage() {
       <PageHeader
         title={t('pages.tables')}
         subtitle={t('floor.subtitle')}
-        actions={<Button onClick={() => setEditArea('new')}>{t('floor.newArea')}</Button>}
+        primaryAction={{
+          label: t('floor.newArea'),
+          onClick: () => setEditArea('new'),
+          hideOnPhone: areas.data?.length === 0,
+        }}
       />
       <LoadState
         isPending={areas.isPending || tables.isPending}

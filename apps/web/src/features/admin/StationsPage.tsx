@@ -34,7 +34,11 @@ export function StationsPage() {
       <PageHeader
         title={t('pages.stations')}
         subtitle={t('stations.subtitle')}
-        actions={<Button onClick={() => setEditing('new')}>{t('stations.new')}</Button>}
+        primaryAction={{
+          label: t('stations.new'),
+          onClick: () => setEditing('new'),
+          hideOnPhone: q.data?.length === 0,
+        }}
       />
       <LoadState isPending={q.isPending} error={q.error} onRetry={() => void q.refetch()} />
       {q.data && q.data.length === 0 && (

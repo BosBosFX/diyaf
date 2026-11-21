@@ -49,7 +49,11 @@ export function ModifiersPage() {
       <PageHeader
         title={t('pages.modifiers')}
         subtitle={t('modifiers.subtitle')}
-        actions={<Button onClick={() => setEditing('new')}>{t('modifiers.newGroup')}</Button>}
+        primaryAction={{
+          label: t('modifiers.newGroup'),
+          onClick: () => setEditing('new'),
+          hideOnPhone: q.data?.length === 0,
+        }}
       />
       <LoadState isPending={q.isPending} error={q.error} onRetry={() => void q.refetch()} />
       {q.data && q.data.length === 0 && (

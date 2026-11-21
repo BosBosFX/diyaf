@@ -83,11 +83,12 @@ export function ExpensesPage() {
       <PageHeader
         title={t('expenses.title')}
         subtitle={t('expenses.subtitle')}
-        actions={
-          <Button disabled={!meta.data} onClick={() => setCreating(true)}>
-            {t('expenses.new')}
-          </Button>
-        }
+        primaryAction={{
+          label: t('expenses.new'),
+          disabled: !meta.data,
+          onClick: () => setCreating(true),
+          hideOnPhone: !!q.data && items.length === 0 && !filtered,
+        }}
       />
       <div className="mb-4 flex flex-col gap-4 rounded-3xl border border-line bg-white p-4">
         {meta.data && (

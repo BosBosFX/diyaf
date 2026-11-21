@@ -1,14 +1,26 @@
 import type { ReactNode } from 'react';
+import { useBreakpoint } from '../../lib/breakpoints';
+import { PrimaryAction } from './Fab';
 
 export function PageHeader({
   title,
   subtitle,
   actions,
+  primaryAction,
 }: {
   title: string;
   subtitle?: string;
   actions?: ReactNode;
+  /** The page's create action: header button on tablet/desktop, FAB on phones. */
+  primaryAction?: {
+    label: string;
+    onClick: () => void;
+    disabled?: boolean;
+    hideOnPhone?: boolean;
+  };
 }) {
+  const phone = useBreakpoint() === 'phone';
+  const inHeader = !!actions || (!!primaryAction && !phone);
   return (
     <div className="mb-6 flex flex-wrap items-end gap-x-4 gap-y-3">
       <div className="min-w-0 flex-1 basis-56">
@@ -17,9 +29,11 @@ export function PageHeader({
         </h1>
         {subtitle && <p className="mt-1 text-ink-soft">{subtitle}</p>}
       </div>
-      {actions && (
+      {primaryAction && phone && <PrimaryAction {...primaryAction} />}
+      {inHeader && (
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3 max-sm:w-full max-sm:[&>*]:min-w-0 max-sm:[&>button]:flex-1">
           {actions}
+          {primaryAction && !phone && <PrimaryAction {...primaryAction} />}
         </div>
       )}
     </div>
