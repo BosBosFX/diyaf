@@ -354,7 +354,16 @@ function fakes(a: S) {
     f === null || t.stationId === null || t.stationId === f;
   const orderKitchenSummary: S['orderKitchenSummary'] = (lines) => {
     const sent = lines.filter((l) => l.sentAt !== null && l.kitchenStatus !== 'pending');
-    if (!sent.length) return { state: 'none', sentCount: 0, readyCount: 0, readyAt: null };
+    if (!sent.length) {
+      return {
+        state: 'none',
+        sentCount: 0,
+        readyCount: 0,
+        readyAt: null,
+        servedCount: 0,
+        servedAt: null,
+      };
+    }
     const state = deriveKdsTicketStatus(sent.map((l) => l.kitchenStatus as keyof typeof RANK));
     const ready = sent.filter((l) => l.kitchenStatus === 'ready');
     const readyAt =
@@ -364,7 +373,19 @@ function fakes(a: S) {
             null,
           )
         : null;
-    return { state, sentCount: sent.length, readyCount: ready.length, readyAt };
+    const served = ready.filter((l) => l.servedAt != null).map((l) => l.servedAt!);
+    const servedAt =
+      state === 'ready' && served.length === sent.length
+        ? served.reduce((m, x) => (x > m ? x : m))
+        : null;
+    return {
+      state,
+      sentCount: sent.length,
+      readyCount: ready.length,
+      readyAt,
+      servedCount: served.length,
+      servedAt,
+    };
   };
 
   return {

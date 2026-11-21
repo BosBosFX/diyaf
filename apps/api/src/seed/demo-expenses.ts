@@ -6,6 +6,8 @@ import { postEvent } from '../services/posting';
 
 type DemoExpense = {
   key: string;
+  /** Fixed offset in days before today (X5 history purchases); default: the first six, max(month start, today - i). */
+  daysAgo?: number;
   description: string;
   total: number;
   vatIncluded: boolean;
@@ -60,10 +62,21 @@ const DEMO_EXPENSES: DemoExpense[] = [
     vatIncluded: true,
     paidFrom: 'bank',
   },
+  // M6 X5 (#134): cash food purchases through the history period, so petty cash stays plausible.
+  ...[7, 14, 21].map((daysAgo): DemoExpense => ({
+    key: 'exp_food_purchases',
+    daysAgo,
+    description: 'مشتريات مواد غذائية',
+    total: 230_000,
+    vatIncluded: true,
+    paidFrom: 'cash',
+    supplierName: 'مؤسسة الخير للمواد الغذائية',
+    supplierVatNumber: '310000000000003',
+  })),
 ];
 
 /**
- * Six demo expenses (§13.4, decision #108), only when the tenant has NO expense rows at all
+ * Nine demo expenses (§13.4, decision #108), only when the tenant has NO expense rows at all
  * (live or deleted). Goes through the same amounts and posting path as the API. The chart of
  * accounts must already be seeded. Returns how many were created.
  */
@@ -96,14 +109,14 @@ export async function seedDemoExpenses(
   for (const [i, d] of DEMO_EXPENSES.entries()) {
     const accountId = idByKey.get(d.key);
     if (!accountId) throw new Error(`demo expenses: account ${d.key} missing`);
-    const dated = addDaysToBusinessDate(o.today, -i);
+    const dated = addDaysToBusinessDate(o.today, d.daysAgo ? -d.daysAgo : -i);
     const id = newId();
     const amounts = computeExpenseAmounts(d.total, d.vatIncluded);
     await tx.insert(expenses).values({
       id,
       tenantId: o.tenantId,
       branchId: o.branchId,
-      expenseDate: dated < monthStart ? monthStart : dated,
+      expenseDate: d.daysAgo || dated >= monthStart ? dated : monthStart,
       accountId,
       description: d.description,
       total: amounts.total,

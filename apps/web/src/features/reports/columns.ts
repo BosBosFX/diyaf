@@ -41,6 +41,17 @@ export interface ModelCtx {
 const pick = (lang: string, x: { nameAr: string; nameEn: string }) =>
   lang === 'ar' ? x.nameAr : x.nameEn;
 
+/** Columns whose values must stay on one line (P2-20): dates, codes, references, sources. */
+const NOWRAP_KEYS: ReadonlySet<string> = new Set([
+  'date',
+  'branch',
+  'source',
+  'ref',
+  'accountCode',
+  'method',
+  'type',
+]);
+
 function cols(
   t: TFunction,
   spec: readonly string[],
@@ -51,6 +62,7 @@ function cols(
     key,
     label: t(`reports.cols.${key}`),
     numeric: i >= numericFrom,
+    nowrap: i >= numericFrom || NOWRAP_KEYS.has(key),
     ...extra[key],
   }));
 }
@@ -89,7 +101,11 @@ function salesSummary(r: SalesSummaryReport, { t }: ModelCtx): ReportModel {
       1,
     ),
     rows: [
-      ...r.days.map((d) => row([date(d.businessDate), ...figures(d)])),
+      ...r.days.map((d) =>
+        row([date(d.businessDate), ...figures(d)], {
+          muted: d.invoiceCount === 0 && d.refundCount === 0,
+        }),
+      ),
       row([text(t('reports.total')), ...figures(r.totals)], { strong: true }),
     ],
   };
@@ -243,6 +259,7 @@ function vatReturn(r: VatReturnReport, { t }: ModelCtx): ReportModel {
   const lbl = (key: string, count?: number) =>
     text(count === undefined ? t(`reports.vat.${key}`) : t(`reports.vat.${key}`, { count }));
   const blank = text('');
+  const credit = r.netVatDue < 0;
   const sections: Section[] = [
     {
       title: t('reports.vat.outputSection'),
@@ -276,9 +293,16 @@ function vatReturn(r: VatReturnReport, { t }: ModelCtx): ReportModel {
       ],
     },
     {
-      title: t('reports.vat.dueSection'),
+      // A negative balance is a credit that carries forward unless a refund is claimed, so it is
+      // not worded as "due" or "refundable" (accounting specialist, P2-18).
+      title: t(credit ? 'reports.vat.balanceSection' : 'reports.vat.dueSection'),
       columns,
-      rows: [row([lbl('netVatDue'), blank, money(r.netVatDue)], { strong: true })],
+      rows: [
+        row([lbl(credit ? 'netVatCredit' : 'netVatDue'), blank, money(r.netVatDue, credit)], {
+          strong: true,
+          badge: credit ? t('reports.vat.inYourFavour') : undefined,
+        }),
+      ],
     },
   ];
   const n = r.sales.count + r.creditNotes.count + r.purchases.count + r.nonVatPurchases.count;
@@ -404,6 +428,11 @@ function profitLoss(r: ProfitLossReport, { t, lang }: ModelCtx): ReportModel {
     rows.map((a) => row([text(`${a.code} ${pick(lang, a)}`), money(a.amount)]));
   const total = (key: string, v: number): Row =>
     row([text(t(`reports.pnl.${key}`)), money(v)], { strong: true });
+  // Negative profit is a loss: own label, magnitude in the danger colour (P2-18).
+  const result = (profitKey: string, lossKey: string, v: number): Row =>
+    v < 0
+      ? row([text(t(`reports.pnl.${lossKey}`)), money(v, true)], { strong: true, tone: 'danger' })
+      : total(profitKey, v);
   const sections: Section[] = [
     {
       title: t('reports.pnl.revenue'),
@@ -416,9 +445,11 @@ function profitLoss(r: ProfitLossReport, { t, lang }: ModelCtx): ReportModel {
       rows: [...accounts(r.costOfSales), total('totalCostOfSales', r.totalCostOfSales)],
     },
     {
-      title: t('reports.pnl.grossProfitSection'),
+      title: t(
+        r.grossProfit < 0 ? 'reports.pnl.grossLossSection' : 'reports.pnl.grossProfitSection',
+      ),
       columns,
-      rows: [total('grossProfit', r.grossProfit)],
+      rows: [result('grossProfit', 'grossLoss', r.grossProfit)],
     },
     {
       title: t('reports.pnl.operatingExpenses'),
@@ -433,7 +464,11 @@ function profitLoss(r: ProfitLossReport, { t, lang }: ModelCtx): ReportModel {
       columns,
       rows: [...accounts(r.otherExpenses), total('totalOtherExpenses', r.totalOtherExpenses)],
     },
-    { title: t('reports.pnl.netProfitSection'), columns, rows: [total('netProfit', r.netProfit)] },
+    {
+      title: t(r.netProfit < 0 ? 'reports.pnl.netLossSection' : 'reports.pnl.netProfitSection'),
+      columns,
+      rows: [result('netProfit', 'netLoss', r.netProfit)],
+    },
   ];
   const any =
     [...r.revenue, ...r.costOfSales, ...r.operatingExpenses, ...r.otherExpenses].some(

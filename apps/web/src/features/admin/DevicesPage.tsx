@@ -7,7 +7,11 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Table, Td, Th, Tr } from '../../components/ui/Table';
 import { Button } from '../../components/ui/Button';
-import { formatDateTime } from '../../lib/format';
+import { ListCard, ListCards } from '../../components/ui/ListCard';
+import { DateTime } from '../../components/ui/DateTime';
+import { useBreakpoint } from '../../lib/breakpoints';
+import { formatDateTimeText } from '../../lib/format';
+import { isDemoHistoryDeviceCode } from '@diyaf/shared';
 import { errorMessage } from '../../lib/errors';
 import type { DeviceAdminDto } from '../../lib/types';
 import { toast } from '../../stores/toast-store';
@@ -31,7 +35,7 @@ function revokeWarning(
     parts.push(
       t('devices.pendingWarning', {
         count: d.pendingOps ?? 0,
-        at: d.pendingReportedAt ? formatDateTime(d.pendingReportedAt, lang) : '—',
+        at: d.pendingReportedAt ? formatDateTimeText(d.pendingReportedAt, lang) : '—',
       }),
     );
   }
@@ -48,6 +52,7 @@ function revokeWarning(
 export function DevicesPage() {
   const { t, i18n } = useTranslation();
   const nameOf = useName();
+  const phone = useBreakpoint() === 'phone';
   const q = useDevices();
   const stations = useStations();
   const revoke = useRevokeDevice();
@@ -96,7 +101,51 @@ export function DevicesPage() {
           }
         />
       )}
-      {q.data && q.data.length > 0 && (
+      {q.data && q.data.length > 0 && phone && (
+        <ListCards ariaLabel={t('pages.devices')}>
+          {q.data.map((d) => (
+            <ListCard
+              key={d.id}
+              title={d.name}
+              subtitle={
+                <>
+                  <bdi dir="ltr" className="font-bold text-primary">
+                    {d.code}
+                  </bdi>{' '}
+                  · {stationName(d.stationId)} ·{' '}
+                  {d.lastSeenAt ? <DateTime iso={d.lastSeenAt} /> : t('devices.never')}
+                </>
+              }
+              badges={
+                <>
+                  <Badge tone="sand">{t(`device.${d.type}`)}</Badge>
+                  <Badge tone={d.revokedAt ? 'danger' : 'green'}>
+                    {t(d.revokedAt ? 'devices.revokedBadge' : 'devices.activeBadge')}
+                  </Badge>
+                  {isDemoHistoryDeviceCode(d.code) && (
+                    <Badge tone="sand">{t('devices.demoHistory')}</Badge>
+                  )}
+                </>
+              }
+              actions={
+                !d.revokedAt && (
+                  <Button
+                    variant="danger-ghost"
+                    aria-label={t('devices.revokeFor', { name: d.name })}
+                    onClick={() => {
+                      setError(null);
+                      setTarget(d);
+                    }}
+                  >
+                    {t('devices.revoke')}
+                  </Button>
+                )
+              }
+            />
+          ))}
+        </ListCards>
+      )}
+      {q.data && q.data.length > 0 && !phone && (
         <Table>
           <thead>
             <tr>
@@ -125,20 +174,24 @@ export function DevicesPage() {
                 </Td>
                 <Td>{stationName(d.stationId)}</Td>
                 <Td className="text-sm text-ink-soft">
-                  {d.lastSeenAt ? formatDateTime(d.lastSeenAt, i18n.language) : t('devices.never')}
+                  {d.lastSeenAt ? <DateTime iso={d.lastSeenAt} /> : t('devices.never')}
                 </Td>
                 <Td>
-                  <Badge tone={d.revokedAt ? 'danger' : 'green'}>
-                    {t(d.revokedAt ? 'devices.revokedBadge' : 'devices.activeBadge')}
-                  </Badge>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone={d.revokedAt ? 'danger' : 'green'}>
+                      {t(d.revokedAt ? 'devices.revokedBadge' : 'devices.activeBadge')}
+                    </Badge>
+                    {isDemoHistoryDeviceCode(d.code) && (
+                      <Badge tone="sand">{t('devices.demoHistory')}</Badge>
+                    )}
+                  </div>
                 </Td>
                 <Td>
                   {!d.revokedAt && (
                     <div className="flex justify-end">
                       <Button
-                        variant="ghost"
-                        className="px-4 text-danger active:bg-danger/10"
-                        aria-label={`${t('devices.revoke')}: ${d.name}`}
+                        variant="danger-ghost"
+                        aria-label={t('devices.revokeFor', { name: d.name })}
                         onClick={() => {
                           setError(null);
                           setTarget(d);

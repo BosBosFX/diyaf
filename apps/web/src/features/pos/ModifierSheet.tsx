@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import {
   MAX_LINE_QTY,
   NOTE_MAX,
+  formatHalalas,
+  computeLineBase,
   defaultModifierSelection,
   modifierSelectionIssues,
   type ItemDto,
@@ -49,6 +51,25 @@ export function ModifierSheet({
   const editing = initialSelected !== undefined;
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState('');
+
+  // Live line total (P2-06): shared line math, never summed here.
+  const lineTotal = useMemo(() => {
+    const mods = groups
+      .flatMap((g) => g.modifiers)
+      .filter((m) => selected.includes(m.id))
+      .map((m) => ({ priceDelta: m.priceDelta, qty: 1 }));
+    try {
+      return computeLineBase({
+        qty,
+        unitPrice: item.price,
+        modifiers: mods as never,
+        discountType: null,
+        discountValue: null,
+      }).gross;
+    } catch {
+      return null;
+    }
+  }, [groups, selected, qty, item.price]);
 
   const issues = useMemo(() => modifierSelectionIssues(groups, selected), [groups, selected]);
   const issueGroups = new Set(issues.map((i) => i.groupId));
@@ -105,7 +126,19 @@ export function ModifierSheet({
               })
             }
           >
-            {editing ? t('pos.modifiers.saveOptions') : t('pos.modifiers.add')}
+            {editing ? (
+              t('pos.modifiers.saveOptions')
+            ) : (
+              <>
+                {t('pos.modifiers.add')}
+                {lineTotal !== null && (
+                  <>
+                    {' · '}
+                    <Amount halalas={lineTotal} />
+                  </>
+                )}
+              </>
+            )}
           </Button>
         </>
       }
@@ -137,7 +170,7 @@ export function ModifierSheet({
                       aria-checked={on}
                       disabled={blocked}
                       onClick={() => toggle(g, m.id)}
-                      className={`flex min-h-14 items-center justify-between gap-2 rounded-2xl border-2 px-4 py-2 text-start text-lg disabled:opacity-40 ${
+                      className={`flex min-h-14 items-center gap-3 rounded-2xl border-2 px-4 py-2 text-start text-lg disabled:opacity-40 ${
                         on
                           ? 'border-primary bg-primary-soft font-bold text-primary-dark'
                           : invalid
@@ -145,12 +178,36 @@ export function ModifierSheet({
                             : 'border-line bg-white active:bg-primary-soft'
                       }`}
                     >
-                      <span>{nameOf(m)}</span>
+                      <span
+                        aria-hidden
+                        data-indicator={g.selection === 'single' ? 'radio' : 'check'}
+                        className={`grid size-6 shrink-0 place-items-center border-2 ${
+                          g.selection === 'single' ? 'rounded-full' : 'rounded-md'
+                        } ${on ? 'border-primary bg-primary text-white' : 'border-ink-soft/60 bg-white'}`}
+                      >
+                        {on &&
+                          (g.selection === 'single' ? (
+                            <span className="size-2 rounded-full bg-white" />
+                          ) : (
+                            <svg
+                              viewBox="0 0 16 16"
+                              className="size-4"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2.5"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="M3 8.5l3.2 3L13 4.5" />
+                            </svg>
+                          ))}
+                      </span>
+                      <span className="min-w-0 flex-1">{nameOf(m)}</span>
                       {m.priceDelta !== 0 && (
-                        <span className="text-base text-ink-soft">
+                        <bdi dir="ltr" className="shrink-0 text-base tabular-nums text-ink-soft">
                           {m.priceDelta > 0 ? '+' : ''}
-                          <Amount halalas={m.priceDelta} />
-                        </span>
+                          {formatHalalas(m.priceDelta, { locale: 'en' })}
+                        </bdi>
                       )}
                     </button>
                   );

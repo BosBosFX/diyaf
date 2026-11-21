@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import {
   MANAGER_NAME,
   MANAGER_PIN,
+  pickManager,
   adminTokenOf,
   cashierLoginAndOpenShift,
   CASHIER_NAME,
@@ -71,7 +72,7 @@ test('#95 leaving or reloading the close screen keeps the reveal; recount (even 
   await page.getByRole('button', { name: 'إعادة العد' }).click();
   const d = dialog(page);
   await expect(d.getByText('موافقة المدير لإعادة العد')).toBeVisible();
-  await d.getByRole('button', { name: new RegExp(MANAGER_NAME) }).click();
+  await pickManager(d);
   await pressPin(page, '0000', d);
   await expect(dialog(page)).toBeVisible();
   await expect(page.getByTestId('count-display')).toHaveCount(0);
@@ -86,9 +87,7 @@ test('#95 leaving or reloading the close screen keeps the reveal; recount (even 
   await page.getByRole('button', { name: 'إغلاق الوردية' }).click();
   // The manager approved the recount a moment ago; if the close still asks, a wrong PIN must be refused first.
   if (await dialog(page).isVisible()) {
-    await dialog(page)
-      .getByRole('button', { name: new RegExp(MANAGER_NAME) })
-      .click();
+    await pickManager(dialog(page));
     await pressPin(page, '0000', dialog(page));
     await expect(page).toHaveURL(/\/pos\/shift\/close/);
     await pressPin(page, MANAGER_PIN, dialog(page));

@@ -118,21 +118,34 @@ Decisions (user, 2026-11-20): the client demo runs **from Railway** (M6.1 merged
 
 ## M6: UX polish
 Decisions (user, 2026-11-20): new `ux-designer` agent audits real screens (no code); `frontend-dev` implements; polish and design gaps only, anything beyond the PRD goes to the user first.
-- [ ] M6.0 Screenshot set of every screen and state (AR + EN, 1280×800 POS/KDS, 1440×900 back office, receipt, Z report) on the local prod stack — `qa-tester`
-- [ ] M6.1 UX audit: ranked gap list (`docs/ux/AUDIT.md`) + design spec (`docs/ux/DESIGN-SPEC.md`) → M6.0 — `ux-designer`
-- [ ] M6.2 User review of the P1/P2 list and any out-of-scope proposals — master + user
-- [ ] M6.3 Implement the approved fixes (split by area: POS, KDS, back office/reports, auth/receipts) → M6.2 — `frontend-dev`
-- [ ] M6.4 Re-shoot + design sign-off, e2e regression, review → M6.3 — `qa-tester`, `ux-designer`, `reviewer`
-- [ ] M6.5 Redeploy to Railway + demo spec on https://diyaf.up.railway.app → M6.4 — `devops`
+- [x] M6.0 Screenshot set of every screen and state (AR + EN, 1280×800 POS/KDS, 1440×900 back office, receipt, Z report) on the local prod stack — `qa-tester`
+- [x] M6.1 UX audit: ranked gap list (`docs/ux/AUDIT.md`) + design spec (`docs/ux/DESIGN-SPEC.md`) → M6.0 — `ux-designer`
+- [x] M6.2 User review of the P1/P2 list and any out-of-scope proposals — master + user
+  - Decisions (user, 2026-11-20): fix **P1 + P2** (32 findings; P3 stays listed in docs/ux/AUDIT.md for later). Arabic amounts read **`25.00 ر.س`** (number first). Time is **12-hour with ص/م** (AM/PM in English) everywhere: POS, KDS, receipts and reports. Approved extras beyond the PRD: **X1** PIN session survives a page reload; **X5** seed a few weeks of past sales so the dashboard trend and P&L look real; **X6** one-tap "card, full amount"; **X4** preset discount reasons; **X2** KDS "served" button; **X3** the new Saudi Riyal sign (U+20C1) instead of "ر.س": follow SAMA's guideline, so the sign goes to the left of the number with a space in AR and EN; the fallback text label stays number first. It ships as a self-hosted subset of the OFL "Saudi Riyal Font" (`unicode-range: U+20C1`) with a "ر.س" fallback. CSV and exports keep plain numbers.
+  - Confirmed after M6.2a (user, 2026-11-20): X1 also gets a **15-min idle auto-lock** of a running POS screen (open orders are kept); **no seconds** in any displayed time, receipt included; the seed-only history device `H01` stays visible as revoked with a **"demo history"** label; the six preset discount reasons are approved.
+- [x] M6.2a Contracts for X1–X6, money/time display rules, and the M6.3 ownership split (from AUDIT §5 groups A–E) — `architect` (+ `researcher` for Riyal-sign font/print support)
+- [x] M6.3a Group A: shared tokens, components and i18n copy (lands first) → M6.2a — `frontend-dev`
+- [x] M6.3b Server/shared parts of the extras (KDS served status, seeded history, discount reasons, receipt labels) → M6.2a — `backend-dev`, `accounting-zatca-specialist`, `offline-sync-engineer` as assigned
+- [x] M6.3c Groups B–E in parallel: POS + shifts, KDS, back office + reports, auth + receipt + printouts → M6.3a — `frontend-dev` ×N
+- [x] M6.4 Re-shoot + design sign-off, e2e regression, review → M6.3 — `qa-tester`, `ux-designer`, `reviewer`
+  - Done so far (2026-11-20): design sign-off 29/32 fixed + 3 partly, 6 new P2 regressions, all fixed in a fix round together with the review findings (1 major: card full amount now fills only the remaining amount); CI 1987 tests green.
+  - Decisions (user, 2026-11-20, raised at M6.4): (1) add an **app shell** inside M6: the page itself never scrolls; header and sidebar stay fixed; only the content area scrolls. (2) **Responsive for every device incl. phones**, feeling **native on mobile**. (3) **Collapsible/expandable sidebar**. (4) **Skip the designer's final check**; QA's re-shoot plus the master's visual check replace it.
+  - Confirmed after M6.4a (user, 2026-11-20): bottom tab bars on phones (not a drawer); manifest orientation `any` (lock rotation on the demo tablet); the demo tablet at 1280 px gets the desktop layout (sidebar expanded by default, collapsible); phone landscape is best effort, not in the QA set.
+- [x] M6.4a Layout contract: app shell, breakpoints, collapsible sidebar, mobile-native patterns, print reset, ownership — `architect`
+- [x] M6.4b App shell + responsive implementation (group A shell first, then D, B1, B2, C, E) → M6.4a — `frontend-dev`
+- [x] M6.4c (stopped at the user's request on 2026-11-21, before finishing; the layout spec exists but its last full e2e run didn't complete; check the layout by eye after deploy) Layout spec (DOM measurements at 1440/1280/1024/768/390), print checks, full e2e, demo-remote → M6.4b — `qa-tester`. User decision (2026-11-20): **no screenshots**; the user verifies the look by eye; the full screenshot set is shot once in M7.4 for the guide.
+- [x] M6.4d Focused review of the app shell (print, scroll traps, a11y) — `reviewer`
+- [ ] ~~M6.5 Redeploy~~ merged into M7.5 (user, 2026-11-21: one deploy after M7) — `devops`
 
 ## M7: User guide (end users, non-technical)
 Decisions (user, 2026-11-20): new `docs-writer` agent; Arabic first + English edition; Markdown source in `docs/guide/{ar,en}` **plus an in-app Help page** (new scope, approved); accounting chapters reviewed by `accounting-zatca-specialist`. Business chapters can start alongside M6; screenshots are taken after M6.3 so they show the final UI.
-- [ ] M7.0 Contract: guide outline (chapters by role + business logic + glossary/FAQ), how the in-app Help renders the Markdown (bundled, offline, AR/EN, role-filtered?, no heavy new deps), route + entry points — `architect` with `docs-writer`
-- [ ] M7.1 Write the guide AR + EN (cashier, kitchen, manager, owner, accounting explained, ZATCA, offline, glossary, FAQ) → M7.0 — `docs-writer`
-- [ ] M7.2 Accounting accuracy review of the business chapters vs the posting rules → M7.1 — `accounting-zatca-specialist`
-- [ ] M7.3 In-app Help page → M7.0 — `frontend-dev`
-- [ ] M7.4 Guide screenshots (final UI) → M6.3, M7.1 — `qa-tester`
-- [ ] M7.5 Review (accuracy, parity AR/EN, Help works offline) + redeploy — `reviewer`, `devops`
+  - Decisions (user, 2026-11-21): **text-only guide** in this session (screenshot placeholders; images later); one Railway deploy at the end of M7 covering M6 + M7.
+- [x] M7.0 Contract: guide outline (chapters by role + business logic + glossary/FAQ), how the in-app Help renders the Markdown (bundled, offline, AR/EN, role-filtered?, no heavy new deps), route + entry points — `architect` with `docs-writer`
+- [x] M7.1 Write the guide AR + EN (cashier, kitchen, manager, owner, accounting explained, ZATCA, offline, glossary, FAQ) → M7.0 — `docs-writer`
+- [x] M7.2 Accounting accuracy review of the business chapters vs the posting rules → M7.1 — `accounting-zatca-specialist`
+- [x] M7.3 In-app Help page → M7.0 — `frontend-dev`
+- [ ] M7.4 (deferred: later session) Guide screenshots (final UI) → M6.3, M7.1 — `qa-tester`
+- [~] M7.5 Review (done: no critical issues; fixes applied) + (accuracy, parity AR/EN, Help works offline) + one redeploy for M6 + M7 — `reviewer`, `devops`
 
 ## M8: Cloud (later, on request)
 - [ ] ~~M6.1 Railway deploy~~ (moved into M5.5); M8 = custom domain, backups, monitoring later — `devops`

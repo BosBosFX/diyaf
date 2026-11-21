@@ -17,6 +17,7 @@ import type {
 import { db, type CloseReveal } from '../dexie';
 import { enqueueOp } from '../../sync/outbox';
 import { requestPush } from '../../sync/push';
+import { trackRepoMutations } from './busy';
 import {
   SalesError,
   findOpenShift,
@@ -445,3 +446,6 @@ export const shiftRepo = {
     return buildReport(s, await deviceCodeFor(s), 'x', nowIso());
   },
 };
+
+// M6 X1 (#136): the idle auto-lock waits for these writes to settle (busy.ts whenRepoIdle).
+trackRepoMutations(shiftRepo, ['addCashMovement', 'previewClose', 'closeShift']);

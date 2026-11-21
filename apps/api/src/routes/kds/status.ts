@@ -62,7 +62,11 @@ export async function changeTicketStatus(
 
     // 3. ticket lines
     const ticketLines = await tx
-      .select({ id: orderLines.id, kitchenStatus: orderLines.kitchenStatus })
+      .select({
+        id: orderLines.id,
+        kitchenStatus: orderLines.kitchenStatus,
+        servedAt: orderLines.servedAt,
+      })
       .from(orderLines)
       .where(
         and(
@@ -78,16 +82,24 @@ export async function changeTicketStatus(
     const scope = ticketLines.filter((l) => !wanted || wanted.has(l.id));
 
     // 4. forward-only, idempotent by target
-    const from = status === 'preparing' ? ['new'] : ['new', 'preparing'];
-    const changedLineIds = scope.filter((l) => from.includes(l.kitchenStatus)).map((l) => l.id);
+    // 'served' (#130) only touches lines already ready and not yet served (no implicit ready).
+    const from =
+      status === 'preparing' ? ['new'] : status === 'ready' ? ['new', 'preparing'] : ['ready'];
+    const changedLineIds = scope
+      .filter((l) => from.includes(l.kitchenStatus) && (status !== 'served' || l.servedAt === null))
+      .map((l) => l.id);
     if (changedLineIds.length > 0) {
       const now = new Date();
       // 5. line bookkeeping only: never orders.version, no change_seq
       await tx
         .update(orderLines)
         .set({
-          kitchenStatus: status,
-          ...(status === 'preparing' ? { preparingAt: now } : { readyAt: now }),
+          ...(status === 'served'
+            ? { servedAt: now }
+            : {
+                kitchenStatus: status,
+                ...(status === 'preparing' ? { preparingAt: now } : { readyAt: now }),
+              }),
           updatedAt: now,
           version: sql`${orderLines.version} + 1`,
         })
@@ -96,6 +108,7 @@ export async function changeTicketStatus(
             eq(orderLines.tenantId, dev.tenantId),
             inArray(orderLines.id, changedLineIds),
             inArray(orderLines.kitchenStatus, from),
+            ...(status === 'served' ? [isNull(orderLines.servedAt)] : []),
           ),
         );
     }

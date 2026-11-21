@@ -1,29 +1,46 @@
 import { useEffect } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Logo } from '../../components/Logo';
 import { LangToggle } from '../../components/LangToggle';
+import { HelpButton } from '../help/HelpButton';
+import { AppShell } from '../../components/layout/AppShell';
+import { BottomTabBar } from '../../components/layout/BottomTabBar';
+import type { NavItem } from '../../components/layout/Sidebar';
+import { Icon } from '../../components/ui/icons';
 import { Toaster } from '../../components/ui/Toaster';
+import { useBreakpoint } from '../../lib/breakpoints';
 import { useKitchenFeed, subscribeKitchenReady } from '../../sync/kitchen-feed';
 import { toast } from '../../stores/toast-store';
 import { useAuthStore } from '../../stores/auth-store';
 import { useDeviceStore } from '../../stores/device-store';
+import { useSyncStatus } from '../../sync/status';
 import { SyncPill } from './SyncPill';
 
 const NAV = [
-  { to: '/pos', key: 'sell', end: true },
-  { to: '/pos/tables', key: 'tables' },
-  { to: '/pos/orders', key: 'orders' },
-  { to: '/pos/sales', key: 'sales' },
-  { to: '/pos/shift', key: 'shift' },
+  { to: '/pos', key: 'sell', icon: 'sell', end: true },
+  { to: '/pos/tables', key: 'tables', icon: 'tables' },
+  { to: '/pos/orders', key: 'orders', icon: 'orders' },
+  { to: '/pos/sales', key: 'sales', icon: 'sales' },
+  { to: '/pos/shift', key: 'shift', icon: 'shift' },
 ] as const;
 
-/** POS shell (ARCHITECTURE §11.1): device, cashier, sync pill, nav, language, lock. */
+/** Focused flows with their own Back/Cancel: no phone tab bar (ARCHITECTURE 15.8.8). */
+const FOCUSED = [/^\/pos\/pay(\/|$)/, /^\/pos\/shift\/(open|close)(\/|$)/];
+
+/**
+ * POS shell on `AppShell` (ARCHITECTURE 15.8.8): fixed primary header, the offline strip as banner,
+ * one scroll region for the page, the phone bottom tab bar. Sub-pages render in `<Outlet />`.
+ */
 export function PosLayout() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const bp = useBreakpoint();
+  const phone = bp === 'phone';
   const user = useAuthStore((s) => s.user);
   const device = useDeviceStore((s) => s.info);
+  const online = useSyncStatus((s) => s.online);
   useKitchenFeed();
   useEffect(
     () =>
@@ -40,53 +57,122 @@ export function PosLayout() {
     void navigate('/pin', { replace: true });
   };
 
-  return (
-    <div className="flex h-dvh flex-col bg-ivory">
-      <header className="flex min-h-16 shrink-0 items-center gap-3 bg-primary px-4 text-white">
-        <Logo size={36} />
-        <div className="shrink-0 whitespace-nowrap leading-tight">
-          <div className="text-lg font-bold">{name}</div>
-          <div className="text-sm text-white/80">
-            {t(`roles.${user?.role ?? 'cashier'}`)}
-            {device && (
-              <>
-                {' · '}
-                <bdi dir="ltr">{device.code}</bdi>
-              </>
-            )}
-          </div>
+  const items: NavItem[] = NAV.map((n) => ({
+    to: n.to,
+    label: t(`pos.nav.${n.key}`),
+    icon: n.icon,
+    end: 'end' in n ? n.end : undefined,
+  }));
+  const hideTabs = FOCUSED.some((re) => re.test(pathname));
+
+  const header = phone ? (
+    <>
+      <Logo size={32} />
+      <div className="min-w-0 flex-1 leading-tight">
+        <div className="truncate text-base font-bold">{name}</div>
+        {device && (
+          <bdi dir="ltr" className="text-sm text-white/80">
+            {device.code}
+          </bdi>
+        )}
+      </div>
+      <SyncPill compact />
+      <HelpButton className="border border-white/40 bg-white/15 text-white active:bg-white/30" />
+      <LangToggle tone="onPrimary" />
+      <button
+        type="button"
+        aria-label={t('pos.lock')}
+        onClick={lock}
+        className="grid size-12 shrink-0 place-items-center rounded-2xl border border-white/40 bg-white/15 text-white active:bg-white/30"
+      >
+        <Icon name="lock" />
+      </button>
+    </>
+  ) : (
+    <>
+      <Logo size={36} />
+      <div className="max-w-40 shrink-0 leading-tight lg:max-w-none lg:whitespace-nowrap">
+        <div className="truncate text-lg font-bold">{name}</div>
+        <div className="hidden text-sm text-white/80 lg:block">
+          {t(`roles.${user?.role ?? 'cashier'}`)}
+          {device && (
+            <>
+              {' · '}
+              <bdi dir="ltr">{device.code}</bdi>
+            </>
+          )}
         </div>
-        <nav className="ms-4 flex gap-1" aria-label={t('pos.nav.label')}>
-          {NAV.map((n) => (
-            <NavLink
-              key={n.key}
-              to={n.to}
-              end={'end' in n ? n.end : false}
-              className={({ isActive }) =>
-                `flex min-h-12 items-center rounded-2xl px-4 text-lg font-medium ${
-                  isActive ? 'bg-white text-primary' : 'text-white active:bg-white/20'
-                }`
-              }
-            >
-              {t(`pos.nav.${n.key}`)}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="flex-1" />
+      </div>
+      <nav
+        className="ms-2 flex min-w-0 flex-1 gap-1 overflow-x-auto lg:ms-4"
+        aria-label={t('pos.nav.label')}
+      >
+        {NAV.map((n) => (
+          <NavLink
+            key={n.key}
+            to={n.to}
+            end={'end' in n ? n.end : false}
+            className={({ isActive }) =>
+              `flex min-h-12 shrink-0 select-none items-center whitespace-nowrap rounded-2xl px-4 text-lg font-medium ${
+                isActive ? 'bg-white text-primary' : 'text-white active:bg-white/20'
+              }`
+            }
+          >
+            {t(`pos.nav.${n.key}`)}
+          </NavLink>
+        ))}
+      </nav>
+      <div className="flex shrink-0 items-center gap-3">
         <SyncPill />
-        <LangToggle className="text-ink" />
+        <HelpButton className="border border-white/40 bg-white/15 text-white active:bg-white/30" />
+        <LangToggle tone="onPrimary" />
         <button
           type="button"
           onClick={lock}
-          className="min-h-12 shrink-0 rounded-2xl bg-white/15 px-4 text-lg font-medium text-white active:bg-white/30"
+          className="min-h-12 shrink-0 rounded-2xl border border-white/40 bg-white/15 px-4 text-lg font-bold text-white active:bg-white/30"
         >
           {t('pos.lock')}
         </button>
-      </header>
-      <main className="min-h-0 flex-1">
-        <Outlet />
-      </main>
-      <Toaster />
+      </div>
+    </>
+  );
+
+  const banner = !online ? (
+    <div
+      role="status"
+      data-testid="offline-banner"
+      className="flex min-h-10 items-center gap-2 bg-sand-soft px-4 py-1 text-base text-ink"
+    >
+      <svg
+        aria-hidden
+        viewBox="0 0 24 24"
+        className="size-5 shrink-0"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M3 3l18 18" />
+        <path d="M7 18h10a4 4 0 0 0 1.6-7.67A6 6 0 0 0 9.3 7.3" />
+        <path d="M5.5 10.2A4.5 4.5 0 0 0 7 18" />
+      </svg>
+      <span>{t('pos.offline.banner')}</span>
     </div>
+  ) : null;
+
+  return (
+    <>
+      <AppShell
+        tone="primary"
+        header={header}
+        banner={banner}
+        scrollKey={pathname}
+        bottomNav={hideTabs ? null : <BottomTabBar items={items} ariaLabel={t('pos.nav.label')} />}
+      >
+        <Outlet />
+      </AppShell>
+      <Toaster />
+    </>
   );
 }

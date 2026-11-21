@@ -58,16 +58,31 @@ let refreshing: Promise<TokenResponse | null> | null = null;
 const CHANNEL = 'diyaf-auth';
 let channel: BroadcastChannel | null = null;
 
-/** Share refreshed access tokens between tabs so they skip a second refresh. */
+/**
+ * Share refreshed access tokens between tabs so they skip a second refresh. Only password
+ * sessions are broadcast (doRefresh); PIN logins and their JWT upgrade never are, so a PIN login
+ * in one tab can't touch an admin tab. Only a tab that already holds a password session applies
+ * the broadcast: a PIN tab keeps its own session (§15.2 item 6), and neither a PIN tab nor a
+ * locked/logged-out tab may ever gain an admin token.
+ */
 export function initAuthBroadcast(): void {
   if (channel || typeof BroadcastChannel === 'undefined') return;
   channel = new BroadcastChannel(CHANNEL);
   channel.onmessage = (ev: MessageEvent<{ accessToken: string; user: Me }>) => {
     const d = ev.data;
+    // Only a tab that already holds a password session takes it. A PIN tab, and a locked or
+    // logged-out tab (e.g. after the idle lock), must never turn into an admin session.
+    if (useAuthStore.getState().user?.amr !== 'pwd') return;
     if (d?.accessToken && d.user?.amr === 'pwd') {
       useAuthStore.getState().setSession(d.accessToken, d.user);
     }
   };
+}
+
+/** Test helper: closes the tab's auth channel. */
+export function __closeAuthBroadcastForTests(): void {
+  channel?.close();
+  channel = null;
 }
 
 async function doRefresh(): Promise<TokenResponse | null> {

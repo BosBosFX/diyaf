@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { mockBreakpoint } from './utils/viewport';
 import i18n from '../i18n';
 import { PayPage } from '../features/pos/pay/PayPage';
 import { SalesPage } from '../features/pos/sales/SalesPage';
@@ -73,6 +74,25 @@ beforeEach(async () => {
   m.salesRepo.settleOrder.mockResolvedValue({ invoice: { id: 'inv-1' } });
 });
 
+describe('payment screen on a phone (M6.4b)', () => {
+  it('puts Confirm payment in the sticky action bar, once', () => {
+    const restore = mockBreakpoint('phone');
+    try {
+      renderPay();
+      const bar = screen.getByTestId('pay-action-bar');
+      expect(within(bar).getByRole('button', { name: i18n.t('pos.pay.confirm') })).toBeDisabled();
+      expect(screen.getAllByRole('button', { name: i18n.t('pos.pay.confirm') })).toHaveLength(1);
+    } finally {
+      restore();
+    }
+  });
+
+  it('keeps Confirm in the side column (no bar) on desktop', () => {
+    renderPay();
+    expect(screen.queryByTestId('pay-action-bar')).toBeNull();
+  });
+});
+
 describe('payment screen', () => {
   it('shows the total due and keeps Pay disabled until the order is covered', () => {
     renderPay();
@@ -131,17 +151,53 @@ describe('payment screen', () => {
     fireEvent.click(screen.getByRole('button', { name: i18n.t('pos.pay.addCard') }));
     // card row is active with 37.80 prefilled: reduce it to 20 via backspaces, then add cash 50
     for (let i = 0; i < 5; i++)
-      fireEvent.click(screen.getByRole('button', { name: i18n.t('pin.delete') }));
+      fireEvent.click(screen.getByRole('button', { name: i18n.t('ui.deleteDigit') }));
     type('20');
-    fireEvent.click(screen.getByTestId('pay-row-cash').querySelector('button')!);
+    // the untouched cash line was replaced by the card line, so cash is addable again
+    expect(screen.queryByTestId('pay-row-cash')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('pos.pay.addCash') }));
     type('50');
     expect(screen.getByTestId('pay-change').textContent).toContain('32.20');
+  });
+
+  it('X6: with no rows entered the card button pays the whole total', async () => {
+    renderPay();
+    fireEvent.click(screen.getByTestId('card-full'));
+    expect(screen.queryByTestId('pay-row-cash')).toBeNull();
+    expect(screen.getByTestId('pay-amount-card').textContent).toContain('37.80');
+    expect(screen.getByTestId('pay-remaining').textContent).toContain('0.00');
+    fireEvent.click(confirmBtn());
+    await waitFor(() => expect(m.salesRepo.settleOrder).toHaveBeenCalled());
+    expect(m.salesRepo.settleOrder.mock.calls[0]![0].tenders).toEqual([
+      { method: 'card', amount: 3780, reference: '' },
+    ]);
+  });
+
+  it('X6: cash already entered stays and the card takes only the remainder', async () => {
+    renderPay();
+    type('20');
+    expect(screen.getByTestId('card-full').textContent).toContain('17.80');
+    fireEvent.click(screen.getByTestId('card-full'));
+    expect(screen.getByTestId('pay-amount-cash').textContent).toContain('20');
+    expect(screen.getByTestId('pay-amount-card').textContent).toContain('17.80');
+    fireEvent.click(confirmBtn());
+    await waitFor(() => expect(m.salesRepo.settleOrder).toHaveBeenCalled());
+    expect(m.salesRepo.settleOrder.mock.calls[0]![0].tenders).toEqual([
+      { method: 'cash', amount: 2000 },
+      { method: 'card', amount: 1780, reference: '' },
+    ]);
+  });
+
+  it('X6: the card button is hidden when nothing remains', () => {
+    renderPay();
+    type('50');
+    expect(screen.queryByTestId('card-full')).toBeNull();
   });
 
   it('rejects a card amount above what is due (shared validation) and blocks Pay', () => {
     renderPay();
     fireEvent.click(screen.getByRole('button', { name: i18n.t('pos.pay.addCard') }));
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('pin.delete') })); // 37.8
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('ui.deleteDigit') })); // 37.8
     key('9'); // 37.89 > 37.80
     expect(screen.getByRole('alert').textContent).toContain(
       i18n.t('pos.pay.issues.card_exceeds_due'),

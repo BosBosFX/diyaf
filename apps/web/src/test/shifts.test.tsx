@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, within, screen, waitFor } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import i18n from '../i18n';
@@ -118,6 +118,12 @@ describe('blind close', () => {
     fireEvent.click(screen.getByRole('button', { name: 'approve' }));
     await screen.findByText('REPORT');
     expect(m.closeShift).toHaveBeenCalledWith(expect.objectContaining({ approvedBy: ids.manager }));
+  });
+
+  it('the reveal button lives in the sticky action bar', () => {
+    renderClose();
+    const bar = screen.getByTestId('close-action-bar');
+    expect(within(bar).getByRole('button', { name: T('shifts.close.reveal') })).toBeDisabled();
   });
 
   it('recount needs the PIN and returns to a blank count', async () => {

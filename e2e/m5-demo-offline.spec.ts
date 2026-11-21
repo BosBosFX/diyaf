@@ -82,7 +82,7 @@ test('client demo script, steps 1-6', async ({ browser, baseURL, request }) => {
     await admin.getByRole('button', { name: 'اللغة' }).click();
     await expect(admin.locator('html')).toHaveAttribute('dir', 'ltr');
     await expect(admin.getByRole('heading', { name: 'Menu' })).toBeVisible();
-    await expect(admin.getByText('SAR 37.00').first()).toBeVisible();
+    await expect(admin.getByText('37.00').first()).toBeVisible();
     await shot(admin, 'admin-menu-en');
     await admin.getByRole('button', { name: 'Language' }).click();
     await expect(admin.locator('html')).toHaveAttribute('dir', 'rtl');
@@ -168,7 +168,7 @@ test('client demo script, steps 1-6', async ({ browser, baseURL, request }) => {
       );
       await shot(pos, 'pos-order-ready-ar');
 
-      await pos.getByRole('button', { name: 'دفع', exact: true }).click();
+      await pos.getByRole('button', { name: /^دفع/ }).click();
       await expect(pos).toHaveURL(/\/pos\/pay\//);
       await expect(pos.getByTestId('pay-due')).toContainText(cartTotal);
       await typeAmount(pos.locator('aside'), '50');
@@ -224,7 +224,7 @@ test('client demo script, steps 1-6', async ({ browser, baseURL, request }) => {
       // order A: dine-in T2, sent to the kitchen offline, then paid
       await posNav(pos).getByText('البيع', { exact: true }).click();
       await sendOrder(pos, { table: 'T2', kabsa: false, waters: 1 });
-      await pos.getByRole('button', { name: 'دفع', exact: true }).click();
+      await pos.getByRole('button', { name: /^دفع/ }).click();
       await typeAmount(pos.locator('aside'), '100');
       await pos.getByRole('button', { name: 'تأكيد الدفع' }).click();
       await expect(pos).toHaveURL(/\/pos\/receipt\//);
@@ -239,7 +239,7 @@ test('client demo script, steps 1-6', async ({ browser, baseURL, request }) => {
       ] as const) {
         await posNav(pos).getByText('البيع', { exact: true }).click();
         for (let i = 0; i < qty; i++) await addPlainItem(pos, 'مياه');
-        await pos.getByRole('button', { name: 'دفع', exact: true }).click();
+        await pos.getByRole('button', { name: /^دفع/ }).click();
         await typeAmount(pos.locator('aside'), '100');
         await pos.getByRole('button', { name: 'تأكيد الدفع' }).click();
         await expect(pos).toHaveURL(/\/pos\/receipt\//);
@@ -294,7 +294,7 @@ test('client demo script, steps 1-6', async ({ browser, baseURL, request }) => {
     console.log('KDS tickets:', JSON.stringify(await ticket(kds, label.v).allInnerTexts()));
     await shot(kds, 'kds-offline-sent-ar');
     // pay it (cash 100) so the shift can close
-    await pos.getByRole('button', { name: 'دفع', exact: true }).click();
+    await pos.getByRole('button', { name: /^دفع/ }).click();
     await typeAmount(pos.locator('aside'), '100');
     await pos.getByRole('button', { name: 'تأكيد الدفع' }).click();
     await expect(pos).toHaveURL(/\/pos\/receipt\//);
@@ -347,8 +347,10 @@ test('client demo script, steps 1-6', async ({ browser, baseURL, request }) => {
     await shot(admin, 'owner-vat-ar');
     await nav('التقارير').click();
     await admin.getByRole('link', { name: /ميزان المراجعة/ }).click();
-    await expect(admin.locator('#root').getByText('متوازن', { exact: true })).toBeVisible();
-    await expect(admin.locator('#root').getByText('غير متوازن')).toHaveCount(0);
+    await expect(admin.locator('#root').getByTestId('balance-banner')).toContainText('متوازن');
+    await expect(admin.locator('#root').getByTestId('balance-banner')).not.toContainText(
+      'غير متوازن',
+    );
     await shot(admin, 'owner-trial-balance-ar');
     await nav('التقارير').click();
     await admin.getByRole('link', { name: /الأرباح والخسائر/ }).click();
@@ -364,7 +366,10 @@ test('client demo script, steps 1-6', async ({ browser, baseURL, request }) => {
 
   // ───────────── Step 6: PWA manifest + offline boot ─────────────
   await step('6 PWA: manifest valid + app boots offline after reload', pos, async () => {
-    await pos.goto('/pin');
+    // X1: the cashier's PIN session survives reloads now, so lock the screen to reach /pin
+    await pos.getByRole('button', { name: 'فتح وردية جديدة' }).click();
+    await pos.getByRole('button', { name: 'قفل' }).click();
+    await expect(pos).toHaveURL(/\/pin/);
     const href = await pos.locator('link[rel="manifest"]').getAttribute('href');
     expect(href, 'manifest link in index.html').toBeTruthy();
     const mres = await request.get(new URL(href!, baseURL!).toString());

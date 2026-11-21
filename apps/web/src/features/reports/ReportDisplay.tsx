@@ -4,11 +4,11 @@ import { useTranslation } from 'react-i18next';
 import type { ReportHeader } from '@diyaf/shared';
 import { A4Report } from '../../print/A4Report';
 import { printA4 } from '../../print/a4';
-import { Badge } from '../../components/ui/Badge';
+import { Alert } from '../../components/ui/Alert';
+import { Amount } from '../../components/ui/Amount';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { errorMessage } from '../../lib/errors';
-import { formatDateTime } from '../../lib/format';
 import { useAuthStore } from '../../stores/auth-store';
 import { toast } from '../../stores/toast-store';
 import { csvFilename, downloadCsv, reportToCsv } from './csv';
@@ -23,15 +23,15 @@ export function ReportDisplay({
   model,
   header,
   title,
-  balanced,
+  balance,
   getFullModel,
   footer,
 }: {
   model: ReportModel;
   header: ReportHeader;
   title: string;
-  /** Trial balance only. */
-  balanced?: boolean;
+  /** Trial balance only: the ledger check, shown as a banner above the table (P2-19). */
+  balance?: { balanced: boolean; debit: number; credit: number };
   getFullModel?: () => Promise<ReportModel>;
   footer?: ReactNode;
 }) {
@@ -68,16 +68,15 @@ export function ReportDisplay({
   };
 
   const note =
-    balanced === undefined
+    balance === undefined
       ? undefined
-      : balanced
+      : balance.balanced
         ? t('reports.balanced')
         : t('reports.notBalanced');
 
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        {balanced !== undefined && <Badge tone={balanced ? 'green' : 'danger'}>{note}</Badge>}
         <div className="flex-1" />
         <Button
           variant="secondary"
@@ -90,6 +89,20 @@ export function ReportDisplay({
           {t('reports.print.action')}
         </Button>
       </div>
+      {balance && !model.empty && (
+        <div className="mb-4" data-testid="balance-banner">
+          {balance.balanced ? (
+            <Alert tone="info">
+              {t('reports.balancedLead')} <Amount halalas={balance.debit} className="font-bold" />
+            </Alert>
+          ) : (
+            <Alert tone="danger">
+              {t('reports.notBalancedLead')}{' '}
+              <Amount halalas={Math.abs(balance.debit - balance.credit)} className="font-bold" />
+            </Alert>
+          )}
+        </div>
+      )}
       {model.empty ? (
         <EmptyState title={t('reports.emptyTitle')} body={t('reports.emptyBody')} />
       ) : (
@@ -101,9 +114,10 @@ export function ReportDisplay({
         header={{
           tenantName: tenant ? (lang === 'ar' ? tenant.nameAr : tenant.nameEn) : '',
           title,
-          range: `${header.from} – ${header.to}`,
+          from: header.from,
+          to: header.to,
           branch: branchName,
-          generatedAt: formatDateTime(header.generatedAt, lang === 'ar' ? 'ar' : 'en'),
+          generatedAt: header.generatedAt,
           note,
         }}
       />

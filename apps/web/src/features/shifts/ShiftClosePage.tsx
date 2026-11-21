@@ -3,6 +3,8 @@ import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { parseSarToHalalas } from '@diyaf/shared';
 import { Amount } from '../../components/ui/Amount';
+import { StickyActionBar } from '../../components/ui/StickyActionBar';
+import { CurrencySign } from '../../components/ui/CurrencySign';
 import { Button } from '../../components/ui/Button';
 import { NumPad } from '../../components/ui/NumPad';
 import {
@@ -51,10 +53,10 @@ export function ShiftClosePage() {
 
   if (active > 0) {
     return (
-      <div className="flex h-full items-center justify-center p-4">
+      <div className="page-pad flex min-h-full flex-col">
         <section
           role="alert"
-          className="w-full max-w-xl space-y-4 rounded-3xl bg-white p-8 text-center shadow-sm"
+          className="m-auto w-full max-w-xl space-y-4 rounded-3xl bg-white p-8 text-center shadow-sm"
         >
           <h1 className="text-2xl font-bold text-danger">{t('shifts.close.blockedTitle')}</h1>
           <p className="text-lg">{t('shifts.close.blockedBody', { count: active })}</p>
@@ -130,8 +132,8 @@ export function ShiftClosePage() {
 
   if (!preview) {
     return (
-      <div className="flex h-full items-center justify-center p-4">
-        <section className="grid w-full max-w-3xl gap-6 rounded-3xl bg-white p-8 shadow-sm md:grid-cols-2">
+      <div className="page-pad flex min-h-full flex-col">
+        <section className="m-auto grid w-full max-w-3xl gap-6 rounded-3xl bg-white p-8 shadow-sm md:grid-cols-2">
           <div className="flex flex-col justify-center gap-4">
             <h1 className="text-3xl font-bold text-primary">{t('shifts.close.title')}</h1>
             <p className="text-lg text-ink-soft">{t('shifts.close.countPrompt')}</p>
@@ -144,7 +146,9 @@ export function ShiftClosePage() {
                 <bdi dir="ltr" className="tabular-nums">
                   {text === '' ? '0' : text}
                 </bdi>
-                <span className="text-base font-normal text-ink-soft">{t('common.currency')}</span>
+                <span className="text-base font-normal text-ink-soft">
+                  <CurrencySign />
+                </span>
               </div>
               {text !== '' && !countedOk && (
                 <p role="alert" className="mt-1 text-sm text-danger">
@@ -152,13 +156,22 @@ export function ShiftClosePage() {
                 </p>
               )}
             </div>
-            {errorBox}
-            <Button disabled={!countedOk || busy} onClick={() => void reveal()}>
-              {t('shifts.close.reveal')}
-            </Button>
           </div>
           <NumPad value={text} onChange={setText} />
         </section>
+        <StickyActionBar data-testid="close-action-bar">
+          <div className="w-full space-y-2">
+            {errorBox}
+            <Button
+              className="w-full"
+              size="lg"
+              disabled={!countedOk || busy}
+              onClick={() => void reveal()}
+            >
+              {t('shifts.close.reveal')}
+            </Button>
+          </div>
+        </StickyActionBar>
       </div>
     );
   }
@@ -166,8 +179,8 @@ export function ShiftClosePage() {
   const v = preview.variance;
   const verdict = v === 0 ? 'match' : v > 0 ? 'over' : 'short';
   return (
-    <div className="flex h-full items-center justify-center p-4">
-      <section className="w-full max-w-xl space-y-5 rounded-3xl bg-white p-8 shadow-sm">
+    <div className="page-pad flex min-h-full flex-col">
+      <section className="m-auto w-full max-w-xl space-y-5 rounded-3xl bg-white p-8 shadow-sm">
         <h1 className="text-3xl font-bold text-primary">{t('shifts.close.title')}</h1>
         <dl className="space-y-3 text-xl">
           <div className="flex justify-between">
@@ -197,25 +210,45 @@ export function ShiftClosePage() {
             </dd>
           </div>
         </dl>
-        {errorBox}
-        <div className="flex flex-wrap justify-end gap-3">
-          <Button variant="ghost" disabled={busy} onClick={() => setGate('recount')}>
-            {t('shifts.close.recount')}
-          </Button>
-          <Button
-            variant="danger"
-            disabled={busy}
-            onClick={() =>
-              preview.needsApproval && !recountBy ? setGate('close') : void close(null)
-            }
-          >
-            {busy ? t('shifts.close.closing') : t('shifts.close.confirm')}
-          </Button>
-        </div>
       </section>
+      <StickyActionBar data-testid="close-action-bar">
+        <div className="w-full space-y-2">
+          {errorBox}
+          <div className="flex gap-3">
+            <Button
+              variant="ghost"
+              className="flex-1"
+              disabled={busy}
+              onClick={() => setGate('recount')}
+            >
+              {t('shifts.close.recount')}
+            </Button>
+            <Button
+              variant="danger"
+              className="flex-1"
+              size="lg"
+              disabled={busy}
+              onClick={() =>
+                preview.needsApproval && !recountBy ? setGate('close') : void close(null)
+              }
+            >
+              {busy ? t('shifts.close.closing') : t('shifts.close.confirm')}
+            </Button>
+          </div>
+        </div>
+      </StickyActionBar>
       <ManagerPinDialog
         open={gate !== null}
         title={t(gate === 'recount' ? 'shifts.close.approveRecount' : 'shifts.close.approveClose')}
+        context={
+          gate === 'recount' ? (
+            t('shifts.close.recountContext')
+          ) : preview ? (
+            <>
+              {t('shifts.close.closeContext')} <Amount halalas={preview.variance} />
+            </>
+          ) : undefined
+        }
         onClose={() => setGate(null)}
         onApproved={onApproved}
       />

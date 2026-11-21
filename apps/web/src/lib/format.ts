@@ -1,10 +1,23 @@
-import { formatHalalas } from '@diyaf/shared';
+import {
+  DAY_PERIOD_LABELS,
+  DEFAULT_TIMEZONE,
+  formatHalalas,
+  formatMoneyParts,
+  localDateTimeParts12,
+} from '@diyaf/shared';
+import { getMoneyDisplay } from './money-display';
 
 type Lang = string;
 
-/** The one money formatter: "1,250.00 ر.س" (ar) / "SAR 1,250.00" (en). Render inside <bdi dir="ltr">. */
-export function formatMoney(halalas: number, lang: Lang): string {
-  return formatHalalas(halalas, { locale: lang === 'en' ? 'en' : 'ar', currency: true });
+type Loc = 'ar' | 'en';
+const loc = (lang: Lang): Loc => (lang === 'en' ? 'en' : 'ar');
+
+/**
+ * Plain-text amount for aria-label, title and toasts (ARCHITECTURE 15.1.1): the shared
+ * `formatMoneyParts(...).text` with the current display (sign, or text fallback). JSX uses `Amount`.
+ */
+export function formatMoneyText(halalas: number, lang: Lang): string {
+  return formatMoneyParts(halalas, { locale: loc(lang), display: getMoneyDisplay() }).text;
 }
 
 /** Plain "35.50" for editing in an input (no currency, no grouping). */
@@ -30,10 +43,55 @@ export function bpToPercentInput(bp: number): string {
   return `${whole}.${String(frac).padStart(2, '0').replace(/0$/, '')}`;
 }
 
-/** Gregorian date + time with Latin digits (Arabic locale defaults to Hijri otherwise). */
-export function formatDateTime(iso: string, lang: Lang): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const locale = lang === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB';
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(d);
+const MONTHS_EN = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+/** 'YYYY-MM-DD' -> '2026-11-20' (ar) / '20 Nov 2026' (en). String arithmetic only (no Date shift). */
+export function formatBusinessDate(ymd: string, lang: Lang): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  if (!m) return ymd;
+  if (lang !== 'en') return ymd;
+  return `${Number(m[3])} ${MONTHS_EN[Number(m[2]) - 1] ?? m[2]} ${m[1]}`;
+}
+
+/**
+ * Riyadh-time wall clock of an instant, 12-hour, no seconds (ARCHITECTURE 15.1.4).
+ * `period` is already translated (ص/م or AM/PM). Returns empty strings for an invalid instant.
+ */
+export function formatDateParts(
+  iso: string,
+  lang: Lang,
+): { date: string; time: string; period: string } {
+  let p;
+  try {
+    p = localDateTimeParts12(iso, DEFAULT_TIMEZONE);
+  } catch {
+    return { date: '', time: '', period: '' };
+  }
+  return {
+    date: formatBusinessDate(p.date, lang),
+    time: p.time,
+    period: DAY_PERIOD_LABELS[p.period][loc(lang)],
+  };
+}
+
+/** Plain text for title/aria: '2026-11-20 3:04 م' / '20 Nov 2026, 3:04 PM'. Bidi marks keep it readable. */
+export function formatDateTimeText(iso: string, lang: Lang): string {
+  const p = formatDateParts(iso, lang);
+  if (!p.date) return '';
+  return lang === 'en'
+    ? `${p.date}, ${p.time} ${p.period}`
+    : `\u2066${p.date}\u2069 \u2066${p.time}\u2069 ${p.period}`;
 }

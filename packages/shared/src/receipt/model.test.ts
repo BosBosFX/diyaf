@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PIH } from '../constants';
+import { base64ToBytes, utf8BytesToString } from '../internal/bytes';
 import { IDS, WORKED, line, payment, uid, workedLine, workedOrder } from '../internal/fixtures';
 import { planRefundPayments } from '../order/payments';
 import { recomputeOrder } from '../order/totals';
@@ -28,6 +29,10 @@ const branch: ReceiptInput['branch'] = {
   postalCode: '12211',
   phone: '0110000000',
 };
+
+const PINNED_SALE_QR =
+  'ARHZhdi32LnZhSDYttmK2KfZgQIPMzAwMDAwMDAwMDAwMDAzAxQyMDI2LTExLTE5VDIxOjA0OjA1WgQFNDYuODAFBDYuMTA=';
+const PINNED_SALE_HASH = 'mBlhdBzhxIJplQo///zBrd6Jv7oGTuzLRSea7hWrQaE=';
 
 /** Dine-in, 2 lines (one with modifiers + a line discount), 10 % order discount, card + cash. */
 function saleAggregate(): OrderAggregate {
@@ -107,6 +112,8 @@ describe('buildReceiptModel: dine-in sale with modifiers, discounts and split pa
       invoiceNumber: 'P01-000007',
       issuedDate: '2026-11-20',
       issuedTime: '00:04:05',
+      issuedTime12: '12:04', // printed as 12:04 ص / AM (M6, no seconds)
+      issuedPeriod: 'am',
       orderNumber: 'P01-7',
       orderType: { ar: 'محلي', en: 'Dine-in' },
       tableName: 'T5',
@@ -197,6 +204,16 @@ describe('buildReceiptModel: dine-in sale with modifiers, discounts and split pa
     expect(model.changeTotal).toEqual({ halalas: 320, text: '3.20' });
   });
 
+  it('M6: the 12-hour display never reaches fiscal data (QR tag 3 and hash keep UTC seconds)', () => {
+    const qr = parseQrTlv(model.qrPayload);
+    expect(qr.timestamp).toBe('2026-11-19T21:04:05Z');
+    expect(model.qrPayload).toBe(s.invoice.qrBase64);
+    // Pinned from the unchanged zatca/ code (no M6 diff there): any change to the QR bytes or the json-v1 hash fails here.
+    expect(s.invoice.qrBase64).toBe(PINNED_SALE_QR);
+    expect(s.invoice.hash).toBe(PINNED_SALE_HASH);
+    expect(utf8BytesToString(base64ToBytes(model.qrPayload))).not.toContain('\u20C1');
+  });
+
   it('reprints carry the COPY label', () => {
     const copy = buildReceiptModel({
       tenant,
@@ -272,6 +289,8 @@ describe('buildReceiptModel: credit note', () => {
       invoiceNumber: 'P01-000008',
       issuedDate: '2026-11-21',
       issuedTime: '13:00:00',
+      issuedTime12: '1:00',
+      issuedPeriod: 'pm',
       creditNote: {
         originalInvoiceNumber: 'P01-000007',
         originalIssuedDate: '2026-11-20',

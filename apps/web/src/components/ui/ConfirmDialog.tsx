@@ -1,13 +1,19 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Alert } from './Alert';
 import { Button } from './Button';
 import { Dialog } from './Dialog';
 
+/**
+ * Destructive confirmation (DESIGN-SPEC 5.8). The confirm button is the solid `danger` one and
+ * repeats the verb (`confirmLabel`); Cancel is `outline` and can say what stays (`cancelLabel`).
+ */
 export function ConfirmDialog({
   open,
   title,
   body,
   confirmLabel,
+  cancelLabel,
   busy,
   error,
   onConfirm,
@@ -17,6 +23,7 @@ export function ConfirmDialog({
   title: string;
   body: ReactNode;
   confirmLabel?: string;
+  cancelLabel?: string;
   busy?: boolean;
   /** Translated reason shown when the server refuses (e.g. category still has items). */
   error?: string | null;
@@ -29,22 +36,23 @@ export function ConfirmDialog({
       open={open}
       onClose={onClose}
       title={title}
+      busy={busy}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
-            {t('common.cancel')}
+          <Button variant="outline" disabled={busy} onClick={onClose}>
+            {cancelLabel ?? t('common.cancel')}
           </Button>
           <Button variant="danger" disabled={busy} onClick={onConfirm}>
-            {confirmLabel ?? t('common.delete')}
+            {busy ? t('common.saving') : (confirmLabel ?? t('common.delete'))}
           </Button>
         </>
       }
     >
-      <p className="text-lg text-ink">{body}</p>
+      <p className="text-lg leading-relaxed text-ink">{body}</p>
       {error && (
-        <p role="alert" className="mt-4 rounded-xl bg-danger/10 px-4 py-3 text-base text-danger">
-          {error}
-        </p>
+        <div className="mt-4">
+          <Alert tone="danger">{error}</Alert>
+        </div>
       )}
     </Dialog>
   );

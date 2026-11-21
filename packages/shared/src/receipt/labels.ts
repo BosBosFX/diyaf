@@ -1,4 +1,5 @@
 import type { InvoiceType, OrderType, PaymentMethod } from '../constants';
+import { CURRENCY_TEXT } from '../money/display';
 
 /*
  * Fixed bilingual receipt wording (contract data). The receipt is a fiscal document that always
@@ -56,7 +57,11 @@ export const RECEIPT_LABELS = {
   copy: { ar: 'نسخة', en: 'COPY' },
   pricesIncludeVat: { ar: 'الأسعار شاملة ضريبة القيمة المضافة', en: 'Prices include VAT' },
   thankYou: { ar: 'شكراً لزيارتكم', en: 'Thank you for your visit' },
-  /** Currency label for amount headers (M5, #124). Matches formatHalalas' 'ر.س' / 'SAR' (#29). */
-  currency: { ar: 'ر.س', en: 'SAR' },
+  /**
+   * Currency TEXT label for amount headers (M5, #124) = CURRENCY_TEXT (money/display.ts). M6 (#133):
+   * the 80 mm receipt shows the riyal sign in its place when the sign font is loaded, and this
+   * text otherwise. Data, QR and hash keep the ISO code 'SAR'.
+   */
+  currency: CURRENCY_TEXT,
 } as const satisfies Record<string, Bilingual>;
 export type ReceiptLabelKey = keyof typeof RECEIPT_LABELS;

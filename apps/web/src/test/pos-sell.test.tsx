@@ -3,11 +3,15 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import i18n from '../i18n';
-import { formatMoney } from '../lib/format';
+import { formatMoneyText } from '../lib/format';
+
+/** Plain-text amount without the bidi isolates (what the rendered DOM text reads). */
+const plain = (h: number, lang: string) => formatMoneyText(h, lang).replace(/[\u2066\u2069]/g, '');
 import { useAuthStore } from '../stores/auth-store';
 import { useCartStore } from '../features/pos/cart/cart-store';
 import { SellPage } from '../features/pos/SellPage';
 import { ids, line } from './pos-fixtures';
+import { mockBreakpoint } from './utils/viewport';
 
 const m = vi.hoisted(() => ({
   salesRepo: {
@@ -36,6 +40,11 @@ const m = vi.hoisted(() => ({
   useKitchenSummaries: vi.fn(() => ({})),
   useTableOccupancy: vi.fn(),
 }));
+
+const idle = vi.hoisted(() => ({
+  register: vi.fn((_fn: () => Promise<string | void>) => vi.fn()),
+}));
+vi.mock('../features/auth/pin-session', () => ({ registerBeforeIdleLock: idle.register }));
 
 vi.mock('../db/repos', () => ({
   ...m,
@@ -191,7 +200,7 @@ async function approveWithPin() {
   const d = within(dialogs[dialogs.length - 1]!);
   fireEvent.click(await d.findByText(manager.nameAr));
   for (const k of ['1', '2', '3', '4']) fireEvent.click(d.getByRole('button', { name: k }));
-  fireEvent.click(d.getByRole('button', { name: T('pin.ok') }));
+  fireEvent.click(d.getByRole('button', { name: T('pos.approval.approve') }));
 }
 
 describe('Sell screen', () => {
@@ -232,7 +241,9 @@ describe('Sell screen', () => {
     renderSell();
     fireEvent.click(await screen.findByRole('button', { name: new RegExp(item.nameAr) }));
 
-    const add = await screen.findByRole('button', { name: T('pos.modifiers.add') });
+    const add = await screen.findByRole('button', {
+      name: new RegExp('^' + T('pos.modifiers.add')),
+    });
     expect(add).toBeDisabled();
     expect(useCartStore.getState().lines).toHaveLength(0);
 
@@ -254,7 +265,7 @@ describe('Sell screen', () => {
 
   it('shows the totals returned by the shared function', async () => {
     await openSeeded();
-    expect(screen.getByTestId('total').textContent).toBe(formatMoney(12345, 'ar'));
+    expect(screen.getByTestId('total').textContent).toBe(plain(12345, 'ar'));
     expect(shared.computeOrderTotals).toHaveBeenCalled();
   });
 
@@ -267,7 +278,7 @@ describe('Sell screen', () => {
     });
 
     fireEvent.click(screen.getByRole('button', { name: T('pos.cart.send') }));
-    expect(await screen.findByText(T('pos.approval.pick'))).toBeInTheDocument();
+    expect(await screen.findByText(T('pos.approval.enterPin'))).toBeInTheDocument();
     expect(m.salesRepo.sendToKitchen).not.toHaveBeenCalled();
 
     await approveWithPin();
@@ -385,10 +396,77 @@ describe('Sell screen', () => {
     await waitFor(() => expect(useCartStore.getState().lines).toHaveLength(0));
   });
 
+  it('P2-05: Pay is the primary action for takeaway; Send leads for dine-in with unsent lines', async () => {
+    await openSeeded();
+    const pay = screen.getByRole('button', { name: new RegExp('^' + T('pos.cart.pay')) });
+    expect(pay.className).toContain('bg-primary');
+    expect(screen.getByRole('button', { name: T('pos.cart.send') }).className).not.toContain(
+      'bg-primary ',
+    );
+    useCartStore.getState().setType('dine_in');
+    const send = await screen.findByRole('button', { name: T('pos.cart.send') });
+    await waitFor(() => expect(send.className).toContain('bg-primary'));
+    // R2: the amount shows on the primary Pay button only
+    expect(screen.getByRole('button', { name: T('pos.cart.pay') })).toBeInTheDocument();
+  });
+
+  it('X1: registers a save-before-idle-lock hook that persists the dirty draft and returns its path', async () => {
+    m.salesRepo.saveOrder.mockResolvedValue(result());
+    await openSeeded({ dirty: true });
+    expect(idle.register).toHaveBeenCalled();
+    const hook = idle.register.mock.calls.at(-1)![0];
+    await expect(hook()).resolves.toBe(`/pos/order/${ids.order}`);
+    expect(m.salesRepo.saveOrder).toHaveBeenCalledTimes(1);
+    expect(useCartStore.getState().lines).toHaveLength(0);
+  });
+
+  it('X1: the hook saves nothing for a clean cart', async () => {
+    await openSeeded({ dirty: false });
+    const hook = idle.register.mock.calls.at(-1)![0];
+    await expect(hook()).resolves.toBeUndefined();
+    expect(m.salesRepo.saveOrder).not.toHaveBeenCalled();
+  });
+
   it('works in English too (LTR)', async () => {
     await act(() => i18n.changeLanguage('en'));
     await openSeeded();
     expect(screen.getByRole('button', { name: 'Send to kitchen' })).toBeInTheDocument();
-    expect(screen.getByTestId('total').textContent).toBe(formatMoney(12345, 'en'));
+    expect(screen.getByTestId('total').textContent).toBe(plain(12345, 'en'));
+  });
+
+  describe('phone tier (ARCHITECTURE 15.8.8)', () => {
+    let restore: () => void;
+    beforeEach(() => {
+      restore = mockBreakpoint('phone');
+    });
+    afterEach(() => restore());
+
+    it('shows a cart bar with the shared total and renders the cart only inside the sheet', async () => {
+      seedCart({ expectedVersion: 1, status: 'open' });
+      renderSell(`/pos/order/${ids.order}`);
+      const bar = await screen.findByTestId('cart-bar');
+      // no inline cart on a phone: no lines, no totals until the sheet opens
+      expect(screen.queryByTestId('cart-line')).toBeNull();
+      expect(screen.queryByTestId('total')).toBeNull();
+      expect(shared.computeOrderTotals).toHaveBeenCalled();
+      expect(within(bar).getByTestId('cart-bar-total').textContent).toBe(plain(12345, 'ar'));
+
+      fireEvent.click(within(bar).getByRole('button'));
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getAllByTestId('cart-line')).toHaveLength(1);
+      expect(screen.getAllByTestId('cart-line')).toHaveLength(1); // rendered once
+      expect(within(dialog).getByTestId('total').textContent).toBe(plain(12345, 'ar'));
+    });
+
+    it('the bar is shown for an empty cart and the sheet closes after Hold', async () => {
+      m.salesRepo.holdOrder.mockResolvedValue(result({ status: 'held' }));
+      seedCart({ expectedVersion: 1, status: 'open' });
+      renderSell(`/pos/order/${ids.order}`);
+      fireEvent.click(within(await screen.findByTestId('cart-bar')).getByRole('button'));
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.click(within(dialog).getByRole('button', { name: T('pos.cart.hold') }));
+      await waitFor(() => expect(m.salesRepo.holdOrder).toHaveBeenCalled());
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
   });
 });

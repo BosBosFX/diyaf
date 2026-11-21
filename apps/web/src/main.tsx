@@ -15,6 +15,7 @@ import {
   shouldRedirectToRevoked,
 } from './sync/revoked';
 import { startPullScheduler } from './sync/scheduler';
+import { initMoneyDisplay } from './lib/money-display';
 
 // Stale lazy chunk after a redeploy: reload once (the flag prevents a loop).
 window.addEventListener('vite:preloadError', () => {
@@ -23,6 +24,7 @@ window.addEventListener('vite:preloadError', () => {
   window.location.reload();
 });
 
+void initMoneyDisplay(); // riyal-sign font check (non-blocking); falls back to the text label
 initAuthBroadcast();
 setDeviceRevokedHandler(() => void router.navigate(DEVICE_REVOKED_PATH, { replace: true }));
 // Pulls as soon as bootstrapSession has loaded a device token, then on `online` and every 60 s.

@@ -5,7 +5,7 @@ import { TableGrid } from './TableGrid';
 export function TablesPage() {
   const navigate = useNavigate();
   return (
-    <div className="h-full p-4">
+    <div className="page-pad">
       <TableGrid
         onFree={(tb) => void navigate(`/pos?table=${tb.id}`)}
         onOccupied={(occ) => void navigate(`/pos/order/${occ.orderId}`)}

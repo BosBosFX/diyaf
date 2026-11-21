@@ -2,7 +2,7 @@
 import { mkdirSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
 import {
-  MANAGER_NAME,
+  pickManager,
   MANAGER_PIN,
   cashierLoginAndOpenShift,
   pressPin,
@@ -45,8 +45,8 @@ export async function step(name: string, page: Page | null, fn: () => Promise<vo
 
 export async function approveWithManager(page: Page) {
   const d = page.getByRole('dialog');
-  await expect(d.getByRole('button', { name: new RegExp(MANAGER_NAME) })).toBeVisible();
-  await d.getByRole('button', { name: new RegExp(MANAGER_NAME) }).click();
+  await expect(d).toBeVisible();
+  await pickManager(d);
   await pressPin(page, MANAGER_PIN, d);
 }
 
@@ -92,7 +92,7 @@ export async function posReady(page: Page, name: string, float = '200'): Promise
 /** Takeaway order with `qty` waters, paid in cash with a 100 note; ends on the receipt then a fresh sell screen. Returns the due text (e.g. "2.00"). */
 export async function payWaters(page: Page, qty: number): Promise<string> {
   for (let i = 0; i < qty; i++) await page.getByRole('button', { name: /^مياه/ }).first().click();
-  await page.getByRole('button', { name: 'دفع', exact: true }).click();
+  await page.getByRole('button', { name: /^دفع/ }).click();
   await expect(page).toHaveURL(/\/pos\/pay\//);
   const due = (await page.getByTestId('pay-due').innerText()).match(/\d+\.\d{2}/)![0];
   await typeAmount(page.locator('aside'), '100');

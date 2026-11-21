@@ -6,3 +6,4 @@ export * from './payments';
 export * from './status';
 export * from './ticket';
 export * from './shift';
+export * from './discount-reasons';

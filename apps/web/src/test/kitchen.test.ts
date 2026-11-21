@@ -134,6 +134,8 @@ describe('kitchenRepo.applyKitchenStatuses', () => {
       sentCount: 2,
       readyCount: 2,
       readyAt: T2,
+      servedCount: 0,
+      servedAt: null,
     });
   });
 

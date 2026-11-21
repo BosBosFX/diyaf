@@ -1,15 +1,17 @@
-import { Navigate, Outlet } from 'react-router';
+import { useEffect, useRef } from 'react';
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { landingFor } from '../lib/session';
 import { useAuthStore } from '../stores/auth-store';
 import { useDeviceStore } from '../stores/device-store';
 import { useOpenShift } from '../db/repos';
+import { startIdleLock } from '../features/auth/pin-session';
 import type { Role } from '../lib/types';
 
 export function Splash() {
   const { t } = useTranslation();
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-ivory text-ink-soft">
+    <div className="flex h-dvh items-center justify-center bg-ivory text-ink-soft">
       {t('app.loading')}
     </div>
   );
@@ -29,17 +31,63 @@ export function Home() {
   return <Navigate to={landingFor(user, hasDevice)} replace />;
 }
 
+/**
+ * Idle auto-lock of running POS screens (X1 item 9, decision #136). Mounted once under a PIN
+ * `RequireSession`; `startIdleLock` itself ignores `/kds`, `/pin` and `/admin/**`. When it locks
+ * (hooks ran, session cleared) we go to /pin remembering where the user was, so unlocking returns
+ * to the same route (`returnPathFor`) and /pin shows the idle notice.
+ */
+export function IdleLock() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const locRef = useRef(location);
+  const navRef = useRef(navigate);
+  useEffect(() => {
+    locRef.current = location;
+    navRef.current = navigate;
+  });
+
+  useEffect(
+    () =>
+      startIdleLock({
+        getLocation: () => ({ pathname: locRef.current.pathname, search: locRef.current.search }),
+        onLocked: (from) =>
+          void navRef.current('/pin', { replace: true, state: { from, reason: 'idle' } }),
+      }),
+    [],
+  );
+  return null;
+}
+
 /** Requires a session; `pwd` restricts to password sessions, `roles` to given roles. */
 export function RequireSession({ amr, roles }: { amr?: 'pwd' | 'pin'; roles?: Role[] }) {
   const booted = useBooted();
   const user = useAuthStore((s) => s.user);
   const hasDevice = useDeviceStore((s) => s.deviceToken !== null);
+  const location = useLocation();
   if (!booted) return <Splash />;
-  if (!user) return <Navigate to={hasDevice && amr !== 'pwd' ? '/pin' : '/login'} replace />;
+  if (!user) {
+    // Signed out on a bound device: remember the route so the PIN returns to it (P2-24).
+    if (hasDevice && amr !== 'pwd') {
+      return (
+        <Navigate
+          to="/pin"
+          replace
+          state={{ from: { pathname: location.pathname, search: location.search } }}
+        />
+      );
+    }
+    return <Navigate to="/login" replace />;
+  }
   if ((amr && user.amr !== amr) || (roles && !roles.includes(user.role))) {
     return <Navigate to={landingFor(user, hasDevice)} replace />;
   }
-  return <Outlet />;
+  return (
+    <>
+      {user.amr === 'pin' && <IdleLock />}
+      <Outlet />
+    </>
+  );
 }
 
 /** Back-office shell: owner/admin, plus managers for their reduced set (decision #107). */

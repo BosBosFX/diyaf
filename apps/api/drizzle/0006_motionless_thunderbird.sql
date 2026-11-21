@@ -1,0 +1,2 @@
+ALTER TABLE "order_lines" ADD COLUMN "served_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "order_lines" ADD CONSTRAINT "order_lines_served_check" CHECK ("order_lines"."served_at" IS NULL OR "order_lines"."kitchen_status" = 'ready');

@@ -51,6 +51,7 @@ type LineSpec = {
   sentAt?: string | null;
   preparingAt?: string | null;
   readyAt?: string | null;
+  servedAt?: string | null;
   modifiers?: string[];
 };
 
@@ -84,6 +85,7 @@ function kline(s: LineSpec): OrderLineWithModifiers {
     sentAt: s.sentAt === undefined ? (status === 'pending' ? null : T('15:00')) : s.sentAt,
     preparingAt: s.preparingAt ?? null,
     readyAt: s.readyAt ?? null,
+    ...(s.servedAt === undefined ? {} : { servedAt: s.servedAt }),
     createdAt: T('14:59'),
     modifiers: (s.modifiers ?? []).map((name, j) => ({
       id: uid(10_000 + s.lineNo * 100 + j),
@@ -148,6 +150,7 @@ describe('buildKdsTickets: grouping by station', () => {
       activeSince: T('15:00'),
       readyAt: null,
       paidAt: null,
+      servedAt: null,
       clearAt: null,
     });
   });
@@ -360,12 +363,16 @@ describe('orderKitchenSummary', () => {
       sentCount: 0,
       readyCount: 0,
       readyAt: null,
+      servedCount: 0,
+      servedAt: null,
     });
     expect(orderKitchenSummary([kline({ lineNo: 1, status: 'pending' })])).toEqual({
       state: 'none',
       sentCount: 0,
       readyCount: 0,
       readyAt: null,
+      servedCount: 0,
+      servedAt: null,
     });
   });
 
@@ -376,7 +383,14 @@ describe('orderKitchenSummary', () => {
         kline({ lineNo: 2, status: 'preparing' }),
         kline({ lineNo: 3, status: 'pending' }),
       ]),
-    ).toEqual({ state: 'preparing', sentCount: 2, readyCount: 1, readyAt: null });
+    ).toEqual({
+      state: 'preparing',
+      sentCount: 2,
+      readyCount: 1,
+      readyAt: null,
+      servedCount: 0,
+      servedAt: null,
+    });
   });
 
   it('all sent lines ready → ready at the latest readyAt (a pending line does not block)', () => {
@@ -386,12 +400,158 @@ describe('orderKitchenSummary', () => {
         kline({ lineNo: 2, status: 'ready', readyAt: T('15:14') }),
         kline({ lineNo: 3, status: 'pending' }),
       ]),
-    ).toEqual({ state: 'ready', sentCount: 2, readyCount: 2, readyAt: T('15:14') });
+    ).toEqual({
+      state: 'ready',
+      sentCount: 2,
+      readyCount: 2,
+      readyAt: T('15:14'),
+      servedCount: 0,
+      servedAt: null,
+    });
   });
 
   it('ready without any readyAt → readyAt null', () => {
     expect(
       orderKitchenSummary([{ kitchenStatus: 'ready', sentAt: T('15:00'), readyAt: null }]),
-    ).toEqual({ state: 'ready', sentCount: 1, readyCount: 1, readyAt: null });
+    ).toEqual({
+      state: 'ready',
+      sentCount: 1,
+      readyCount: 1,
+      readyAt: null,
+      servedCount: 0,
+      servedAt: null,
+    });
+  });
+});
+
+describe('M6 X2: Served (servedAt timestamp, kitchen_status stays ready)', () => {
+  it('kdsClearAt: a served ticket clears at serve time (earlier than readyAt + 5 min)', () => {
+    expect(
+      kdsClearAt({ status: 'ready', readyAt: T('15:10'), paidAt: null, servedAt: T('15:12') }),
+    ).toBe(T('15:12'));
+    // paid later than served: served wins
+    expect(
+      kdsClearAt({
+        status: 'ready',
+        readyAt: T('15:10'),
+        paidAt: T('15:40'),
+        servedAt: T('15:11'),
+      }),
+    ).toBe(T('15:11'));
+  });
+
+  it('kdsClearAt: the #87 rule still wins when it is earlier than servedAt', () => {
+    // paid at ready time, served later → paidAt
+    expect(
+      kdsClearAt({
+        status: 'ready',
+        readyAt: T('15:10'),
+        paidAt: T('15:10'),
+        servedAt: T('15:13'),
+      }),
+    ).toBe(T('15:10'));
+    // unpaid, served after the 5-minute clear → readyAt + 5 min
+    expect(
+      kdsClearAt({ status: 'ready', readyAt: T('15:10'), paidAt: null, servedAt: T('15:30') }),
+    ).toBe(T('15:15'));
+  });
+
+  it('kdsClearAt: servedAt absent/null keeps the pre-M6 result; not ready → null', () => {
+    const base = { status: 'ready' as const, readyAt: T('15:10'), paidAt: null };
+    expect(kdsClearAt(base)).toBe(T('15:15'));
+    expect(kdsClearAt({ ...base, servedAt: null })).toBe(T('15:15'));
+    expect(
+      kdsClearAt({ status: 'preparing', readyAt: null, paidAt: null, servedAt: T('15:12') }),
+    ).toBeNull();
+  });
+
+  it('buildKdsTickets: every line served → ticket servedAt = max, clearAt = servedAt', () => {
+    const t = build([
+      kline({ lineNo: 1, status: 'ready', readyAt: T('15:08'), servedAt: T('15:11') }),
+      kline({ lineNo: 2, status: 'ready', readyAt: T('15:09'), servedAt: T('15:12') }),
+    ])[0];
+    expect(t).toMatchObject({
+      status: 'ready',
+      readyAt: T('15:09'),
+      servedAt: T('15:12'),
+      clearAt: T('15:12'),
+    });
+    expect(t?.lines.map((l) => l.servedAt)).toEqual([T('15:11'), T('15:12')]);
+    expect(kdsTicketSchema.parse(t)).toEqual(t);
+  });
+
+  it('partly served (per-line bump) → ticket not served, clears by the #87 rule', () => {
+    const t = build([
+      kline({ lineNo: 1, status: 'ready', readyAt: T('15:08'), servedAt: T('15:11') }),
+      kline({ lineNo: 2, status: 'ready', readyAt: T('15:09') }),
+    ])[0];
+    expect(t).toMatchObject({ servedAt: null, clearAt: T('15:14') });
+    expect(t?.lines.map((l) => l.servedAt)).toEqual([T('15:11'), null]);
+  });
+
+  it('recall: a served ticket is cleared from serve time on but is still built (recall list)', () => {
+    const t = build([
+      kline({ lineNo: 1, status: 'ready', readyAt: T('15:08'), servedAt: T('15:11') }),
+    ])[0]!;
+    expect(isKdsTicketCleared(t, ms(T('15:11')) - 1)).toBe(false);
+    expect(isKdsTicketCleared(t, ms(T('15:11')))).toBe(true);
+    // Still a valid ticket well after clearing: the server keeps ready tickets ≥ now − 35 min
+    // in the snapshot, and clients put cleared ones in the recall list.
+    expect(t.lines).toHaveLength(1);
+    expect(t.status).toBe('ready');
+  });
+
+  it('a second round un-serves the ticket: new lines are not served, status back to new', () => {
+    const t = build([
+      kline({ lineNo: 1, status: 'ready', readyAt: T('15:08'), servedAt: T('15:11') }),
+      kline({ lineNo: 2, status: 'new', sentAt: T('15:20') }),
+    ])[0];
+    expect(t).toMatchObject({
+      status: 'new',
+      activeSince: T('15:20'),
+      readyAt: null,
+      servedAt: null,
+      clearAt: null,
+    });
+    // the first-round line keeps its own stamp
+    expect(t?.lines[0]?.servedAt).toBe(T('15:11'));
+  });
+
+  it('servedAt on a line that is not ready (impossible under the DB CHECK) is ignored', () => {
+    const t = build([kline({ lineNo: 1, status: 'preparing', servedAt: T('15:11') })])[0];
+    expect(t?.lines[0]?.servedAt).toBeNull();
+    expect(t?.servedAt).toBeNull();
+  });
+
+  it('pre-M6 rows without the field → servedAt null everywhere', () => {
+    const t = build([kline({ lineNo: 1, status: 'ready', readyAt: T('15:08') })])[0];
+    expect(t?.servedAt).toBeNull();
+    expect(t?.lines[0]?.servedAt).toBeNull();
+  });
+
+  it('orderKitchenSummary: servedCount and servedAt (only when every sent line is served)', () => {
+    const lines = [
+      kline({ lineNo: 1, status: 'ready', readyAt: T('15:08'), servedAt: T('15:11') }),
+      kline({ lineNo: 2, status: 'ready', readyAt: T('15:09'), servedAt: T('15:13') }),
+      kline({ lineNo: 3, status: 'pending' }), // unsent: does not block
+    ];
+    expect(orderKitchenSummary(lines)).toEqual({
+      state: 'ready',
+      sentCount: 2,
+      readyCount: 2,
+      readyAt: T('15:09'),
+      servedCount: 2,
+      servedAt: T('15:13'),
+    });
+    const partly = orderKitchenSummary([
+      kline({ lineNo: 1, status: 'ready', readyAt: T('15:08'), servedAt: T('15:11') }),
+      kline({ lineNo: 2, status: 'ready', readyAt: T('15:09'), servedAt: null }),
+    ]);
+    expect(partly).toMatchObject({ state: 'ready', servedCount: 1, servedAt: null });
+    const secondRound = orderKitchenSummary([
+      kline({ lineNo: 1, status: 'ready', readyAt: T('15:08'), servedAt: T('15:11') }),
+      kline({ lineNo: 2, status: 'new', sentAt: T('15:20') }),
+    ]);
+    expect(secondRound).toMatchObject({ state: 'new', servedCount: 1, servedAt: null });
   });
 });

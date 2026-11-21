@@ -1,13 +1,17 @@
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { DateTime } from '../components/ui/DateTime';
 import { CellContent, rowCells } from '../features/reports/cells';
 import type { ReportModel } from '../features/reports/model';
 
 export interface A4Header {
   tenantName: string;
   title: string;
-  range: string;
+  /** Report period, business dates 'YYYY-MM-DD'. */
+  from: string;
+  to: string;
   branch: string;
+  /** ISO instant. */
   generatedAt: string;
   /** Extra status line, e.g. the trial balance "balanced" flag. */
   note?: string;
@@ -34,13 +38,14 @@ export function A4Report({ model, header }: { model: ReportModel; header: A4Head
         <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 text-[9pt]">
           <dt className="font-bold">{t('reports.print.range')}</dt>
           <dd>
-            <bdi dir="ltr">{header.range}</bdi>
+            {t('reports.print.rangeFrom')} <DateTime date={header.from} kind="date" />{' '}
+            {t('reports.print.rangeTo')} <DateTime date={header.to} kind="date" />
           </dd>
           <dt className="font-bold">{t('reports.print.branch')}</dt>
           <dd>{header.branch}</dd>
           <dt className="font-bold">{t('reports.print.generatedAt')}</dt>
           <dd>
-            <bdi dir="ltr">{header.generatedAt}</bdi>
+            <DateTime iso={header.generatedAt} />
           </dd>
         </dl>
         {header.note && <p className="mt-1 text-[9pt] font-bold">{header.note}</p>}
@@ -56,7 +61,7 @@ export function A4Report({ model, header }: { model: ReportModel; header: A4Head
                     key={c.key}
                     className={`border-b border-black px-1 py-1 text-[9pt] font-bold ${
                       c.numeric ? 'text-end' : 'text-start'
-                    }`}
+                    } ${c.nowrap ? 'whitespace-nowrap' : ''}`}
                   >
                     {c.label}
                   </th>
@@ -71,12 +76,15 @@ export function A4Report({ model, header }: { model: ReportModel; header: A4Head
                     r.strong ? 'border-t border-black font-bold' : 'border-b border-black/20'
                   }
                 >
-                  {rowCells(s.columns, r, s.rows[ri - 1]).map(({ column, cell }) => (
+                  {rowCells(s.columns, r, s.rows[ri - 1]).map(({ column, cell }, ci) => (
                     <td
                       key={column.key}
-                      className={`px-1 py-0.5 align-top ${column.numeric ? 'text-end' : 'text-start'}`}
+                      className={`px-1 py-0.5 align-top ${
+                        column.numeric ? 'text-end' : 'text-start'
+                      } ${column.nowrap ? 'whitespace-nowrap' : ''}`}
                     >
                       <CellContent cell={cell} linked={false} />
+                      {ci === 0 && r.badge && <span className="ms-2">({r.badge})</span>}
                     </td>
                   ))}
                 </tr>

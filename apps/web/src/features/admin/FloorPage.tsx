@@ -117,8 +117,8 @@ export function FloorPage() {
                         onChange={(v) => void toggleTable(tb, v)}
                       />
                       <Button
-                        variant="ghost"
-                        className="px-3 text-danger active:bg-danger/10"
+                        variant="danger-ghost"
+                        className="px-3"
                         aria-label={`${t('common.delete')}: ${tb.name}`}
                         onClick={() => tableDel.ask(tb)}
                       >

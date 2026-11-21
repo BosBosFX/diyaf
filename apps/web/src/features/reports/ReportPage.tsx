@@ -9,7 +9,7 @@ import {
 } from '@diyaf/shared';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
-import { Input } from '../../components/ui/Input';
+import { DateRangeFilter } from '../../components/ui/DateRangeFilter';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Select } from '../../components/ui/Select';
 import { errorMessage } from '../../lib/errors';
@@ -91,6 +91,16 @@ function ReportFilters({ kind, meta }: { kind: ReportKind; meta: ReportsMeta }) 
       { replace: true },
     );
 
+  const setRange = (r: { from: string; to: string }) =>
+    setParams(
+      (p) => {
+        p.set('from', r.from);
+        p.set('to', r.to);
+        return p;
+      },
+      { replace: true },
+    );
+
   const rangeIssue = rangeError(from, to);
   const query: JournalFilters = {
     from,
@@ -106,72 +116,57 @@ function ReportFilters({ kind, meta }: { kind: ReportKind; meta: ReportsMeta }) 
 
   return (
     <>
-      <div className="mb-4 grid gap-4 rounded-3xl border border-line bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Input
-          id="rep-from"
-          type="date"
-          dir="ltr"
-          label={t('reports.from')}
-          value={from}
-          max={meta.today}
-          error={from ? null : t('reports.errors.invalid_date')}
-          onChange={(e) => set('from', e.target.value)}
+      <div className="mb-4 flex flex-col gap-4 rounded-3xl border border-line bg-white p-4">
+        <DateRangeFilter
+          from={from}
+          to={to}
+          today={meta.today}
+          onChange={setRange}
+          fromLabel={t('reports.from')}
+          toLabel={t('reports.to')}
         />
-        <Input
-          id="rep-to"
-          type="date"
-          dir="ltr"
-          label={t('reports.to')}
-          value={to}
-          max={meta.today}
-          error={
-            rangeIssue && to
-              ? t(`reports.errors.${rangeIssue}`)
-              : !to
-                ? t('reports.errors.invalid_date')
-                : null
-          }
-          onChange={(e) => set('to', e.target.value)}
-        />
-        <BranchSelect
-          id="rep-branch"
-          meta={meta}
-          value={branchParam}
-          onChange={(v) => set('branchId', v)}
-        />
-        {kind === 'journal' && (
-          <>
-            <Select
-              id="rep-source"
-              label={t('reports.sourceType')}
-              value={sourceType}
-              onChange={(e) => set('sourceType', e.target.value)}
-            >
-              <option value="">{t('reports.allSources')}</option>
-              {JOURNAL_SOURCE_TYPES.map((s) => (
-                <option key={s} value={s}>
-                  {t(`reports.sourceTypes.${s}`)}
-                </option>
-              ))}
-            </Select>
-            <Select
-              id="rep-account"
-              label={t('reports.account')}
-              value={accountId}
-              onChange={(e) => set('accountId', e.target.value)}
-            >
-              <option value="">{t('reports.allAccounts')}</option>
-              {accountId && !accounts.data?.some((a) => a.id === accountId) && (
-                <option value={accountId}>{accountId.slice(0, 8)}</option>
-              )}
-              {accounts.data?.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.code} · {name(a)}
-                </option>
-              ))}
-            </Select>
-          </>
-        )}
+        {rangeIssue && <Alert>{t(`reports.errors.${rangeIssue}`)}</Alert>}
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <BranchSelect
+            id="rep-branch"
+            meta={meta}
+            value={branchParam}
+            onChange={(v) => set('branchId', v)}
+          />
+          {kind === 'journal' && (
+            <>
+              <Select
+                id="rep-source"
+                label={t('reports.sourceType')}
+                value={sourceType}
+                onChange={(e) => set('sourceType', e.target.value)}
+              >
+                <option value="">{t('reports.allSources')}</option>
+                {JOURNAL_SOURCE_TYPES.map((s) => (
+                  <option key={s} value={s}>
+                    {t(`reports.sourceTypes.${s}`)}
+                  </option>
+                ))}
+              </Select>
+              <Select
+                id="rep-account"
+                label={t('reports.account')}
+                value={accountId}
+                onChange={(e) => set('accountId', e.target.value)}
+              >
+                <option value="">{t('reports.allAccounts')}</option>
+                {accountId && !accounts.data?.some((a) => a.id === accountId) && (
+                  <option value={accountId}>{accountId.slice(0, 8)}</option>
+                )}
+                {accounts.data?.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.code} · {name(a)}
+                  </option>
+                ))}
+              </Select>
+            </>
+          )}
+        </div>
       </div>
       {rangeIssue ? null : kind === 'journal' ? (
         <JournalBody query={query} />
@@ -227,7 +222,15 @@ function StandardBody({
       model={model}
       header={data.header}
       title={t(`reports.kinds.${kind}.title`)}
-      balanced={'balanced' in data ? (data as { balanced: boolean }).balanced : undefined}
+      balance={
+        'balanced' in data
+          ? {
+              balanced: (data as { balanced: boolean }).balanced,
+              debit: (data as { totals: { debit: number } }).totals.debit,
+              credit: (data as { totals: { credit: number } }).totals.credit,
+            }
+          : undefined
+      }
     />
   );
 }

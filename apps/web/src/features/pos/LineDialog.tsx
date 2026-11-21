@@ -26,7 +26,7 @@ export function LineNoteDialog({
       title={title}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}>
             {t('common.cancel')}
           </Button>
           <Button onClick={() => onSave(note.trim() === '' ? null : note.trim())}>
@@ -72,21 +72,21 @@ export function LineActionsDialog({
     <Dialog open onClose={onClose} title={title}>
       <div className="flex flex-col gap-2">
         {!sent && canEditOptions && (
-          <Button variant="secondary" onClick={onEditOptions}>
+          <Button variant="outline" onClick={onEditOptions}>
             {t('pos.cart.editOptions')}
           </Button>
         )}
         {!sent && (
           <>
-            <Button variant="secondary" onClick={onNote}>
+            <Button variant="outline" onClick={onNote}>
               {t('pos.cart.note')}
             </Button>
-            <Button variant="secondary" onClick={onDiscount}>
+            <Button variant="outline" onClick={onDiscount}>
               {t('pos.cart.lineDiscount')}
             </Button>
           </>
         )}
-        <Button variant="danger" onClick={onRemove}>
+        <Button variant="danger-outline" className="mt-4" onClick={onRemove}>
           {t('common.remove')}
         </Button>
       </div>

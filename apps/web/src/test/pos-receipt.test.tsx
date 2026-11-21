@@ -1,7 +1,13 @@
 import { act, render, screen, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { newId, parseQrTlv, type InvoiceDto, type ReceiptModel } from '@diyaf/shared';
+import {
+  DAY_PERIOD_LABELS,
+  newId,
+  parseQrTlv,
+  type InvoiceDto,
+  type ReceiptModel,
+} from '@diyaf/shared';
 import i18n from '../i18n';
 import { db } from '../db/dexie';
 import { salesRepo } from '../db/repos/sales';
@@ -86,6 +92,36 @@ describe('80 mm receipt from a real settled sale', () => {
     model = (await salesRepo.getReceiptModel(invoice.id))!;
   });
 
+  it('P1-02: modifiers sit in the name column; the amount column holds line totals only', () => {
+    renderReceipt(model);
+    const lines = screen.getByTestId('receipt-lines');
+    const mod = within(lines).getByTestId('receipt-modifier');
+    expect(mod.textContent).toContain('جبنة إضافية');
+    expect(mod.textContent).toContain('Extra cheese');
+    expect(mod.textContent).toContain(`(+${model.lines[0]!.modifiers[0]!.priceDelta!.text})`);
+    // the delta is isolated LTR text inside the name column, never in the amount column
+    expect(mod.querySelector('bdi[dir="ltr"]')).not.toBeNull();
+    const row = lines.firstElementChild!.firstElementChild!;
+    const [nameCol, amountCol] = Array.from(row.children);
+    expect(nameCol!.contains(mod)).toBe(true);
+    expect(amountCol!.textContent).toBe(model.lines[0]!.amount.text);
+    // the unit line keeps `qty × unit price`
+    expect(nameCol!.textContent).toContain(`2 × ${model.lines[0]!.unitPrice.text}`);
+  });
+
+  it('shows the riyal currency in the header and the grand total, plain numbers in columns', () => {
+    renderReceipt(model);
+    const r = screen.getByTestId('receipt');
+    // jsdom has no Riyal font, so the display falls back to the text label (never a box)
+    expect(r.textContent).toContain('ر.س');
+    expect(screen.getByTestId('receipt-totals').textContent).toContain(
+      `${model.totals.totalInclVat.text} ر.س`,
+    );
+    expect(screen.getByTestId('receipt-lines').textContent).not.toContain('ر.س');
+    // the font stack falls through to the Riyal Sign family per character
+    expect(r.style.fontFamily).toContain('Riyal Sign');
+  });
+
   it('prints every required ZATCA field in Arabic and English', () => {
     renderReceipt(model);
     const r = screen.getByTestId('receipt');
@@ -99,7 +135,14 @@ describe('80 mm receipt from a real settled sale', () => {
     // invoice number, Riyadh date/time, order number
     expect(text).toContain(invoice.invoiceNumber);
     expect(text).toContain(model.issuedDate);
-    expect(text).toContain(model.issuedTime);
+    // 12-hour h:mm + ص/م and AM/PM, no seconds (§15.1.4); the 24 h value is not printed
+    const time = screen.getByTestId('receipt-time').textContent ?? '';
+    expect(time).toContain(model.issuedTime12);
+    expect(time).toContain(DAY_PERIOD_LABELS[model.issuedPeriod].ar);
+    expect(time).not.toContain(DAY_PERIOD_LABELS[model.issuedPeriod].en); // value shown once
+    expect(time).not.toContain('/');
+    expect(time).not.toMatch(/\d:\d\d:\d\d/);
+    expect(text).not.toContain(model.issuedTime);
     expect(text).toContain(model.orderNumber);
     // lines with modifier, qty × unit price
     const lines = screen.getByTestId('receipt-lines');

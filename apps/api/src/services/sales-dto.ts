@@ -95,6 +95,7 @@ export function toLineDto(r: LineRow, mods: ModRow[]): OrderLineWithModifiers {
     sentAt: iso(r.sentAt),
     preparingAt: iso(r.preparingAt),
     readyAt: iso(r.readyAt),
+    servedAt: iso(r.servedAt),
     createdAt: r.createdAt.toISOString(),
     modifiers: mods.map(toModifierDto),
   };

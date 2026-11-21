@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { StaffDto } from '@diyaf/shared';
 import { Button } from '../../components/ui/Button';
@@ -13,31 +13,45 @@ import { useApprovers } from './data';
  * Manager approval (ARCHITECTURE §4): pick an owner/admin/manager, enter the PIN, local bcrypt
  * check through the sales repo. Calls `onApproved(userId)`; the caller stores it as approvedBy.
  * Reusable for discounts, cancel-after-send and refunds. Lockout is the shared PinPad's.
+ * With exactly one approver the pick step is skipped and the PIN step opens directly.
  */
 export function ManagerPinDialog({
   open,
   title,
+  context,
   onApproved,
   onClose,
 }: {
   open: boolean;
   title?: string;
+  /** What is being approved (action and amount), shown under the title (P2-08). */
+  context?: ReactNode;
   onApproved: (approvedBy: string) => void;
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const device = useDeviceStore((s) => s.info);
   const approvers = useApprovers();
-  const [picked, setPicked] = useState<StaffDto | null>(null);
+  const [chosen, setChosen] = useState<StaffDto | null>(null);
+  const single = approvers?.length === 1 ? approvers[0]! : null;
+  const picked = chosen ?? single;
   const nameOf = (u: StaffDto) => (i18n.language === 'ar' ? u.nameAr : u.nameEn);
 
   const close = () => {
-    setPicked(null);
+    setChosen(null);
     onClose();
   };
 
   return (
     <Dialog open={open} onClose={close} title={title ?? t('pos.approval.title')}>
+      {context && (
+        <div
+          data-testid="approval-context"
+          className="mb-4 rounded-2xl bg-sand-soft px-4 py-3 text-base leading-relaxed text-ink"
+        >
+          {context}
+        </div>
+      )}
       {picked ? (
         <div>
           <p className="mb-1 text-center text-xl font-bold">{nameOf(picked)}</p>
@@ -48,13 +62,15 @@ export function ManagerPinDialog({
               const ok = await salesRepo.verifyApproverPin(picked.id, pin);
               if (!ok) throw new ApiError(401, 'INVALID_CREDENTIALS', 'Invalid PIN');
               const id = picked.id;
-              setPicked(null);
+              setChosen(null);
               onApproved(id);
             }}
           />
-          <Button variant="ghost" className="mx-auto mt-3 flex" onClick={() => setPicked(null)}>
-            {t('pos.approval.changeApprover')}
-          </Button>
+          {!single && (
+            <Button variant="ghost" className="mx-auto mt-3 flex" onClick={() => setChosen(null)}>
+              {t('pos.approval.changeApprover')}
+            </Button>
+          )}
         </div>
       ) : (
         <div>
@@ -70,7 +86,7 @@ export function ManagerPinDialog({
               <button
                 key={u.id}
                 type="button"
-                onClick={() => setPicked(u)}
+                onClick={() => setChosen(u)}
                 className="flex min-h-20 flex-col items-center justify-center rounded-2xl border border-line bg-white p-3 active:bg-primary-soft"
               >
                 <span className="text-lg font-bold">{nameOf(u)}</span>

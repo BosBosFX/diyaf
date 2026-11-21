@@ -18,9 +18,19 @@ import { isoDateTimeSchema, uuidSchema } from './common';
 /** Kitchen statuses a SENT line can have (KITCHEN_STATUSES minus 'pending'). Column order. */
 export const KDS_LINE_STATUSES = ['new', 'preparing', 'ready'] as const;
 export type KdsLineStatus = (typeof KDS_LINE_STATUSES)[number];
-/** Targets of POST /kds/tickets/:orderId/status (forward only; no undo in the MVP). */
+/** Kitchen-status targets of POST /kds/tickets/:orderId/status (forward only; no undo in the MVP). */
 export const KDS_STATUS_TARGETS = ['preparing', 'ready'] as const;
 export type KdsStatusTarget = (typeof KDS_STATUS_TARGETS)[number];
+/**
+ * M6 X2 (decision #130): the "Served" step. NOT a kitchen_status value: it stamps served_at on
+ * lines that are already 'ready' (kitchen_status stays 'ready'). It exists only in the REQUEST body
+ * (new clients → new server); nothing the server SENDS gains an enum value, so pre-M6 clients keep
+ * parsing every response and event.
+ */
+export const KDS_SERVED_TARGET = 'served' as const;
+/** Every value of the status request body: KDS_STATUS_TARGETS + 'served'. */
+export const KDS_STATUS_BODY_TARGETS = [...KDS_STATUS_TARGETS, KDS_SERVED_TARGET] as const;
+export type KdsStatusBodyTarget = (typeof KDS_STATUS_BODY_TARGETS)[number];
 
 /** A ready ticket leaves the board this long after readyAt (or at payment, see kdsClearAt). */
 export const KDS_READY_CLEAR_MS = 5 * 60_000;
@@ -67,6 +77,8 @@ export const kdsTicketLineSchema = z.object({
   sentAt: isoDateTimeSchema,
   preparingAt: tsOrNull,
   readyAt: tsOrNull,
+  /** M6 X2 (#130): set only on a 'ready' line; absent ≡ null (pre-M6 server). */
+  servedAt: tsOrNull.optional(),
 });
 export type KdsTicketLine = z.infer<typeof kdsTicketLineSchema>;
 
@@ -106,7 +118,15 @@ export const kdsTicketSchema = z.object({
   readyAt: tsOrNull,
   /** orders.paid_at (pay-first takeaway may be paid before it is cooked). */
   paidAt: tsOrNull,
-  /** shared kdsClearAt(status, readyAt, paidAt): when the ticket leaves the board; null if not ready. */
+  /**
+   * M6 X2 (#130): status 'ready' AND every line has servedAt → max(line.servedAt), else null.
+   * Absent ≡ null.
+   */
+  servedAt: tsOrNull.optional(),
+  /**
+   * shared kdsClearAt(status, readyAt, paidAt, servedAt): when the ticket leaves the board; null if
+   * not ready. A served ticket clears at min(servedAt, the #87 rule).
+   */
   clearAt: tsOrNull,
   /** Live sent lines of this order for this station, by lineNo. ≥ 1. */
   lines: z.array(kdsTicketLineSchema).min(1),
@@ -143,7 +163,8 @@ export const kdsStatusBodySchema = z
   .object({
     /** The ticket's station (null = the "no station" ticket). */
     stationId: uuidSchema.nullable(),
-    status: z.enum(KDS_STATUS_TARGETS),
+    /** 'preparing' | 'ready' | 'served' (M6, #130: served only touches lines already ready). */
+    status: z.enum(KDS_STATUS_BODY_TARGETS),
     /** Optional subset of the ticket's lines (per-line bump); omitted = every line of the ticket. */
     lineIds: z.array(uuidSchema).min(1).max(200).optional(),
     /** The signed-in PIN user (role in KDS_ROLES). */
@@ -177,6 +198,8 @@ export const kitchenLineStatusSchema = z.object({
   sentAt: tsOrNull,
   preparingAt: tsOrNull,
   readyAt: tsOrNull,
+  /** M6 X2 (#130); absent ≡ null. Copied into Dexie orderLines like readyAt. */
+  servedAt: tsOrNull.optional(),
 });
 export type KitchenLineStatus = z.infer<typeof kitchenLineStatusSchema>;
 
@@ -189,6 +212,11 @@ export const kitchenOrderStatusSchema = z.object({
   state: z.enum(ORDER_KITCHEN_STATES),
   /** state 'ready' → max(readyAt), else null. */
   readyAt: tsOrNull,
+  /**
+   * M6 X2 (#130): state 'ready' AND every live sent line served → max(servedAt), else null.
+   * `state` itself never takes a 'served' value (old clients' enum stays valid). Absent ≡ null.
+   */
+  servedAt: tsOrNull.optional(),
   /** Every LIVE line of the order with sentAt set. */
   lines: z.array(kitchenLineStatusSchema),
 });
@@ -229,7 +257,7 @@ export type TicketEvent = z.infer<typeof ticketEventSchema>;
 
 export const TICKET_REMOVED_REASONS = [
   'paid', // ready and the order was paid/refunded after it became ready → straight to recall
-  'cleared', // ready and clearAt passed (clients normally clear these themselves)
+  'cleared', // ready and clearAt passed (clients normally clear these themselves); also 'served' (M6 X2, #130: clearAt = servedAt)
   'cancelled', // the order was cancelled: never goes to recall
   'removed', // no live sent lines left for this station (lines removed on the POS)
 ] as const;

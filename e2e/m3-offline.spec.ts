@@ -2,7 +2,7 @@ import { test, expect, type APIRequestContext, type Page } from '@playwright/tes
 import {
   CASHIER_NAME,
   CASHIER_PIN,
-  MANAGER_NAME,
+  pickManager,
   MANAGER_PIN,
   adminTokenOf,
   cashierLoginAndOpenShift,
@@ -147,9 +147,7 @@ test('shift closed offline (manager PIN verified locally) syncs later: server sh
   await expect(page.getByTestId('variance')).toHaveAttribute('data-variance', '-500');
   await expect(page.getByTestId('variance')).toContainText('عجز');
   await page.getByRole('button', { name: 'إغلاق الوردية' }).click();
-  await dialog(page)
-    .getByRole('button', { name: new RegExp(MANAGER_NAME) })
-    .click();
+  await pickManager(dialog(page));
   await pressPin(page, MANAGER_PIN, dialog(page));
   await expect(page).toHaveURL(/\/pos\/shift\/report\/[^/]+\?kind=z/);
   const shiftId = /\/report\/([^/?]+)/.exec(page.url())![1]!;

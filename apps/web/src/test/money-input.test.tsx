@@ -79,8 +79,10 @@ describe('Amount', () => {
         <Amount halalas={125050} />
       </I18nextProvider>,
     );
+    // jsdom has no FontFaceSet: text display, number first ('1,250.50 ر.س'); full cases in m6-ui.test.tsx
     const bdi = container.querySelector('bdi');
-    expect(bdi).toHaveAttribute('dir', 'ltr');
+    expect(bdi).toHaveAttribute('dir', 'rtl');
     expect(bdi).toHaveTextContent('1,250.50 ر.س');
+    expect(container.querySelector('bdi bdi')).toHaveAttribute('dir', 'ltr');
   });
 });

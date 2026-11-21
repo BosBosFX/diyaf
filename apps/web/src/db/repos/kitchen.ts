@@ -5,10 +5,10 @@ import { findOpenShift, readDevice } from './sales';
 
 /*
  * Server-owned kitchen status on the POS (M3.0 contract; offline-sync-engineer, M3.3b).
- * ARCHITECTURE §12.2, decision #88.
+ * ARCHITECTURE §12.2, decision #88; M6 X2 "Served" (§15.3, decision #130).
  *
  * The POS keeps kitchen status INSIDE its own Dexie `orderLines` rows: kitchenStatus,
- * preparingAt, readyAt are copied from the server (`kitchen_snapshot` / `kitchen_status` stream
+ * preparingAt, readyAt and (M6) servedAt are copied from the server (`kitchen_snapshot` / `kitchen_status` stream
  * events). This copy:
  *  - touches only `orderLines` (never `orders`), never bumps order.version and never enqueues an
  *    op (the server ignores device kitchen fields except pending → new, §5.3 step 4);
@@ -31,6 +31,18 @@ const BADGE_STATUSES = [...ACTIVE_ORDER_STATUSES, 'paid'] as const;
 /** Server kitchen statuses a SENT local line may take (never back to 'pending'). */
 const SENT_STATUSES: ReadonlySet<string> = new Set(['new', 'preparing', 'ready']);
 
+/** Absent ≡ null (rows and events from before M6, #130). */
+const servedOf = (l: { servedAt?: string | null }): string | null => l.servedAt ?? null;
+
+/**
+ * Every live sent line is ready AND served (#130). Computed here rather than read from the shared
+ * summary so the "ready" notice rule does not depend on the summary's M6 fields.
+ */
+function allServed(lines: readonly LocalOrderLine[]): boolean {
+  const sent = lines.filter((l) => l.sentAt !== null && SENT_STATUSES.has(l.kitchenStatus));
+  return sent.length > 0 && sent.every((l) => l.kitchenStatus === 'ready' && servedOf(l) !== null);
+}
+
 function groupByOrder(lines: readonly LocalOrderLine[]): Map<string, LocalOrderLine[]> {
   const m = new Map<string, LocalOrderLine[]>();
   for (const l of lines) {
@@ -45,10 +57,12 @@ export const kitchenRepo = {
   /**
    * Copies server kitchen fields into local orderLines (rules above). `becameReady` lists orders
    * whose orderKitchenSummary(...).state was not 'ready' before and is 'ready' after (computed
-   * inside the same transaction). The caller decides whether to notify (live events) or stay
-   * silent (snapshots).
-   * Only kitchenStatus/preparingAt/readyAt are copied (sentAt stays the device's); a server
-   * 'pending' never overwrites a locally sent line. Later entries for the same line win.
+   * inside the same transaction), except orders that are already fully served after the apply
+   * (the waiter has it: no "ready" notice, and there is never a notice for served, #130). The
+   * caller decides whether to notify (live events) or stay silent (snapshots).
+   * Only kitchenStatus/preparingAt/readyAt/servedAt are copied (sentAt stays the device's); a
+   * server 'pending' never overwrites a locally sent line; servedAt is kept only on a 'ready' line
+   * (served_not_ready). Later entries for the same line win.
    */
   async applyKitchenStatuses(orders: readonly KitchenOrderStatus[]): Promise<KitchenApplyResult> {
     if (!orders.length) return { becameReady: [], updatedLines: 0 };
@@ -71,16 +85,19 @@ export const kitchenRepo = {
           const l = byId.get(s.id);
           if (!l || l.sentAt === null) continue;
           if (!SENT_STATUSES.has(s.kitchenStatus)) continue;
+          const servedAt = s.kitchenStatus === 'ready' ? servedOf(s) : null;
           if (
             l.kitchenStatus === s.kitchenStatus &&
             l.preparingAt === s.preparingAt &&
-            l.readyAt === s.readyAt
+            l.readyAt === s.readyAt &&
+            servedOf(l) === servedAt
           ) {
             continue;
           }
           l.kitchenStatus = s.kitchenStatus;
           l.preparingAt = s.preparingAt;
           l.readyAt = s.readyAt;
+          if (servedOf(l) !== servedAt) l.servedAt = servedAt;
           changed.set(l.id, l);
         }
       }
@@ -92,6 +109,8 @@ export const kitchenRepo = {
               kitchenStatus: l.kitchenStatus,
               preparingAt: l.preparingAt,
               readyAt: l.readyAt,
+              // only when it was ever set: pre-M6 rows keep their shape (absent ≡ null)
+              ...('servedAt' in l ? { servedAt: l.servedAt ?? null } : {}),
             }),
           ),
         );
@@ -107,7 +126,7 @@ export const kitchenRepo = {
         if (!prev || !next) continue;
         const was = orderKitchenSummary(prev);
         const now = orderKitchenSummary(next);
-        if (was.state !== 'ready' && now.state === 'ready') {
+        if (was.state !== 'ready' && now.state === 'ready' && !allServed(next)) {
           const last = [...orders].reverse().find((x) => x.orderId === o.orderId) ?? o;
           becameReady.push({
             orderId: o.orderId,

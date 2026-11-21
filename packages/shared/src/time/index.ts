@@ -1,6 +1,9 @@
 import { DEFAULT_TIMEZONE } from '../constants';
 import { toInstant } from '../internal/instant';
 
+// M6 (§15.1.4): 12-hour display helpers.
+export * from './clock12';
+
 /*
  * Time helpers (M2.2, owner: accounting-zatca-specialist). Pure; use Intl.DateTimeFormat with an
  * explicit `timeZone` (never the host's local zone). Output always uses Latin digits.

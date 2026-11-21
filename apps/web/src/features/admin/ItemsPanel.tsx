@@ -6,8 +6,10 @@ import { Amount } from '../../components/ui/Amount';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { ListCard, ListCards } from '../../components/ui/ListCard';
 import { Switch } from '../../components/ui/Switch';
 import { Table, Td, Th, Tr } from '../../components/ui/Table';
+import { useBreakpoint } from '../../lib/breakpoints';
 import { errorMessage } from '../../lib/errors';
 import type { ItemAdminDto } from '../../lib/types';
 import { toast } from '../../stores/toast-store';
@@ -48,7 +50,9 @@ export function ItemsPanel() {
   const nameOf = useName();
   const otherOf = useOtherName();
   const [categoryId, setCategoryId] = useState<string | undefined>();
-  const [view, setView] = useState<View>('cards');
+  const phone = useBreakpoint() === 'phone';
+  const [chosenView, setView] = useState<View>('cards');
+  const view: View | 'list' = phone ? 'list' : chosenView;
   const [editing, setEditing] = useState<ItemAdminDto | 'new' | null>(null);
 
   const cats = useCategories();
@@ -86,25 +90,27 @@ export function ItemsPanel() {
             </Chip>
           ))}
         </ScrollFade>
-        <div
-          role="group"
-          aria-label={t('items.view')}
-          className="inline-flex rounded-2xl border border-line bg-white p-1"
-        >
-          {(['cards', 'table'] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={view === v}
-              onClick={() => setView(v)}
-              className={`min-h-12 rounded-xl px-4 text-base font-medium ${
-                view === v ? 'bg-primary text-white' : 'text-ink active:bg-primary-soft'
-              }`}
-            >
-              {t(`items.view_${v}`)}
-            </button>
-          ))}
-        </div>
+        {!phone && (
+          <div
+            role="group"
+            aria-label={t('items.view')}
+            className="inline-flex rounded-2xl border border-line bg-white p-1"
+          >
+            {(['cards', 'table'] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={view === v}
+                onClick={() => setView(v)}
+                className={`min-h-12 rounded-xl px-4 text-base font-medium ${
+                  view === v ? 'bg-primary text-white' : 'text-ink active:bg-primary-soft'
+                }`}
+              >
+                {t(`items.view_${v}`)}
+              </button>
+            ))}
+          </div>
+        )}
         <Button onClick={() => setEditing('new')} disabled={!!noCategories}>
           {t('items.new')}
         </Button>
@@ -169,13 +175,45 @@ export function ItemsPanel() {
         </ul>
       )}
 
+      {items.data && items.data.length > 0 && view === 'list' && (
+        <ListCards ariaLabel={t('pages.menu')}>
+          {items.data.map((it) => (
+            <ListCard
+              key={it.id}
+              media={<Thumb url={it.imageUrl} className="size-full" />}
+              title={nameOf(it)}
+              subtitle={otherOf(it)}
+              trailing={<Amount halalas={it.price} />}
+              badges={<Badge tone="sand">{catName(it.categoryId)}</Badge>}
+              actions={
+                <>
+                  <Switch
+                    hideLabel
+                    label={`${t('common.active')}: ${nameOf(it)}`}
+                    checked={it.isActive}
+                    onChange={(v) => void toggle(it, v)}
+                  />
+                  <div className="flex-1" />
+                  <RowActions
+                    onEdit={() => setEditing(it)}
+                    onDelete={() => del.ask(it)}
+                    editLabel={`${t('common.edit')}: ${nameOf(it)}`}
+                    deleteLabel={`${t('common.delete')}: ${nameOf(it)}`}
+                  />
+                </>
+              }
+            />
+          ))}
+        </ListCards>
+      )}
+
       {items.data && items.data.length > 0 && view === 'table' && (
         <Table>
           <thead>
             <tr>
               <Th>{t('fields.name')}</Th>
               <Th>{t('items.category')}</Th>
-              <Th>{t('items.price')}</Th>
+              <Th align="end">{t('items.price')}</Th>
               <Th>{t('common.active')}</Th>
               <Th>
                 <span className="sr-only">{t('common.actions')}</span>
@@ -195,7 +233,7 @@ export function ItemsPanel() {
                   </div>
                 </Td>
                 <Td>{catName(it.categoryId)}</Td>
-                <Td>
+                <Td align="end">
                   <Amount halalas={it.price} />
                 </Td>
                 <Td>

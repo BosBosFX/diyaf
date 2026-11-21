@@ -82,7 +82,7 @@ test('edit Chicken Kabsa price, persists after reload, switch to English, images
   await expect(html).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('heading', { name: 'Menu' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Edit: Chicken Kabsa' })).toBeVisible();
-  await expect(page.getByText('SAR 36.50').first()).toBeVisible();
+  await expect(page.getByText('36.50').first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );
@@ -98,7 +98,7 @@ test('invalid VAT number shows the inline error and is not saved', async ({ page
   await expect(vat).toHaveValue('300000000000003');
   await vat.fill('123');
   await vat.blur();
-  await expect(page.getByText('الرقم الضريبي ١٥ رقماً، يبدأ وينتهي بالرقم 3')).toBeVisible();
+  await expect(page.getByText('الرقم الضريبي 15 رقماً، يبدأ وينتهي بالرقم 3')).toBeVisible();
   await expect(vat).toHaveAttribute('aria-invalid', 'true');
   await page.screenshot({ path: 'test-results/settings-vat-error-ar.png' });
 

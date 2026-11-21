@@ -9,6 +9,7 @@ import { hashPassword, hashPin } from '../lib/passwords';
 import { backfillPostings } from '../scripts/backfill-postings';
 import { seedChartOfAccounts } from './chart-of-accounts';
 import { seedDemoExpenses } from './demo-expenses';
+import { seedDemoHistory } from './demo-history';
 import { seedDemoMenu } from './demo-menu';
 import { seedOpeningBalances } from './opening-balances';
 
@@ -176,8 +177,12 @@ export async function seedDemo(db: Db, env: Env): Promise<SeedResult> {
     if (coa.created > 0) created.push(`chart of accounts: ${coa.created} accounts`);
     const owner = await ownerId(tx, tenant.id);
     const today = businessDateOf(new Date(), tenant.timezone);
-    if (await seedOpeningBalances(tx, { tenantId: tenant.id, branchId: branch.id, today }))
-      created.push('opening balances');
+    // Order (§15.6): history -> demo expenses -> opening balances last (dated before the earliest row).
+    const history = await seedDemoHistory(tx, { tenantId: tenant.id, branchId: branch.id, today });
+    if (history)
+      created.push(
+        `demo history: ${history.days} days, ${history.invoices} invoices, ${history.creditNotes} credit notes`,
+      );
     const demoExpenses = await seedDemoExpenses(tx, {
       tenantId: tenant.id,
       branchId: branch.id,
@@ -185,6 +190,8 @@ export async function seedDemo(db: Db, env: Env): Promise<SeedResult> {
       today,
     });
     if (demoExpenses > 0) created.push(`demo expenses: ${demoExpenses}`);
+    if (await seedOpeningBalances(tx, { tenantId: tenant.id, branchId: branch.id, today }))
+      created.push('opening balances');
 
     return {
       tenantId: tenant.id,

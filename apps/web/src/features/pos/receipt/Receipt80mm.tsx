@@ -1,11 +1,14 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  DAY_PERIOD_LABELS,
   RECEIPT_LABELS,
   type Bilingual,
   type ReceiptAmount,
   type ReceiptModel,
 } from '@diyaf/shared';
+import { Amount } from '../../../components/ui/Amount';
+import { CurrencySign } from '../../../components/ui/CurrencySign';
 import { QrSvg } from './QrSvg';
 
 /*
@@ -15,7 +18,6 @@ import { QrSvg } from './QrSvg';
  */
 
 const L = RECEIPT_LABELS;
-const CUR: Bilingual = L.currency; // decision #124
 
 /** English text isolated as LTR so it never reorders inside an Arabic (RTL) line. */
 function En({ children, className = '' }: { children: ReactNode; className?: string }) {
@@ -68,20 +70,28 @@ function Bi({ l, strong = false }: { l: Bilingual; strong?: boolean }) {
   );
 }
 
+/**
+ * A receipt amount. The columns carry plain numbers (`currency={false}`; the header and the grand
+ * total show the riyal sign, ARCHITECTURE 15.1.2). The value is the model's halalas, never computed.
+ */
 function Num({
   a,
   bold = false,
   neg = false,
+  currency = false,
 }: {
   a: ReceiptAmount;
   bold?: boolean;
   neg?: boolean;
+  currency?: boolean;
 }) {
   return (
-    <bdi dir="ltr" className={`tabular-nums whitespace-nowrap ${bold ? 'font-bold' : ''}`}>
-      {neg ? '-' : ''}
-      {a.text}
-    </bdi>
+    <Amount
+      halalas={neg ? -a.halalas : a.halalas}
+      currency={currency}
+      lang="ar"
+      className={`whitespace-nowrap ${bold ? 'font-bold' : ''}`}
+    />
   );
 }
 
@@ -135,7 +145,7 @@ export function Receipt80mm({ model: m }: { model: ReceiptModel }) {
       data-testid="receipt"
       className="mx-auto w-[72mm] bg-white px-0 py-2 text-[12px] leading-snug text-black"
       style={{
-        fontFamily: "'Tajawal', sans-serif",
+        fontFamily: "'Tajawal', 'Riyal Sign', sans-serif",
         WebkitPrintColorAdjust: 'exact',
         printColorAdjust: 'exact',
       }}
@@ -195,7 +205,11 @@ export function Receipt80mm({ model: m }: { model: ReceiptModel }) {
           <span dir="ltr">{m.issuedDate}</span>
         </Meta>
         <Meta label={L.time}>
-          <span dir="ltr">{m.issuedTime}</span>
+          {/* 12-hour h:mm, no seconds; the exact instant stays in the QR (tag 3) and the hash. */}
+          <span dir="rtl" className="inline-flex items-baseline gap-x-1" data-testid="receipt-time">
+            <bdi dir="ltr">{m.issuedTime12}</bdi>
+            <bdi>{DAY_PERIOD_LABELS[m.issuedPeriod].ar}</bdi>
+          </span>
         </Meta>
         <Meta label={L.orderNumber}>
           <span dir="ltr">{m.orderNumber}</span>
@@ -237,7 +251,7 @@ export function Receipt80mm({ model: m }: { model: ReceiptModel }) {
           <Both l={L.item} />
         </span>
         <span>
-          <Both l={L.amount} /> <Both l={CUR} />
+          <Both l={L.amount} /> <CurrencySign lang="ar" />
         </span>
       </div>
       <Rule />
@@ -254,35 +268,39 @@ export function Receipt80mm({ model: m }: { model: ReceiptModel }) {
                   <span className="block text-[10px]">
                     <En>{l.nameEn}</En>
                   </span>
+                  <div className="text-[10px]">
+                    <bdi dir="ltr">
+                      {l.qty} × <Amount halalas={l.unitPrice.halalas} currency={false} lang="ar" />
+                    </bdi>
+                  </div>
+                  {/* Modifiers and the line discount live in the name column; the amount column
+                      carries line totals only (AUDIT P1-02). */}
+                  {l.modifiers.map((mod, j) => (
+                    <div key={j} className="ps-3 text-[11px]" data-testid="receipt-modifier">
+                      + <Pair ar={mod.nameAr} en={mod.nameEn} small />
+                      {mod.priceDelta && (
+                        <>
+                          {' '}
+                          <bdi dir="ltr">
+                            ({mod.priceDelta.halalas < 0 ? '' : '+'}
+                            <Amount halalas={mod.priceDelta.halalas} currency={false} lang="ar" />)
+                          </bdi>
+                        </>
+                      )}
+                    </div>
+                  ))}
+                  {l.discount && (
+                    <div className="ps-3 text-[11px]" data-testid="receipt-line-discount">
+                      <Both l={L.lineDiscount} />{' '}
+                      <Amount halalas={-l.discount.halalas} currency={false} lang="ar" />
+                    </div>
+                  )}
+                  {l.note && <div className="ps-3 text-[10px]">* {l.note}</div>}
                 </>
               }
             >
               <Num a={l.amount} bold />
             </Row>
-            <div className="ps-3 text-[10px]">
-              <bdi dir="ltr">
-                {l.qty} × {l.unitPrice.text}
-              </bdi>
-            </div>
-            {l.modifiers.map((mod, j) => (
-              <div key={j} className="flex justify-between ps-3 text-[11px]">
-                <span>
-                  + <Pair ar={mod.nameAr} en={mod.nameEn} small />
-                </span>
-                {mod.priceDelta && <Num a={mod.priceDelta} />}
-              </div>
-            ))}
-            {l.discount && (
-              <div className="flex justify-between ps-3 text-[11px]">
-                <span>
-                  <Both l={L.lineDiscount} />
-                </span>
-                <span>
-                  <Num a={l.discount} neg />
-                </span>
-              </div>
-            )}
-            {l.note && <div className="ps-3 text-[10px]">* {l.note}</div>}
           </div>
         ))}
       </section>
@@ -314,7 +332,7 @@ export function Receipt80mm({ model: m }: { model: ReceiptModel }) {
         </Row>
         <div className="my-1 border-y-2 border-black py-1">
           <Row bold label={<Bi l={L.totalInclVat} strong />}>
-            <Num a={m.totals.totalInclVat} bold />
+            <Num a={m.totals.totalInclVat} bold currency />
           </Row>
         </div>
         <div className="text-center text-[10px]">

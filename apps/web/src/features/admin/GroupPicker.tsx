@@ -69,8 +69,8 @@ export function GroupPicker({
                   ↓
                 </Button>
                 <Button
-                  variant="ghost"
-                  className="px-3 text-danger"
+                  variant="danger-ghost"
+                  className="px-3"
                   aria-label={t('common.remove')}
                   onClick={() => commit(ids.filter((x) => x !== l.groupId))}
                 >

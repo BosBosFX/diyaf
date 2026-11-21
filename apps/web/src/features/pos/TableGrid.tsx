@@ -4,7 +4,7 @@ import type { TableDto } from '@diyaf/shared';
 import { ScrollFade } from '../../components/ui/ScrollFade';
 import { Amount } from '../../components/ui/Amount';
 import { useKitchenSummaries, useTableOccupancy, type TableOccupancy } from '../../db/repos';
-import { KitchenBadge } from '../kds/KitchenBadge';
+import { KitchenStatus } from './cart/KitchenStatus';
 import { useName } from '../admin/shared';
 import { useAreaTables, useAreas } from './data';
 
@@ -39,7 +39,7 @@ export function TableGrid({
   if (areas.length === 0) return <p className="p-6 text-ink-soft">{t('pos.tables.none')}</p>;
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex flex-col">
       <ScrollFade role="tablist" className="pb-2">
         {areas.map((a) => (
           <button
@@ -64,7 +64,7 @@ export function TableGrid({
           </span>
         ))}
       </div>
-      <div className="grid flex-1 auto-rows-max grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] content-start gap-3 overflow-y-auto">
+      <div className="grid auto-rows-max grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] content-start gap-3">
         {tables?.map((tb) => {
           const occ = occupancy[tb.id];
           const state = occ ? occ.status : 'free';
@@ -87,7 +87,7 @@ export function TableGrid({
                 )}
               </span>
               <span className="text-sm font-medium">{t(`pos.tables.${state}`)}</span>
-              {occ && <KitchenBadge state={kitchen?.[occ.orderId]?.state} />}
+              {occ && <KitchenStatus summary={kitchen?.[occ.orderId]} />}
             </button>
           );
         })}

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MAX_CASH_MOVEMENT, parseSarToHalalas, type CashMovementType } from '@diyaf/shared';
 import { Amount } from '../../components/ui/Amount';
+import { CurrencySign } from '../../components/ui/CurrencySign';
 import { Button } from '../../components/ui/Button';
 import { Dialog } from '../../components/ui/Dialog';
 import { Input } from '../../components/ui/Input';
@@ -101,7 +102,9 @@ export function CashDialog({
           <bdi dir="ltr" className="tabular-nums">
             {text === '' ? '0' : text}
           </bdi>
-          <span className="text-base font-normal text-ink-soft">{t('common.currency')}</span>
+          <span className="text-base font-normal text-ink-soft">
+            <CurrencySign />
+          </span>
         </div>
         <p className="mb-3 min-h-6 text-sm text-ink-soft">
           {halalas === null && text !== '' ? (
@@ -130,6 +133,13 @@ export function CashDialog({
       <ManagerPinDialog
         open={open && pin}
         title={t('shifts.cashOutApprove')}
+        context={
+          halalas !== null && (
+            <>
+              {t('shifts.cashOutContext')} · <Amount halalas={halalas} />
+            </>
+          )
+        }
         onClose={() => setPin(false)}
         onApproved={(id) => {
           setPin(false);

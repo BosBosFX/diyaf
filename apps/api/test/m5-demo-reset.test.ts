@@ -72,7 +72,7 @@ describe('demoReset', () => {
     expect(await refusal(demoReset(prod, { confirmed: false }))).toBe('production_unconfirmed');
   });
 
-  it('wipes and reseeds: one demo tenant, device code P01 again, old upload dirs gone', async () => {
+  it('wipes and reseeds: one demo tenant, H01 revoked, device code P01 again, old upload dirs gone', async () => {
     const first = await seedDemo(db, env);
     const auth = {
       kind: 'user' as const,
@@ -104,20 +104,26 @@ describe('demoReset', () => {
 
     expect((await one<{ n: number }>(sql`select count(*)::int as n from tenants`)).n).toBe(1);
     expect((await one<{ slug: string }>(sql`select slug from tenants`)).slug).toBe(DEMO_SLUG);
-    expect((await one<{ n: number }>(sql`select count(*)::int as n from devices`)).n).toBe(0);
+    // only the seed-only revoked history device H01 (#134); the first real tablet is still P01
+    const devs = (await db.execute(sql`select code, revoked_at from devices`)).rows as {
+      code: string;
+      revoked_at: Date | null;
+    }[];
+    expect(devs.map((d) => d.code)).toEqual(['H01']);
+    expect(devs[0]?.revoked_at).not.toBeNull();
     const again = await createDevice(
       db,
       { ...auth, tenantId: res.tenantId },
       { name: 'Tablet', type: 'pos' },
     );
     expect(again.device.code).toBe('P01');
-  });
+  }, 120_000);
 
   it('works in production when confirmed', async () => {
     const prod = { ...env, NODE_ENV: 'production' as const };
     const res = await demoReset(prod, { confirmed: true });
     expect(res.created.some((c) => c.startsWith('tenant'))).toBe(true);
-  });
+  }, 120_000);
 
   it('refuses when a non-demo tenant exists, and wipes nothing', async () => {
     await db.insert(tenants).values({
@@ -138,5 +144,5 @@ describe('demoReset', () => {
     const res = await demoReset(env, { confirmed: true });
     expect(res.credentials.length).toBeGreaterThan(0);
     expect((await one<{ n: number }>(sql`select count(*)::int as n from tenants`)).n).toBe(1);
-  });
+  }, 120_000);
 });

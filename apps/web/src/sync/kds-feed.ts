@@ -18,7 +18,7 @@ import {
 import type {
   KdsLineStatus,
   KdsStatusBody,
-  KdsStatusTarget,
+  KdsStatusBodyTarget,
   KdsTicketDto,
   KdsStatusResponse,
 } from '@diyaf/shared';
@@ -49,6 +49,10 @@ import { handleDeviceRevoked, isDeviceAuthLost } from './revoked';
  *    (isDeviceAuthLost, #118) → handleDeviceRevoked().
  * Station filtering (kdsTicketMatchesStation) happens in the hooks, so changing the filter never
  * reconnects. Columns are sorted by activeSince ascending (oldest first), then ticketLabel.
+ * M6 X2 "Served" (§15.3, #130): served is a timestamp on ready lines, not a status. The server
+ * clears a served ticket (`ticket_removed` reason 'cleared', clearAt = servedAt), so it lands in
+ * the recall list like any cleared ticket; `bumpTicket({ status: 'served' })` does the same
+ * optimistically.
  */
 
 export interface KdsFeedState {
@@ -421,7 +425,8 @@ export class KdsBumpError extends Error {
 export interface BumpTicketInput {
   /** The ticket as shown (orderId + stationId are taken from it). */
   ticket: Pick<KdsTicketDto, 'id' | 'orderId' | 'stationId'>;
-  status: KdsStatusTarget;
+  /** 'preparing' | 'ready' | 'served' (M6, #130: stamps servedAt on lines already ready). */
+  status: KdsStatusBodyTarget;
   /** Per-line bump; omitted = the whole ticket. */
   lineIds?: string[];
 }
@@ -432,7 +437,10 @@ export interface BumpTicketInput {
  * offline-started PIN session can bump as soon as the network is back). On 200 the returned
  * ticket is applied to the store at once (the stream event follows and is idempotent); a ticket
  * already past clearAt goes to `recent`; a ticket no longer on the board (removed by a stream event
- * while the request was in flight) is not re-added. Throws KdsBumpError (OFFLINE, NO_SESSION,
+ * while the request was in flight) is not re-added.
+ * 'served' (#130): the optimistic ticket stamps servedAt on its ready lines (narrowed by lineIds);
+ * when every line is served it gets servedAt = clearAt = now and moves to `recent` at once (it
+ * comes back on failure). Lines that are not ready are never touched (no implicit ready). Throws KdsBumpError (OFFLINE, NO_SESSION,
  * DEVICE_NOT_BOUND) before the request, or ApiError (FORBIDDEN user_not_allowed, NOT_FOUND,
  * CONFLICT order_cancelled, NETWORK (incl. a SYNC_TIMEOUTS.pullMs timeout), DEVICE_REVOKED or
  * UNAUTHENTICATED → handleDeviceRevoked()). No automatic retry.
@@ -446,9 +454,7 @@ export async function bumpTicket(input: BumpTicketInput): Promise<KdsTicketDto> 
   const { ticket, status, lineIds } = input;
   const before = useKdsFeed.getState().tickets[ticket.id];
   const optimistic = before ? optimisticBump(before, status, lineIds) : null;
-  if (optimistic) {
-    useKdsFeed.setState((s) => ({ tickets: { ...s.tickets, [ticket.id]: optimistic } }));
-  }
+  if (optimistic) placeTicket(optimistic);
 
   const body: KdsStatusBody = {
     stationId: ticket.stationId,
@@ -466,9 +472,7 @@ export async function bumpTicket(input: BumpTicketInput): Promise<KdsTicketDto> 
     });
   } catch (e) {
     // Roll back only our own optimistic state (a stream event may have replaced it meanwhile).
-    if (optimistic && useKdsFeed.getState().tickets[ticket.id] === optimistic) {
-      useKdsFeed.setState((s) => ({ tickets: { ...s.tickets, [ticket.id]: before! } }));
-    }
+    if (optimistic && before) rollBack(before, optimistic);
     if (isDeviceAuthLost(e)) void handleDeviceRevoked();
     throw e;
   }
@@ -479,14 +483,64 @@ export async function bumpTicket(input: BumpTicketInput): Promise<KdsTicketDto> 
   return next;
 }
 
+/** Puts a locally built ticket where it belongs: on the board, or in `recent` once cleared. */
+function placeTicket(t: KdsTicketDto): void {
+  const s = useKdsFeed.getState();
+  if (clearedSafe(t, serverNow())) {
+    const tickets = { ...s.tickets };
+    delete tickets[t.id];
+    useKdsFeed.setState({ tickets, recent: withRecent(s.recent, [t]) });
+    return;
+  }
+  useKdsFeed.setState({ tickets: { ...s.tickets, [t.id]: t } });
+}
+
+/** Undoes our optimistic ticket if it is still the one shown (on the board or in `recent`). */
+function rollBack(before: KdsTicketDto, optimistic: KdsTicketDto): void {
+  const s = useKdsFeed.getState();
+  if (s.tickets[before.id] === optimistic) {
+    useKdsFeed.setState({ tickets: { ...s.tickets, [before.id]: before } });
+  } else if (!s.tickets[before.id] && s.recent.some((t) => t === optimistic)) {
+    useKdsFeed.setState({
+      tickets: { ...s.tickets, [before.id]: before },
+      recent: s.recent.filter((t) => t !== optimistic),
+    });
+  }
+}
+
+const maxIso = (xs: readonly (string | null | undefined)[]): string | null =>
+  xs.reduce<string | null>((m, x) => (x && (!m || Date.parse(x) > Date.parse(m)) ? x : m), null);
+
+/** Served (#130): stamps servedAt on ready, unserved lines; the ticket is served when all are. */
+function optimisticServe(
+  t: KdsTicketDto,
+  only: ReadonlySet<string> | null,
+  at: string,
+): KdsTicketDto | null {
+  let changed = false;
+  const lines = t.lines.map((l) => {
+    if (only && !only.has(l.id)) return l;
+    if (l.kitchenStatus !== 'ready' || l.servedAt) return l;
+    changed = true;
+    return { ...l, servedAt: at };
+  });
+  if (!changed) return null;
+  const served = t.status === 'ready' && lines.every((l) => !!l.servedAt);
+  if (!served) return { ...t, lines };
+  const servedAt = maxIso(lines.map((l) => l.servedAt)) ?? at;
+  const clearAt = t.clearAt && Date.parse(t.clearAt) < Date.parse(servedAt) ? t.clearAt : servedAt;
+  return { ...t, lines, servedAt, clearAt };
+}
+
 /** The ticket with the bump applied locally (null when nothing changes or it cannot be built). */
 function optimisticBump(
   t: KdsTicketDto,
-  target: KdsStatusTarget,
+  target: KdsStatusBodyTarget,
   lineIds: readonly string[] | undefined,
 ): KdsTicketDto | null {
   const only = lineIds && lineIds.length ? new Set(lineIds) : null;
   const at = new Date(serverNow()).toISOString();
+  if (target === 'served') return optimisticServe(t, only, at);
   let changed = false;
   const lines = t.lines.map((l) => {
     if (only && !only.has(l.id)) return l;
@@ -502,13 +556,7 @@ function optimisticBump(
   if (!changed) return null;
   try {
     const status = deriveKdsTicketStatus(lines.map((l) => l.kitchenStatus));
-    const readyAt =
-      status === 'ready'
-        ? lines.reduce<string | null>(
-            (m, l) => (l.readyAt && (!m || Date.parse(l.readyAt) > Date.parse(m)) ? l.readyAt : m),
-            null,
-          )
-        : null;
+    const readyAt = status === 'ready' ? maxIso(lines.map((l) => l.readyAt)) : null;
     const waiting = lines.filter((l) => l.kitchenStatus !== 'ready').map((l) => l.sentAt);
     const activeSince = waiting.length
       ? waiting.reduce((m, x) => (Date.parse(x) < Date.parse(m) ? x : m))
@@ -526,19 +574,31 @@ function optimisticBump(
   }
 }
 
+/** Line progress for "is the shown state ahead of the response": status rank, then served. */
+const lineRank = (l: KdsTicketDto['lines'][number]) =>
+  RANK[l.kitchenStatus] + (l.kitchenStatus === 'ready' && l.servedAt ? 1 : 0);
+
 /**
  * Applies the server's ticket unless it left the board meanwhile (a ticket_removed event already
  * put it in the right place) or a newer stream event already moved some line further.
  */
 function applyBumpResult(next: KdsTicketDto, optimistic: KdsTicketDto | null): void {
-  const cur = useKdsFeed.getState().tickets[next.id];
+  const s0 = useKdsFeed.getState();
+  // Our optimistic served ticket already sits in `recent`: replace it with the server's state.
+  if (optimistic && !s0.tickets[next.id] && s0.recent.some((t) => t === optimistic)) {
+    useKdsFeed.setState({ recent: s0.recent.filter((t) => t !== optimistic) });
+    placeTicket(next);
+    return;
+  }
+  const cur = s0.tickets[next.id];
   // Removed (ticket_removed) while the POST was in flight: never resurrect it as a ghost.
   if (!cur) return;
   if (cur !== optimistic) {
     const nextById = new Map(next.lines.map((l) => [l.id, l]));
+    // A line the response does not know is a newer round (stream event first): keep it too.
     const ahead = cur.lines.some((l) => {
       const n = nextById.get(l.id);
-      return n !== undefined && RANK[l.kitchenStatus] > RANK[n.kitchenStatus];
+      return n === undefined || lineRank(l) > lineRank(n);
     });
     if (ahead) return;
   }

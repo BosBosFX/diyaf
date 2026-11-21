@@ -1,35 +1,44 @@
 import { useState } from 'react';
+import { APPROVER_ROLES } from '@diyaf/shared';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Amount } from '../../components/ui/Amount';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { useCashMovements, useLastClosedShift, useOpenShift } from '../../db/repos';
-import { formatDateTime } from '../../lib/format';
+import { DateTime } from '../../components/ui/DateTime';
+import { useAuthStore } from '../../stores/auth-store';
+import { ManagerPinDialog } from '../pos/ManagerPinDialog';
 import { CashDialog } from './CashDialog';
+import { hasXApproval, rememberXApproval } from './x-approval';
 
 /** /pos/shift: shift facts (the expected drawer total stays hidden: blind count), cash movements, actions. */
 export function ShiftPage() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const shift = useOpenShift();
   const movements = useCashMovements(shift?.id);
   const lastClosed = useLastClosedShift();
   const [dialog, setDialog] = useState<'in' | 'out' | null>(null);
+  const [askX, setAskX] = useState(false);
+  const role = useAuthStore((s) => s.user?.role);
+  const isApprover = !!role && (APPROVER_ROLES as readonly string[]).includes(role);
 
   if (!shift) return <p className="p-6">{t('app.loading')}</p>;
 
   const action =
     'flex min-h-20 items-center justify-center rounded-3xl text-xl font-bold active:opacity-80';
   return (
-    <div className="grid h-full gap-4 overflow-y-auto p-4 lg:grid-cols-[2fr_3fr]">
+    <div className="page-pad grid gap-4 lg:grid-cols-[2fr_3fr]">
       <section className="space-y-4">
         <div className="rounded-3xl bg-white p-5 shadow-sm">
           <h1 className="mb-3 text-2xl font-bold text-primary">{t('shifts.title')}</h1>
           <dl className="space-y-2 text-lg">
             <div className="flex justify-between gap-3">
               <dt className="text-ink-soft">{t('shifts.openedAt')}</dt>
-              <dd>{formatDateTime(shift.openedAt, i18n.language)}</dd>
+              <dd>
+                <DateTime iso={shift.openedAt} />
+              </dd>
             </div>
             <div className="flex justify-between gap-3">
               <dt className="text-ink-soft">{t('shifts.openingFloat')}</dt>
@@ -58,7 +67,11 @@ export function ShiftPage() {
           <button
             type="button"
             className={`${action} bg-white text-primary shadow-sm`}
-            onClick={() => void navigate(`/pos/shift/report/${shift.id}?kind=x`)}
+            onClick={() => {
+              const url = `/pos/shift/report/${shift.id}?kind=x`;
+              if (isApprover || hasXApproval(shift.id)) void navigate(url);
+              else setAskX(true);
+            }}
           >
             {t('shifts.xReport')}
           </button>
@@ -97,7 +110,7 @@ export function ShiftPage() {
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-lg">{m.reason}</div>
                   <div className="text-sm text-ink-soft">
-                    {formatDateTime(m.createdAt, i18n.language)}
+                    <DateTime iso={m.createdAt} />
                   </div>
                 </div>
                 <span className="text-lg font-bold">
@@ -109,6 +122,17 @@ export function ShiftPage() {
         )}
       </section>
 
+      <ManagerPinDialog
+        open={askX}
+        title={t('shifts.xApprove')}
+        context={t('shifts.xApproveContext')}
+        onClose={() => setAskX(false)}
+        onApproved={(approvedBy) => {
+          setAskX(false);
+          rememberXApproval(shift.id, approvedBy);
+          void navigate(`/pos/shift/report/${shift.id}?kind=x`, { state: { approvedBy } });
+        }}
+      />
       {dialog && <CashDialog type={dialog} open onClose={() => setDialog(null)} />}
     </div>
   );

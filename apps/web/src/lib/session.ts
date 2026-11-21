@@ -1,11 +1,29 @@
 import { api, refreshSession } from './api-client';
+import { installPinSessionPersistence, restorePinSession } from '../features/auth/pin-session';
 import { useAuthStore } from '../stores/auth-store';
 import { useDeviceStore } from '../stores/device-store';
 import type { Role, TokenResponse } from './types';
 
-/** Load device token from IndexedDB and try a cookie refresh. Never throws. */
+/**
+ * Boot (ARCHITECTURE §15.2 item 5, #132): PIN-session persistence → device store load (Dexie) →
+ * restore this tab's PIN session → only if nothing was restored, the cookie refresh → ready.
+ * A tab that holds a PIN session never turns into an admin session on reload. Never throws.
+ */
 export async function bootstrapSession(): Promise<void> {
-  await Promise.all([useDeviceStore.getState().load(), refreshSession()]);
+  try {
+    installPinSessionPersistence();
+  } catch {
+    /* the session just won't survive a reload */
+  }
+  await useDeviceStore.getState().load();
+  const restored = await restorePinSession();
+  if (!restored) {
+    try {
+      await refreshSession();
+    } catch {
+      /* no admin session */
+    }
+  }
   useAuthStore.getState().setReady();
 }
 

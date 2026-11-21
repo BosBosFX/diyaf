@@ -1,0 +1,32 @@
+# Diyaf user guide
+
+Welcome to the guide for **Diyaf**, your restaurant's point of sale. It is written for restaurant staff and owners, in plain language with no technical terms. Each chapter tells you what you want to do, then the steps, then what you will see on screen, then the common mistakes.
+
+> You can read this guide on any device, even without internet. The button names in the guide are the same as on the screen.
+
+## Chapters
+
+1. [Introduction: what Diyaf is and how to start](01-introduction.md)
+2. [Cashier: orders, payments and receipts](02-cashier.md)
+3. [Kitchen display](03-kitchen-display.md)
+4. [Shifts and the cash drawer](04-shifts-cash-drawer.md)
+5. [Back office: setting up the restaurant](05-back-office.md)
+6. [Dashboard and reports](06-reports-dashboard.md)
+7. [Accounting in plain words](07-accounting.md)
+8. [E-invoicing (ZATCA)](08-zatca-e-invoicing.md)
+9. [Glossary](09-glossary.md)
+10. [FAQ and troubleshooting](10-faq-troubleshooting.md)
+
+## What should I read for my role?
+
+### Cashier
+Start with chapter 1, then chapter 2 (orders and payments), then chapter 4 (opening and closing the shift). Keep chapter 10 close by.
+
+### Kitchen staff
+Read chapter 1 (signing in with a PIN), then chapter 3 (the kitchen display).
+
+### Manager
+Read chapters 1, 2 and 4: the manager approves large discounts, refunds, cash out and closing a shift with a variance with their PIN. Then chapter 6 for reports, and the Expenses section of chapter 5.
+
+### Owner
+Read chapter 1, then chapter 5 to set up the restaurant, then chapters 6, 7 and 8 to understand the numbers, VAT and e-invoicing.

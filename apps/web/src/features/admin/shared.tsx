@@ -67,15 +67,29 @@ export function NameFields({
 }
 
 /** Error banner for a failed save. A stale version offers a "reload" action. */
-export function SaveError({ error, onReload }: { error: unknown; onReload?: () => void }) {
+export function SaveError({
+  error,
+  onReload,
+  onRetry,
+}: {
+  error: unknown;
+  onReload?: () => void;
+  /** Shown for errors that are not a version conflict (e.g. offline): saves again. */
+  onRetry?: () => void;
+}) {
   const { t } = useTranslation();
   if (!error) return null;
+  const conflict = isVersionConflict(error);
   return (
     <Alert
       action={
-        isVersionConflict(error) && onReload ? (
+        conflict && onReload ? (
           <Button variant="secondary" onClick={onReload}>
             {t('common.reload')}
+          </Button>
+        ) : !conflict && onRetry ? (
+          <Button variant="secondary" onClick={onRetry}>
+            {t('common.retry')}
           </Button>
         ) : undefined
       }
@@ -151,17 +165,12 @@ export function RowActions({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex justify-end gap-1">
-      <Button variant="ghost" className="px-4" onClick={onEdit} aria-label={editLabel}>
+    <div className="flex justify-end gap-4">
+      <Button variant="ghost" onClick={onEdit} aria-label={editLabel}>
         {t('common.edit')}
       </Button>
       {onDelete && (
-        <Button
-          variant="ghost"
-          className="px-4 text-danger active:bg-danger/10"
-          onClick={onDelete}
-          aria-label={deleteLabel}
-        >
+        <Button variant="danger-ghost" onClick={onDelete} aria-label={deleteLabel}>
           {t('common.delete')}
         </Button>
       )}

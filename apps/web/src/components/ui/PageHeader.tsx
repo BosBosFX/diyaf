@@ -38,22 +38,38 @@ export function Card({
   );
 }
 
+/** Count badge for tabs and columns (DESIGN-SPEC 5.7). `onPrimary` = on a selected (green) tab. */
+export function CountBadge({ count, onPrimary = false }: { count: number; onPrimary?: boolean }) {
+  return (
+    <span
+      className={`inline-grid h-7 min-w-7 place-items-center rounded-full px-2 text-base font-bold tabular-nums ${
+        onPrimary ? 'bg-white/20 text-white' : 'bg-ivory text-ink'
+      }`}
+    >
+      {count}
+    </span>
+  );
+}
+
+/** Segmented control. Labels never wrap; give it its own row if it does not fit (P1-04). */
 export function Tabs<T extends string>({
   value,
   onChange,
   tabs,
   label,
+  fullWidth = false,
 }: {
   value: T;
   onChange: (v: T) => void;
-  tabs: { id: T; label: string }[];
+  tabs: { id: T; label: string; count?: number }[];
   label: string;
+  fullWidth?: boolean;
 }) {
   return (
     <div
       role="tablist"
       aria-label={label}
-      className="inline-flex rounded-2xl border border-line bg-white p-1"
+      className={`inline-flex max-w-full overflow-x-auto rounded-2xl border border-line bg-ivory p-1 ${fullWidth ? 'w-full' : ''}`}
     >
       {tabs.map((tb) => (
         <button
@@ -62,11 +78,12 @@ export function Tabs<T extends string>({
           role="tab"
           aria-selected={value === tb.id}
           onClick={() => onChange(tb.id)}
-          className={`min-h-12 rounded-xl px-6 text-lg font-medium ${
-            value === tb.id ? 'bg-primary text-white' : 'text-ink active:bg-primary-soft'
-          }`}
+          className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-base font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-ivory focus-visible:outline-none ${
+            fullWidth ? 'flex-1' : ''
+          } ${value === tb.id ? 'bg-primary text-white' : 'bg-transparent text-ink active:bg-primary-soft'}`}
         >
           {tb.label}
+          {tb.count !== undefined && <CountBadge count={tb.count} onPrimary={value === tb.id} />}
         </button>
       ))}
     </div>

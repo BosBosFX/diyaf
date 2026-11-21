@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { ScrollArea } from '../../../components/ui/ScrollArea';
 import { Button } from '../../../components/ui/Button';
 import { useReceiptModel } from '../../../db/repos';
 import { Receipt80mm } from './Receipt80mm';
@@ -55,23 +56,25 @@ export function ReceiptPage() {
 
   return (
     <div className="flex h-dvh flex-col bg-ivory">
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+      <ScrollArea className="flex-1 p-4 pt-safe">
         <div
           className="mx-auto w-fit rounded-xl bg-white p-3 shadow-md"
           data-testid="receipt-preview"
         >
           <Receipt80mm model={model} />
         </div>
-      </div>
-      <div className="flex shrink-0 flex-wrap items-center justify-center gap-3 border-t border-line bg-white p-3">
-        <Button variant="ghost" onClick={() => void navigate(-1)}>
-          {t('pos.receipt.back')}
-        </Button>
-        <Button onClick={() => void printReceipt()}>{t('pos.receipt.print')}</Button>
-        <Button variant="secondary" onClick={reprint}>
-          {t('pos.receipt.reprint')}
-        </Button>
-        <Button onClick={newOrder}>{t('pos.receipt.newOrder')}</Button>
+      </ScrollArea>
+      <div className="px-safe pb-safe shrink-0 border-t border-line bg-white">
+        <div className="flex flex-wrap items-center justify-center gap-3 p-3 max-md:[&>button]:min-w-[40%] max-md:[&>button]:flex-1">
+          <Button variant="ghost" onClick={() => void navigate(-1)}>
+            {t('pos.receipt.back')}
+          </Button>
+          <Button onClick={() => void printReceipt()}>{t('pos.receipt.print')}</Button>
+          <Button variant="secondary" onClick={reprint}>
+            {t('pos.receipt.reprint')}
+          </Button>
+          <Button onClick={newOrder}>{t('pos.receipt.newOrder')}</Button>
+        </div>
       </div>
       {createPortal(
         <div id="receipt-print" aria-hidden="true">

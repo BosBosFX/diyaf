@@ -3,6 +3,16 @@ export const ROLES = ['owner', 'admin', 'manager', 'cashier', 'kitchen'] as cons
 export type Role = (typeof ROLES)[number];
 export const DEVICE_TYPES = ['pos', 'kds'] as const;
 export type DeviceType = (typeof DEVICE_TYPES)[number];
+/**
+ * M6 X5 (decisions #134, #136): device codes starting with 'H' are reserved for the seed-only
+ * "demo history" POS device (H01). Real registration only ever assigns 'P##'/'K##', so the prefix
+ * alone tells the back office to label it; no DTO field or DB column.
+ */
+export const DEMO_HISTORY_DEVICE_PREFIX = 'H';
+/** True for a reserved demo-history device code ('H' + two digits, e.g. 'H01'). */
+export function isDemoHistoryDeviceCode(code: string): boolean {
+  return /^H\d{2}$/.test(code);
+}
 export const ORDER_TYPES = ['dine_in', 'takeaway', 'delivery'] as const;
 export type OrderType = (typeof ORDER_TYPES)[number];
 export const ORDER_STATUSES = ['open', 'held', 'billed', 'paid', 'cancelled', 'refunded'] as const;

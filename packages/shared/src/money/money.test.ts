@@ -166,10 +166,10 @@ describe('formatHalalas', () => {
     expect(formatHalalas(123456789)).toBe('1,234,567.89');
   });
 
-  it('adds the currency per locale', () => {
+  it('adds the currency per locale, number first in both (M6, #129)', () => {
     expect(formatHalalas(125000, { currency: true })).toBe('1,250.00 ر.س');
     expect(formatHalalas(125000, { locale: 'ar', currency: true })).toBe('1,250.00 ر.س');
-    expect(formatHalalas(125000, { locale: 'en', currency: true })).toBe('SAR 1,250.00');
+    expect(formatHalalas(125000, { locale: 'en', currency: true })).toBe('1,250.00 SAR');
     expect(formatHalalas(125000, { locale: 'en' })).toBe('1,250.00');
   });
 
@@ -177,7 +177,7 @@ describe('formatHalalas', () => {
     expect(formatHalalas(125000, { digits: 'arab' })).toBe('١٬٢٥٠٫٠٠');
     expect(formatHalalas(705, { digits: 'arab', currency: true })).toBe('٧٫٠٥ ر.س');
     expect(formatHalalas(1234567890, { digits: 'arab', locale: 'en', currency: true })).toBe(
-      'SAR ١٢٬٣٤٥٬٦٧٨٫٩٠',
+      '١٢٬٣٤٥٬٦٧٨٫٩٠ SAR',
     );
   });
 
@@ -185,7 +185,7 @@ describe('formatHalalas', () => {
     expect(formatHalalas(-125000)).toBe('-1,250.00');
     expect(formatHalalas(-5)).toBe('-0.05');
     expect(formatHalalas(-125000, { currency: true })).toBe('-1,250.00 ر.س');
-    expect(formatHalalas(-125000, { currency: true, locale: 'en' })).toBe('-SAR 1,250.00');
+    expect(formatHalalas(-125000, { currency: true, locale: 'en' })).toBe('-1,250.00 SAR');
     expect(formatHalalas(-705, { digits: 'arab' })).toBe('-٧٫٠٥');
   });
 

@@ -11,6 +11,10 @@
 /** Integer halalas. Plain alias (not branded): validate at the edges with `isHalalas`/`assertHalalas`. */
 export type Halalas = number;
 
+// M6 display contract (§15.1): formatMoneyParts, SAUDI_RIYAL_SIGN, CURRENCY_TEXT, CURRENCY_SPOKEN.
+export * from './display';
+import { CURRENCY_TEXT } from './display';
+
 export const HALALAS_PER_SAR = 100;
 
 const MAX_SAFE_BIG = BigInt(Number.MAX_SAFE_INTEGER);
@@ -108,8 +112,9 @@ function groupThousands(intDigits: string, sep: string): string {
  *
  * - `digits: 'latn'` → '1,250.00'. `digits: 'arab'` → '١٬٢٥٠٫٠٠' (Arabic-Indic digits with the
  *   Arabic thousands '٬' U+066C and decimal '٫' U+066B separators, matching CLDR ar-SA).
- * - `currency: true` → ar: '1,250.00 ر.س', en: 'SAR 1,250.00'.
- * - Negatives get a leading ASCII '-' on the whole string: '-1,250.00 ر.س', '-SAR 1,250.00'.
+ * - `currency: true` → ar: '1,250.00 ر.س', en: '1,250.00 SAR' (M6, #129: number first in both;
+ *   was 'SAR 1,250.00'). Screens use formatMoneyParts (display.ts), not this option.
+ * - Negatives get a leading ASCII '-' on the whole string: '-1,250.00 ر.س', '-1,250.00 SAR'.
  *   No bidi control characters are inserted; RTL UIs should render amounts inside an LTR
  *   isolate (e.g. `<bdi dir="ltr">`) so the sign is not visually moved to the end.
  * @throws RangeError if `h` is not a safe integer.
@@ -128,7 +133,7 @@ export function formatHalalas(h: Halalas, opts: FormatHalalasOptions = {}): stri
     num = num.replace(/[0-9]/g, (d) => ARABIC_INDIC_DIGITS[Number(d)] ?? d);
   }
   let out = num;
-  if (currency) out = locale === 'en' ? `SAR ${num}` : `${num} ر.س`;
+  if (currency) out = `${num} ${CURRENCY_TEXT[locale === 'en' ? 'en' : 'ar']}`;
   return negative ? `-${out}` : out;
 }
 

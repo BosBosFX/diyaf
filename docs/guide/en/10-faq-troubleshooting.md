@@ -1,0 +1,112 @@
+# FAQ and troubleshooting
+
+## Internet and syncing
+
+### The internet is down. Do I stop selling?
+
+No. Keep taking orders, payments and printing. The device saves everything and sends it automatically when the connection returns. You see **Offline** and the **Pending** counter. See [chapter 2](02-cashier.md).
+
+### The internet is back but the counter hasn't gone down.
+
+Wait a moment. The device retries by itself within seconds, about 30 seconds at most. If **Sync failed** shows, tap the indicator to see why, then **Retry**.
+
+### It says "Offline" but the Wi-Fi works.
+
+The device can't reach the server, either because the router's internet line is down or because the server is being updated. It reconnects by itself.
+
+### Why are a device's sales missing from the reports?
+
+Reports only include what has reached the server. Get that device online until its **Pending** counter is zero.
+
+## Signing in and devices
+
+### I forgot my PIN.
+
+Ask the owner to set a **New PIN** for you on the **Staff** page.
+
+### I see "This device was deactivated".
+
+The device's registration was removed. If it also says unsynced sales are stuck on this device, never clear the browser data, and contact your admin. Otherwise register the device again with **Register this tablet again (admin)**.
+
+### Why is my device no longer P01?
+
+Every new registration gets a new code, so invoice numbers never repeat. This is normal.
+
+### The screen locked by itself.
+
+That's the auto-lock after 15 minutes without use. Enter your PIN and you return to the same screen; the order you were on is saved.
+
+## Orders and payment
+
+### I made a mistake on an item already sent to the kitchen.
+
+A sent line can't be edited. Remove it, add the right line, then tap **Send to kitchen** again.
+
+### The guest wants to pay two ways.
+
+Use a split payment: **Add card**, then **Add cash**. See [chapter 2](02-cashier.md).
+
+### I tapped "Card · remaining amount" but the bank's terminal declined the card.
+
+Don't tap **Confirm payment**. Remove the card row and choose another method. If you already confirmed by mistake, **Refund** the invoice with manager approval, then take payment again.
+
+### Can I refund part of an order?
+
+No. Refunds are full only in this version. Refund the whole order, then ring up a new order with the items the guest is keeping.
+
+### I want to refund yesterday's invoice.
+
+**Sales** lists the current shift's invoices only, so an invoice from an earlier shift can't be refunded from there in this version. Talk to your manager.
+
+### Why was the manager PIN needed for a small discount?
+
+Because all the discounts on the order together went over the limit in Settings (10% of the order value by default).
+
+## Shift and cash
+
+### I can't close the shift.
+
+Some orders are open, on hold or awaiting payment. Tap **View orders**, then finish or cancel them.
+
+### Why can't I see the expected amount in the drawer?
+
+Because the count is blind: you count first, then the expected amount appears. It keeps the count honest. A manager can see the expected cash in the **X report**.
+
+### The variance is short 5.00 SAR. What do I do?
+
+Count the cash again calmly. If the difference remains, the manager closes the shift with their PIN, and the variance is recorded in the books and on the Z report with the approver's name.
+
+## Printing
+
+### The receipt prints at the wrong width or too small.
+
+In the print window: paper size **80 mm roll**, margins **None**, scale **100%**. If it still happens, set the paper size in the printer's app on the device.
+
+### How do I print a second copy of a receipt?
+
+In **Sales** tap **Receipt**, then **Reprint**. It prints with **نسخة / COPY** on it.
+
+## Numbers and reports
+
+### Why is "Today's net sales" different from the cash in the drawer?
+
+Net sales include card payments and subtract refunds. The drawer also holds the float, cash in and cash out.
+
+### Why is a sale after midnight in yesterday's report?
+
+Reports follow the shift's business day, the day it was opened. See [chapter 6](06-reports-dashboard.md).
+
+### Why does "Card settlements receivable" keep growing?
+
+This version does not record the bank paying in card sales. Record the monthly card fees as an expense paid from Bank so the profit stays right. See [chapter 7](07-accounting.md).
+
+### Does Diyaf send invoices to ZATCA?
+
+No. It prints the QR code Phase 1 requires and stores the data Phase 2 needs, but it does not send invoices to the Fatoora platform. See [chapter 8](08-zatca-e-invoicing.md).
+
+## When should I contact support?
+
+- If the **Trial balance** is not balanced.
+- If **Sync failed** keeps coming back after **Retry**.
+- If you see **The invoice number does not match this device** or **The order totals do not add up**.
+- If unsynced sales are stuck on a deactivated device.

@@ -6,6 +6,7 @@ import i18n from '../i18n';
 import { KdsPage } from '../features/kds/KdsPage';
 import { KitchenBadge } from '../features/kds/KitchenBadge';
 import { TicketCard } from '../features/kds/TicketCard';
+import { mockBreakpoint } from './utils/viewport';
 import { useAuthStore } from '../stores/auth-store';
 
 const m = vi.hoisted(() => ({
@@ -33,7 +34,10 @@ vi.mock('../sync/kds-feed', () => ({
   },
 }));
 vi.mock('../features/kds/data', () => ({
-  useKdsStations: () => [{ id: 's1', nameAr: 'الشواية', nameEn: 'Grill' }],
+  useKdsStations: () => [
+    { id: 's1', nameAr: 'الشواية', nameEn: 'Grill' },
+    { id: 's2', nameAr: 'المشروبات', nameEn: 'Drinks Bar' },
+  ],
   useDeviceStationId: () => null,
 }));
 vi.mock('../lib/session', () => ({ logout: vi.fn() }));
@@ -181,6 +185,115 @@ describe('KdsPage', () => {
     wrap(<KdsPage />);
     expect(screen.getByRole('heading', { name: 'شاشة المطبخ' })).toBeInTheDocument();
     expect(screen.getByTestId('kds-col-ready')).toBeInTheDocument();
+  });
+});
+
+describe('station label and Served (M6)', () => {
+  it('names the station on split tickets and shows the split note', () => {
+    m.board.columns = {
+      new: [
+        ticket({ id: 'o1:s1', stationId: 's1' }),
+        ticket({ id: 'o1:s2', stationId: 's2' }),
+        ticket({ id: 'o3:none', orderId: 'o3', ticketLabel: 'P01-8' }),
+      ],
+      preparing: [],
+      ready: [],
+    };
+    wrap(<KdsPage />);
+    const chips = screen.getAllByTestId('kds-station-chip').map((c) => c.textContent);
+    expect(chips).toEqual(['Grill', 'Drinks Bar', 'General']);
+    const notes = screen.getAllByTestId('kds-split-note');
+    expect(notes).toHaveLength(2);
+    expect(notes[0]).toHaveTextContent('Part of an order split across 2 stations');
+  });
+
+  it('hides the chip when the filter already names the station and the order is not split', () => {
+    localStorage.setItem('diyaf.kds.station', 's1');
+    m.board.columns = { new: [ticket({ stationId: 's1' })], preparing: [], ready: [] };
+    wrap(<KdsPage />);
+    localStorage.clear();
+    expect(screen.queryByTestId('kds-station-chip')).toBeNull();
+  });
+
+  it('serves a Ready ticket through the feed; New tickets have no Served button', () => {
+    m.board.columns = {
+      new: [ticket()],
+      preparing: [],
+      ready: [ticket({ id: 'o2:none', orderId: 'o2', status: 'ready' })],
+    };
+    wrap(<KdsPage />);
+    const served = i18n.t('kds.served');
+    expect(screen.getAllByRole('button', { name: served })).toHaveLength(1);
+    fireEvent.click(
+      within(screen.getByTestId('kds-col-ready')).getByRole('button', { name: served }),
+    );
+    expect(m.bumpTicket).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'served',
+        ticket: expect.objectContaining({ orderId: 'o2' }),
+      }),
+    );
+    expect(m.bumpTicket.mock.calls[0]![0]).not.toHaveProperty('lineIds');
+  });
+
+  it('no Served button on an already served (recalled) ticket', () => {
+    m.board.columns = {
+      new: [],
+      preparing: [],
+      ready: [ticket({ status: 'ready', servedAt: new Date(T0).toISOString() })],
+    };
+    wrap(<KdsPage />);
+    expect(screen.queryByRole('button', { name: i18n.t('kds.served') })).toBeNull();
+  });
+});
+
+describe('KdsPage on a phone (M6.4b)', () => {
+  let restore: () => void;
+  beforeEach(() => {
+    restore = mockBreakpoint('phone');
+  });
+  afterEach(() => restore());
+
+  const board = () => {
+    m.board.columns = {
+      new: [ticket(), ticket({ id: 'o4:none', orderId: 'o4', ticketLabel: 'P01-9' })],
+      preparing: [ticket({ id: 'o2:none', orderId: 'o2', status: 'preparing' })],
+      ready: [ticket({ id: 'o5:none', orderId: 'o5', status: 'ready' })],
+    };
+  };
+
+  it('shows tabs with counts and one column at a time', () => {
+    board();
+    wrap(<KdsPage />);
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs).toHaveLength(3);
+    expect(tabs[0]).toHaveTextContent('New2');
+    expect(tabs[1]).toHaveTextContent('Preparing1');
+    expect(tabs[2]).toHaveTextContent('Ready1');
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getAllByTestId('kds-ticket')).toHaveLength(2);
+    expect(screen.queryByTestId('kds-col-ready')).toBeNull();
+  });
+
+  it('switches tabs and serves from the Ready tab', () => {
+    board();
+    wrap(<KdsPage />);
+    fireEvent.click(screen.getByRole('tab', { name: /Ready/ }));
+    expect(screen.getAllByTestId('kds-ticket')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('kds.served') }));
+    expect(m.bumpTicket).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'served',
+        ticket: expect.objectContaining({ orderId: 'o5' }),
+      }),
+    );
+  });
+
+  it('bumps from the New tab', () => {
+    board();
+    wrap(<KdsPage />);
+    fireEvent.click(screen.getAllByRole('button', { name: i18n.t('kds.start') })[0]!);
+    expect(m.bumpTicket).toHaveBeenCalledWith(expect.objectContaining({ status: 'preparing' }));
   });
 });
 

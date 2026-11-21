@@ -33,6 +33,9 @@ export const router = createBrowserRouter([
   { path: '/', element: <Home /> },
   // Public: shown after DEVICE_REVOKED, no session needed (decision #62).
   { path: '/device-revoked', element: <DeviceRevoked /> },
+  // Public: the user guide works offline and with no session (decision #138).
+  { path: '/help', lazy: lazy(() => import('./features/help/HelpPage'), 'HelpPage') },
+  { path: '/help/:chapter', lazy: lazy(() => import('./features/help/HelpPage'), 'HelpPage') },
   {
     element: <BootGate />,
     children: [

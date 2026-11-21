@@ -22,7 +22,9 @@ export function Input({
     <FormField id={id} label={label} error={error} hint={hint} className={wrapperClassName}>
       <input
         id={id}
-        className={`${controlClass} ${error ? 'border-danger' : 'border-line'} ${className}`}
+        className={`${controlClass} ${error ? 'border-danger' : 'border-line'} ${
+          rest.dir === 'ltr' ? 'rtl:text-end' : ''
+        } ${className}`}
         {...describedBy(id, error, hint)}
         {...rest}
       />
@@ -44,7 +46,9 @@ export function Textarea({
       <textarea
         id={id}
         rows={3}
-        className={`${controlClass} py-3 ${error ? 'border-danger' : 'border-line'} ${className}`}
+        className={`${controlClass} py-3 ${error ? 'border-danger' : 'border-line'} ${
+          rest.dir === 'ltr' ? 'rtl:text-end' : ''
+        } ${className}`}
         {...describedBy(id, error, hint)}
         {...rest}
       />

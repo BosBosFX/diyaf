@@ -3,6 +3,7 @@ import { Navigate, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { MAX_OPENING_FLOAT, parseSarToHalalas } from '@diyaf/shared';
 import { Amount } from '../../components/ui/Amount';
+import { CurrencySign } from '../../components/ui/CurrencySign';
 import { Button } from '../../components/ui/Button';
 import { NumPad } from '../../components/ui/NumPad';
 import { SalesError, salesRepo, useOpenShift } from '../../db/repos';
@@ -45,8 +46,8 @@ export function OpenShiftPage() {
   };
 
   return (
-    <div className="flex h-full items-center justify-center p-4">
-      <section className="grid w-full max-w-3xl gap-6 rounded-3xl bg-white p-8 shadow-sm md:grid-cols-2">
+    <div className="flex min-h-full justify-center p-4">
+      <section className="my-auto grid w-full max-w-3xl gap-6 rounded-3xl bg-white p-8 shadow-sm md:grid-cols-2">
         <div className="flex flex-col justify-center gap-4">
           <h1 className="text-3xl font-bold text-primary">{t('pos.shift.title')}</h1>
           <p className="text-lg text-ink-soft">{t('pos.shift.subtitle')}</p>
@@ -59,7 +60,9 @@ export function OpenShiftPage() {
               <bdi dir="ltr" className="tabular-nums">
                 {text === '' ? '0' : text}
               </bdi>
-              <span className="text-base font-normal text-ink-soft">{t('common.currency')}</span>
+              <span className="text-base font-normal text-ink-soft">
+                <CurrencySign />
+              </span>
             </div>
             {halalas === null || tooBig ? (
               <p role="alert" className="mt-1 text-sm text-danger">

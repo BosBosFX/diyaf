@@ -193,9 +193,15 @@ export const orderLines = pgTable(
     sentAt: ts(),
     preparingAt: ts(),
     readyAt: ts(),
+    /**
+     * M6 X2 (decision #130): the KDS "Served" step. Server-owned like readyAt; set only on a
+     * line that is 'ready' (kitchen_status stays 'ready'). Served = ready AND served_at set.
+     */
+    servedAt: ts(),
   },
   (t) => [
     inCheck('order_lines_kitchen_status_check', t.kitchenStatus, KITCHEN_STATUSES),
+    check('order_lines_served_check', sql`${t.servedAt} IS NULL OR ${t.kitchenStatus} = 'ready'`),
     check('order_lines_qty_check', sql`${t.qty} > 0`),
     check('order_lines_total_check', sql`${t.total} = ${t.net} + ${t.vat}`),
     uniqueIndex('order_lines_order_line_no_uq')

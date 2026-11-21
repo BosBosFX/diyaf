@@ -65,11 +65,11 @@ export function ImageUpload({
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" disabled={busy} onClick={() => input.current?.click()}>
+            <Button variant="outline" disabled={busy} onClick={() => input.current?.click()}>
               {busy ? t('common.uploading') : value ? t('image.change') : t('image.upload')}
             </Button>
             {value && !busy && (
-              <Button variant="ghost" onClick={() => onChange(null)}>
+              <Button variant="danger-ghost" onClick={() => onChange(null)}>
                 {t('image.remove')}
               </Button>
             )}

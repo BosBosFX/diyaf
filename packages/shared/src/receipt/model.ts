@@ -3,7 +3,7 @@ import { formatHalalas, type Halalas } from '../money';
 import { formatTicketLabel } from '../order/ticket';
 import type { InvoiceDto, OrderAggregate, PaymentDto } from '../schemas/sales';
 import type { BranchDto, TenantDto } from '../schemas/settings';
-import { localDateTimeParts } from '../time';
+import { localDateTimeParts, localDateTimeParts12, type DayPeriod } from '../time';
 import {
   RECEIPT_LABELS,
   RECEIPT_ORDER_TYPES,
@@ -83,7 +83,15 @@ export type ReceiptModel = {
   invoiceNumber: string;
   /** issuedAt in the tenant timezone (Asia/Riyadh): 'YYYY-MM-DD' and 'HH:mm:ss'. */
   issuedDate: string;
+  /** 24 h with seconds; kept for compatibility and tests, NOT printed (M6, #136). */
   issuedTime: string;
+  /**
+   * Printed time (M6, §15.1.4): 12-hour 'h:mm', no seconds, no leading zero ('3:04', '12:05'),
+   * followed by DAY_PERIOD_LABELS[issuedPeriod] (ص / AM, م / PM). Same instant as issuedTime,
+   * seconds truncated. The QR (tag 3) and the json-v1 hash keep the exact UTC timestamp.
+   */
+  issuedTime12: string;
+  issuedPeriod: DayPeriod;
   /** formatTicketLabel(deviceCode, ticketNo), e.g. 'P01-7'. */
   orderNumber: string;
   orderType: Bilingual;
@@ -157,6 +165,7 @@ export function buildReceiptModel(input: ReceiptInput): ReceiptModel {
   }
 
   const issued = localDateTimeParts(invoice.issuedAt, tenant.timezone);
+  const issued12 = localDateTimeParts12(invoice.issuedAt, tenant.timezone);
   const order = aggregate.order;
   const lines = [...aggregate.lines].sort((a, b) => a.lineNo - b.lineNo);
   const rates = new Set(lines.map((l) => l.vatRateBp));
@@ -196,6 +205,8 @@ export function buildReceiptModel(input: ReceiptInput): ReceiptModel {
     invoiceNumber: invoice.invoiceNumber,
     issuedDate: issued.date,
     issuedTime: issued.time,
+    issuedTime12: issued12.time,
+    issuedPeriod: issued12.period,
     orderNumber: formatTicketLabel(input.deviceCode, order.ticketNo),
     orderType: RECEIPT_ORDER_TYPES[order.type],
     tableName: input.tableName,

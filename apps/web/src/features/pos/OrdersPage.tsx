@@ -5,13 +5,14 @@ import { formatTicketLabel, type OrderAggregate } from '@diyaf/shared';
 import { Amount } from '../../components/ui/Amount';
 import { Badge, type BadgeTone } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
+import { Tabs } from '../../components/ui/PageHeader';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { salesRepo, useKitchenSummaries, useOpenOrders, useOpenShift } from '../../db/repos';
-import { KitchenBadge } from '../kds/KitchenBadge';
-import { formatDateTime } from '../../lib/format';
+import { KitchenStatus } from './cart/KitchenStatus';
 import { toast } from '../../stores/toast-store';
 import { useDeviceStore } from '../../stores/device-store';
 import { useTableNames } from './data';
+import { MetaLine } from './sales/MetaLine';
 import { useShiftOrderTabs, type ClosedOrderRow, type SaleRow } from './sales/data';
 import { salesErrorMessage } from './errors';
 
@@ -39,30 +40,21 @@ export function OrdersPage() {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex flex-wrap items-center gap-3 px-4 pt-4">
+    <div className="page-pad">
+      <div className="sticky top-0 z-10 -mx-[var(--page-pad)] -mt-[var(--page-pad)] mb-3 flex flex-wrap items-center gap-3 bg-ivory px-[var(--page-pad)] pt-[var(--page-pad)] pb-3">
         <h1 className="text-2xl font-bold text-primary">{t('pos.orders.title')}</h1>
-        <div role="tablist" aria-label={t('pos.orders.title')} className="flex gap-2">
-          {TABS.map((k) => (
-            <button
-              key={k}
-              type="button"
-              role="tab"
-              aria-selected={tab === k}
-              onClick={() => setParams(k === 'active' ? {} : { tab: k }, { replace: true })}
-              className={`min-h-12 rounded-2xl px-5 text-lg font-medium ${
-                tab === k ? 'bg-primary text-white' : 'bg-white text-ink active:bg-primary-soft'
-              }`}
-            >
-              {t(`pos.orders.tab.${k}`)}
-              <bdi dir="ltr" className="ms-2 text-base opacity-80">
-                {counts[k] ?? '…'}
-              </bdi>
-            </button>
-          ))}
-        </div>
+        <Tabs
+          label={t('pos.orders.title')}
+          value={tab}
+          onChange={(k) => setParams(k === 'active' ? {} : { tab: k }, { replace: true })}
+          tabs={TABS.map((k) => ({
+            id: k,
+            label: t(`pos.orders.tab.${k}`),
+            ...(counts[k] !== undefined ? { count: counts[k] } : {}),
+          }))}
+        />
       </div>
-      <div className="min-h-0 flex-1">
+      <div>
         {tab === 'active' && <ActiveOrders orders={active} />}
         {tab === 'paid' && <PaidOrders rows={tabs?.paid} />}
         {tab === 'closed' && <ClosedOrders rows={tabs?.closed} />}
@@ -72,26 +64,26 @@ export function OrdersPage() {
 }
 
 function PaidOrders({ rows }: { rows: SaleRow[] | undefined }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const tableNames = useTableNames();
   const code = useDeviceStore((s) => s.info?.code ?? '');
-  if (rows === undefined) return <p className="p-6">{t('app.loading')}</p>;
+  if (rows === undefined) return <p className="py-6">{t('app.loading')}</p>;
   if (rows.length === 0)
     return (
-      <div className="p-6">
+      <div className="py-6">
         <EmptyState title={t('pos.orders.paidEmpty')} />
       </div>
     );
   return (
-    <ul className="grid h-full gap-3 overflow-y-auto p-4 lg:grid-cols-2" data-testid="paid-list">
+    <ul className="grid content-start gap-3 lg:grid-cols-2" data-testid="paid-list">
       {rows.map((r) => {
         const o = r.aggregate.order;
         return (
           <li
             key={o.id}
             data-testid="paid-row"
-            className="flex items-center gap-4 rounded-3xl bg-white p-4 shadow-sm"
+            className="flex items-center gap-4 rounded-3xl bg-white p-4 shadow-sm max-md:flex-col max-md:items-stretch"
           >
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
@@ -102,25 +94,24 @@ function PaidOrders({ rows }: { rows: SaleRow[] | undefined }) {
                   {r.invoice.invoiceNumber}
                 </bdi>
               </div>
-              <div className="mt-1 text-base text-ink-soft">
-                {t(`pos.type.${o.type}`)}
-                {o.tableId && tableNames?.[o.tableId] ? ` · ${tableNames[o.tableId]}` : ''}
-                {' · '}
-                {formatDateTime(r.invoice.issuedAt, i18n.language)}
-              </div>
+              <MetaLine
+                type={t(`pos.type.${o.type}`)}
+                table={o.tableId ? tableNames?.[o.tableId] : undefined}
+                iso={r.invoice.issuedAt}
+              />
               <div className="mt-1 text-lg font-bold">
                 <Amount halalas={r.invoice.total} />
               </div>
             </div>
-            <div className="flex flex-col gap-2">
+            <div className="flex gap-2 md:flex-col max-md:[&>button]:flex-1">
               <Button
-                variant="secondary"
+                variant="outline"
                 onClick={() => void navigate(`/pos/receipt/${r.invoice.id}?copy=1`)}
               >
                 {t('pos.sales.receipt')}
               </Button>
               <Button
-                variant="danger"
+                variant="danger-outline"
                 onClick={() =>
                   void navigate(`/pos/sales?q=${encodeURIComponent(r.invoice.invoiceNumber)}`)
                 }
@@ -136,19 +127,19 @@ function PaidOrders({ rows }: { rows: SaleRow[] | undefined }) {
 }
 
 function ClosedOrders({ rows }: { rows: ClosedOrderRow[] | undefined }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const tableNames = useTableNames();
   const code = useDeviceStore((s) => s.info?.code ?? '');
-  if (rows === undefined) return <p className="p-6">{t('app.loading')}</p>;
+  if (rows === undefined) return <p className="py-6">{t('app.loading')}</p>;
   if (rows.length === 0)
     return (
-      <div className="p-6">
+      <div className="py-6">
         <EmptyState title={t('pos.orders.closedEmpty')} />
       </div>
     );
   return (
-    <ul className="grid h-full gap-3 overflow-y-auto p-4 lg:grid-cols-2" data-testid="closed-list">
+    <ul className="grid content-start gap-3 lg:grid-cols-2" data-testid="closed-list">
       {rows.map((r) => {
         const o = r.aggregate.order;
         const refunded = o.status === 'refunded';
@@ -157,7 +148,7 @@ function ClosedOrders({ rows }: { rows: ClosedOrderRow[] | undefined }) {
           <li
             key={o.id}
             data-testid="closed-row"
-            className="flex items-center gap-4 rounded-3xl bg-white p-4 shadow-sm"
+            className="flex items-center gap-4 rounded-3xl bg-white p-4 shadow-sm max-md:flex-col max-md:items-stretch"
           >
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
@@ -173,22 +164,18 @@ function ClosedOrders({ rows }: { rows: ClosedOrderRow[] | undefined }) {
                   {t('pos.orders.reason')}: {reason}
                 </div>
               )}
-              <div className="mt-1 text-base text-ink-soft">
-                {t(`pos.type.${o.type}`)}
-                {o.tableId && tableNames?.[o.tableId] ? ` · ${tableNames[o.tableId]}` : ''}
-                {' · '}
-                {formatDateTime(
-                  r.creditNote?.issuedAt ?? o.cancelledAt ?? o.createdAt,
-                  i18n.language,
-                )}
-              </div>
+              <MetaLine
+                type={t(`pos.type.${o.type}`)}
+                table={o.tableId ? tableNames?.[o.tableId] : undefined}
+                iso={r.creditNote?.issuedAt ?? o.cancelledAt ?? o.createdAt}
+              />
               <div className="mt-1 text-lg font-bold">
                 <Amount halalas={o.total} />
               </div>
             </div>
             {r.creditNote && (
               <Button
-                variant="secondary"
+                variant="outline"
                 onClick={() => void navigate(`/pos/receipt/${r.creditNote?.id}?copy=1`)}
               >
                 {t('pos.sales.creditNote')}
@@ -202,7 +189,7 @@ function ClosedOrders({ rows }: { rows: ClosedOrderRow[] | undefined }) {
 }
 
 function ActiveOrders({ orders }: { orders: OrderAggregate[] | undefined }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const tableNames = useTableNames();
   const kitchen = useKitchenSummaries();
@@ -221,22 +208,25 @@ function ActiveOrders({ orders }: { orders: OrderAggregate[] | undefined }) {
     }
   };
 
-  if (orders === undefined) return <p className="p-6">{t('app.loading')}</p>;
+  if (orders === undefined) return <p className="py-6">{t('app.loading')}</p>;
   if (orders.length === 0) {
     return (
-      <div className="p-6">
+      <div className="py-6">
         <EmptyState title={t('pos.orders.emptyTitle')} body={t('pos.orders.emptyBody')} />
       </div>
     );
   }
 
   return (
-    <div className="h-full overflow-y-auto p-4">
+    <div>
       <ul className="grid gap-3 lg:grid-cols-2">
         {orders.map((a) => {
           const o = a.order;
           return (
-            <li key={o.id} className="flex items-center gap-4 rounded-3xl bg-white p-4 shadow-sm">
+            <li
+              key={o.id}
+              className="flex items-center gap-4 rounded-3xl bg-white p-4 shadow-sm max-md:flex-col max-md:items-stretch"
+            >
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <bdi dir="ltr" className="text-xl font-bold text-primary">
@@ -245,19 +235,18 @@ function ActiveOrders({ orders }: { orders: OrderAggregate[] | undefined }) {
                   <Badge tone={statusTone[o.status] ?? 'gray'}>
                     {t(`pos.orders.status.${o.status}`)}
                   </Badge>
-                  <KitchenBadge state={kitchen?.[o.id]?.state} />
+                  <KitchenStatus summary={kitchen?.[o.id]} />
                 </div>
-                <div className="mt-1 text-base text-ink-soft">
-                  {t(`pos.type.${o.type}`)}
-                  {o.tableId && tableNames?.[o.tableId] ? ` · ${tableNames[o.tableId]}` : ''}
-                  {' · '}
-                  {formatDateTime(o.createdAt, i18n.language)}
-                </div>
+                <MetaLine
+                  type={t(`pos.type.${o.type}`)}
+                  table={o.tableId ? tableNames?.[o.tableId] : undefined}
+                  iso={o.createdAt}
+                />
                 <div className="mt-1 text-lg font-bold">
                   <Amount halalas={o.total} />
                 </div>
               </div>
-              <div className="flex flex-col gap-2">
+              <div className="flex gap-2 md:flex-col max-md:[&>button]:flex-1">
                 {o.status === 'held' ? (
                   <Button disabled={busy === o.id} onClick={() => void resume(a)}>
                     {t('pos.orders.resume')}

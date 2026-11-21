@@ -1,18 +1,23 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  DISCOUNT_REASON_PRESETS,
   REASON_MAX,
+  discountAmount,
   discountIssue,
+  discountReasonLabel,
   parsePercentToBp,
   parseSarToHalalas,
   type DiscountSpec,
   type DiscountType,
   type Halalas,
 } from '@diyaf/shared';
+import { Amount } from '../../components/ui/Amount';
 import { Button } from '../../components/ui/Button';
 import { Dialog } from '../../components/ui/Dialog';
 import { Input } from '../../components/ui/Input';
 import { NumPad } from '../../components/ui/NumPad';
+import { CurrencySign } from '../../components/ui/CurrencySign';
 import { bpToPercentInput, halalasToInput } from '../../lib/format';
 
 export interface DiscountValue extends DiscountSpec {
@@ -40,7 +45,8 @@ export function DiscountDialog({
   onRemove: () => void;
   onClose: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language === 'en' ? 'en' : 'ar';
   const [type, setType] = useState<DiscountType>(current.type ?? 'percent');
   const [text, setText] = useState(() =>
     current.type === null || current.value === null
@@ -49,8 +55,9 @@ export function DiscountDialog({
         ? bpToPercentInput(current.value)
         : halalasToInput(current.value),
   );
-  const [reason, setReason] = useState(current.reason ?? '');
-  const [attempted, setAttempted] = useState(false);
+  const [reason, setReason] = useState(() =>
+    current.reason ? discountReasonLabel(current.reason, lang) : '',
+  );
 
   const value =
     text === '' ? null : type === 'percent' ? parsePercentToBp(text) : parseSarToHalalas(text);
@@ -62,8 +69,15 @@ export function DiscountDialog({
   }
   const reasonError = reason.trim() === '' ? t('validation.required') : null;
 
+  // Live preview from shared math: what the discount takes off and the amount left (P2-27).
+  let preview: { off: number; total: number } | null = null;
+  if (value !== null && value > 0 && !valueError) {
+    const off = discountAmount({ type, value }, base);
+    preview = { off, total: base - off };
+  }
+  const canApply = valueError === null && reasonError === null;
+
   const apply = () => {
-    setAttempted(true);
     if (valueError || reasonError || value === null) return;
     onApply({ type, value, reason: reason.trim() });
   };
@@ -80,14 +94,16 @@ export function DiscountDialog({
       footer={
         <>
           {current.type !== null && (
-            <Button variant="ghost" className="me-auto text-danger" onClick={onRemove}>
+            <Button variant="danger-ghost" className="me-auto" onClick={onRemove}>
               {t('pos.discount.remove')}
             </Button>
           )}
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button onClick={apply}>{t('pos.discount.apply')}</Button>
+          <Button disabled={!canApply} onClick={apply}>
+            {t('pos.discount.apply')}
+          </Button>
         </>
       }
     >
@@ -116,12 +132,25 @@ export function DiscountDialog({
           >
             <bdi dir="ltr">{text === '' ? '0' : text}</bdi>
             <span className="text-base font-normal text-ink-soft">
-              {type === 'percent' ? '%' : t('common.currency')}
+              {type === 'percent' ? '%' : <CurrencySign />}
             </span>
           </div>
-          {attempted && valueError && (
+          {text !== '' && valueError && (
             <p role="alert" className="mt-1 text-sm text-danger">
               {valueError}
+            </p>
+          )}
+          {preview && (
+            <p
+              data-testid="discount-preview"
+              className="mt-2 text-base font-medium text-primary-dark"
+            >
+              {t('pos.discount.previewOff')}{' '}
+              <bdi dir="ltr">
+                −<Amount halalas={preview.off} />
+              </bdi>
+              {' · '}
+              {t('pos.discount.previewTotal')} <Amount halalas={preview.total} />
             </p>
           )}
         </div>
@@ -140,12 +169,35 @@ export function DiscountDialog({
           </div>
         )}
         <NumPad value={text} onChange={setText} />
+        <div>
+          <div className="mb-1 text-sm text-ink-soft">{t('pos.discount.presets')}</div>
+          <div className="flex flex-wrap gap-2">
+            {DISCOUNT_REASON_PRESETS.map((p) => {
+              const label = p[lang];
+              return (
+                <button
+                  key={p.key}
+                  type="button"
+                  aria-pressed={reason.trim() === label}
+                  onClick={() => setReason(label)}
+                  className={`min-h-12 rounded-full border px-4 text-base ${
+                    reason.trim() === label
+                      ? 'border-primary bg-primary text-white'
+                      : 'border-line bg-white text-ink active:bg-primary-soft'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
         <Input
           id="discount-reason"
           label={t('pos.discount.reason')}
           value={reason}
           maxLength={REASON_MAX}
-          error={attempted ? reasonError : null}
+
           onChange={(e) => setReason(e.target.value)}
         />
       </div>

@@ -35,7 +35,8 @@ export function quote(field: string): string {
 export function cellText(c: Cell): string {
   switch (c.k) {
     case 'money':
-      return decimalSar(c.v);
+      // Magnitude rows (loss / VAT credit) export what the screen shows: the label carries the sign.
+      return decimalSar(c.abs ? Math.abs(c.v) : c.v);
     case 'pct':
       return decimalPercent(c.v);
     case 'int':

@@ -96,7 +96,7 @@ afterEach(() => {
 });
 
 describe('role access', () => {
-  it('manager sees only dashboard, reports, expenses in the nav', () => {
+  it('manager sees only dashboard, reports, expenses (and Help) in the nav', () => {
     signIn('manager');
     mockApi([get('/reports/meta', meta()), get('/dashboard', {})]);
     renderAt('/admin/reports');
@@ -108,6 +108,7 @@ describe('role access', () => {
       i18n.t('nav.dashboard'),
       i18n.t('nav.reports'),
       i18n.t('nav.expenses'),
+      i18n.t('nav.help'),
     ]);
   });
 
@@ -115,7 +116,7 @@ describe('role access', () => {
     signIn('owner');
     mockApi([]);
     renderAt('/admin/reports');
-    expect(within(screen.getByRole('navigation')).getAllByRole('link')).toHaveLength(10);
+    expect(within(screen.getByRole('navigation')).getAllByRole('link')).toHaveLength(11);
   });
 
   it('manager list hides the three accounting reports', () => {
@@ -209,7 +210,11 @@ describe('report page', () => {
     expect((await screen.findAllByText(i18n.t('reports.vat.netVatDue'))).length).toBeGreaterThan(0);
     const call = calls.find((c) => c.path.startsWith('/reports/vat-return'));
     expect(call?.path).toBe('/reports/vat-return?from=2026-11-01&to=2026-11-19');
-    expect(screen.getByLabelText(i18n.t('reports.from'))).toHaveValue('2026-11-01');
+    // 2026-11-01..2026-11-19 is the "this month" preset on 2026-11-19
+    expect(screen.getByRole('button', { name: i18n.t('ui.range.thisMonth') })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     expect(screen.getByRole('button', { name: i18n.t('reports.exportCsv') })).toBeEnabled();
   });
 

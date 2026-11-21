@@ -20,6 +20,8 @@ import { handleDeviceRevoked, isDeviceAuthLost } from './revoked';
  *    DEVICE_REVOKED/UNAUTHENTICATED from the server (isDeviceAuthLost, #118) → handleDeviceRevoked().
  * Payloads are parsed with kitchenSnapshotEventSchema / kitchenStatusEventSchema; invalid ones
  * are ignored. Other event names are ignored.
+ * M6 X2 (#130): `servedAt` (absent ≡ null) is copied like readyAt by both events. There is no
+ * notice for served, and an order that is already fully served when it turns ready raises none.
  */
 
 export interface KitchenReadyNotice {

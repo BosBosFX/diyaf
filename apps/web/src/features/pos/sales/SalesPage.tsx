@@ -8,7 +8,7 @@ import { Button } from '../../../components/ui/Button';
 import { Dialog } from '../../../components/ui/Dialog';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { salesRepo, useOpenShift } from '../../../db/repos';
-import { formatDateTime } from '../../../lib/format';
+import { MetaLine } from './MetaLine';
 import { useAuthStore } from '../../../stores/auth-store';
 import { toast } from '../../../stores/toast-store';
 import { salesErrorMessage } from '../errors';
@@ -17,7 +17,7 @@ import { useShiftSales, type SaleRow } from './data';
 
 /** /pos/sales: this shift's paid and refunded invoices; reprint a receipt or refund (manager PIN). */
 export function SalesPage() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const shift = useOpenShift();
   const sales = useShiftSales(shift?.id);
@@ -66,8 +66,8 @@ export function SalesPage() {
   };
 
   return (
-    <div className="h-full overflow-y-auto p-4">
-      <div className="mb-4 flex flex-wrap items-center gap-3">
+    <div className="page-pad">
+      <div className="sticky top-0 z-10 -mx-[var(--page-pad)] -mt-[var(--page-pad)] mb-4 flex flex-wrap items-center gap-3 bg-ivory px-[var(--page-pad)] pt-[var(--page-pad)] pb-3">
         <h1 className="text-2xl font-bold text-primary">{t('pos.sales.title')}</h1>
         <input
           type="search"
@@ -76,7 +76,7 @@ export function SalesPage() {
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t('pos.sales.search')}
           aria-label={t('pos.sales.search')}
-          className="ms-auto min-h-12 w-72 rounded-2xl border border-line bg-white px-4 text-lg"
+          className="min-h-12 w-full rounded-2xl md:ms-auto md:w-72 border border-line bg-white px-4 text-lg"
         />
       </div>
 
@@ -93,7 +93,7 @@ export function SalesPage() {
             <li
               key={s.invoice.id}
               data-testid="sale-row"
-              className="flex items-center gap-4 rounded-3xl bg-white p-4 shadow-sm"
+              className="flex items-center gap-4 rounded-3xl bg-white p-4 shadow-sm max-md:flex-col max-md:items-stretch"
             >
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -104,30 +104,28 @@ export function SalesPage() {
                     {t(refunded ? 'pos.sales.refunded' : 'pos.sales.paid')}
                   </Badge>
                 </div>
-                <div className="mt-1 text-base text-ink-soft">
-                  {formatDateTime(s.invoice.issuedAt, i18n.language)}
-                </div>
+                <MetaLine iso={s.invoice.issuedAt} />
                 <div className="mt-1 text-lg font-bold">
                   <Amount halalas={s.invoice.total} />
                 </div>
               </div>
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-wrap gap-2 md:flex-col max-md:[&>button]:flex-1">
                 <Button
-                  variant="secondary"
+                  variant="outline"
                   onClick={() => void navigate(`/pos/receipt/${s.invoice.id}?copy=1`)}
                 >
                   {t('pos.sales.receipt')}
                 </Button>
                 {s.creditNote && (
                   <Button
-                    variant="secondary"
+                    variant="outline"
                     onClick={() => void navigate(`/pos/receipt/${s.creditNote?.id}?copy=1`)}
                   >
                     {t('pos.sales.creditNote')}
                   </Button>
                 )}
                 {!refunded && (
-                  <Button variant="danger" onClick={() => setTarget(s)}>
+                  <Button variant="danger-outline" onClick={() => setTarget(s)}>
                     {t('pos.sales.refund')}
                   </Button>
                 )}
@@ -169,6 +167,15 @@ export function SalesPage() {
       <ManagerPinDialog
         open={target !== null && askPin}
         title={t('pos.sales.approveTitle')}
+        context={
+          target && (
+            <>
+              {t('pos.sales.approveContext')} <bdi dir="ltr">{target.invoice.invoiceNumber}</bdi>
+              {' · '}
+              <Amount halalas={target.invoice.total} />
+            </>
+          )
+        }
         onApproved={(id) => void refund(id)}
         onClose={() => setAskPin(false)}
       />

@@ -9,7 +9,8 @@ import type { ReportKind } from '@diyaf/shared';
 export type Cell =
   | { k: 'text'; v: string }
   | { k: 'date'; v: string }
-  | { k: 'money'; v: number }
+  /** `abs`: show the magnitude (the row label already says loss / credit); the value stays signed for CSV. */
+  | { k: 'money'; v: number; abs?: boolean }
   | { k: 'int'; v: number }
   | { k: 'pct'; v: number }; // basis points
 
@@ -22,6 +23,8 @@ export interface Column {
   entryLevel?: boolean;
   /** The row's `href` (if any) wraps this cell. */
   link?: boolean;
+  /** Dates, codes, references, sources: never wrap mid-value (P2-20). */
+  nowrap?: boolean;
 }
 
 export interface Row {
@@ -31,6 +34,12 @@ export interface Row {
   href?: string;
   /** Totals / sub-totals. */
   strong?: boolean;
+  /** Figures in the danger colour (a loss). */
+  tone?: 'danger';
+  /** Quiet row (a day with no sales). */
+  muted?: boolean;
+  /** Short status next to the first cell on screen (VAT credit: "in your favour"). */
+  badge?: string;
 }
 
 export interface Section {
@@ -48,6 +57,7 @@ export interface ReportModel {
 
 export const text = (v: string): Cell => ({ k: 'text', v });
 export const date = (v: string): Cell => ({ k: 'date', v });
-export const money = (v: number): Cell => ({ k: 'money', v });
+export const money = (v: number, abs = false): Cell =>
+  abs ? { k: 'money', v, abs } : { k: 'money', v };
 export const int = (v: number): Cell => ({ k: 'int', v });
 export const pct = (bp: number): Cell => ({ k: 'pct', v: bp });

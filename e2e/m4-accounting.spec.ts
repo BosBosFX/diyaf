@@ -85,6 +85,12 @@ test('owner: dashboard, VAT return, trial balance (balanced), P&L, expense with 
   // ── VAT return on screen = documents (API) ──
   const vatBefore = await api<VatReturn>(request, token, `/reports/vat-return?${range}`);
   await page.getByRole('link', { name: /إقرار ضريبة القيمة المضافة/ }).click();
+  // M6: the range is a preset row (default: this month); the date inputs appear under "custom"
+  await expect(page.getByRole('button', { name: 'هذا الشهر' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.getByRole('button', { name: 'تاريخ مخصص' }).click();
   await expect(page.getByLabel('من')).toHaveValue(from);
   await expect(page.getByLabel('إلى')).toHaveValue(to);
   await expect(row(page, 'صافي ضريبة المخرجات')).toContainText(fmt(vatBefore.outputVat.vat));
@@ -136,7 +142,7 @@ test('owner: dashboard, VAT return, trial balance (balanced), P&L, expense with 
   await expect(preview).toContainText('150.00');
   await expect(preview).toContainText('1,150.00');
   await dlg.getByRole('switch', { name: /شامل ضريبة القيمة المضافة/ }).click();
-  await expect(preview).toContainText(/الضريبة\s*0\.00/);
+  await expect(preview).toContainText(/الضريبة\D*0\.00/);
   await expect(preview).toContainText('1,150.00');
   await dlg.getByRole('switch', { name: /شامل ضريبة القيمة المضافة/ }).click();
   await expect(preview).toContainText('150.00');
@@ -171,8 +177,8 @@ test('owner: dashboard, VAT return, trial balance (balanced), P&L, expense with 
   expect(tb.totals.debit).toBe(tb.totals.credit);
   await navItem(page, 'التقارير').click();
   await page.getByRole('link', { name: /ميزان المراجعة/ }).click();
-  await expect(page.locator('#root').getByText('متوازن', { exact: true })).toBeVisible();
-  await expect(page.locator('#root').getByText('غير متوازن')).toHaveCount(0);
+  await expect(page.locator('#root').getByTestId('balance-banner')).toContainText('متوازن');
+  await expect(page.locator('#root').getByTestId('balance-banner')).not.toContainText('غير متوازن');
   const total = row(page, 'الإجمالي');
   await expect(total).toContainText(fmt(tb.totals.debit));
   await expect(total).toContainText(fmt(tb.totals.closingDebit));
@@ -210,7 +216,7 @@ test('owner: dashboard, VAT return, trial balance (balanced), P&L, expense with 
   await page.getByRole('button', { name: 'اللغة' }).click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
   await expect(page.getByRole('heading', { name: 'Trial balance' })).toBeVisible();
-  await expect(page.locator('#root').getByText('Balanced', { exact: true })).toBeVisible();
+  await expect(page.locator('#root').getByTestId('balance-banner')).toContainText(/balanced/i);
   await noRawKeys(page);
   await noOverflow(page, 'm4-trial-balance-en');
   await page.getByRole('button', { name: 'Language' }).click();

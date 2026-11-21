@@ -12,6 +12,15 @@ export function formatPercent(bp: number): string {
 export function CellView({ cell }: { cell: Cell }) {
   switch (cell.k) {
     case 'money':
+      // Loss/credit rows show the magnitude; other negatives use accounting parentheses.
+      if (cell.abs) return <Amount halalas={Math.abs(cell.v)} />;
+      if (cell.v < 0) {
+        return (
+          <bdi dir="ltr" className="whitespace-nowrap">
+            (<Amount halalas={-cell.v} />)
+          </bdi>
+        );
+      }
       return <Amount halalas={cell.v} />;
     case 'int':
       return (

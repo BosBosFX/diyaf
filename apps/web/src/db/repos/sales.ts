@@ -42,6 +42,7 @@ import type {
 import { db, type DeviceInfo } from '../dexie';
 import { SALE_ACTIONS, enqueueOp } from '../../sync/outbox';
 import { requestPush } from '../../sync/push';
+import { trackRepoMutations } from './busy';
 
 /*
  * Sales repository: the ONLY seam between the POS screens and local sales data (M2.0 contract,
@@ -404,18 +405,22 @@ function mergeLines(
           lineId: l.id,
         });
       }
+      const { servedAt: _draftServedAt, ...rest } = l;
       return {
-        ...l,
+        ...rest,
         note: prev.note,
         createdAt: prev.createdAt,
         kitchenStatus: prev.kitchenStatus,
         sentAt: prev.sentAt,
         preparingAt: prev.preparingAt,
         readyAt: prev.readyAt,
+        // M6 X2 (#130): server-owned like readyAt; absent ≡ null (rows from before M6).
+        ...(prev.servedAt != null ? { servedAt: prev.servedAt } : {}),
       };
     }
+    const { servedAt: _unsentServedAt, ...rest } = l;
     return {
-      ...l,
+      ...rest,
       note: blankToNull(l.note),
       discountReason: blankToNull(l.discountReason),
       createdAt: prev?.createdAt ?? l.createdAt,
@@ -1079,3 +1084,17 @@ export const salesRepo = {
     return { ops: all.length, sales: all.filter((r) => SALE_ACTIONS.includes(r.action)).length };
   },
 };
+
+// M6 X1 (#136): the idle auto-lock waits for these writes to settle (busy.ts whenRepoIdle).
+trackRepoMutations(salesRepo, [
+  'openShift',
+  'saveOrder',
+  'sendToKitchen',
+  'holdOrder',
+  'resumeOrder',
+  'billOrder',
+  'reopenOrder',
+  'cancelOrder',
+  'settleOrder',
+  'refundOrder',
+]);

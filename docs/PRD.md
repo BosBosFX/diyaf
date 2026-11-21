@@ -61,6 +61,18 @@ branch switching come after the MVP.
 - A non-technical end-user guide, Arabic first with an English edition, organised by role (cashier, kitchen, manager, owner). It explains how to use each screen and the business logic behind it: VAT-inclusive prices, shifts and cash variance, refunds, what each sale and expense does in the books, trial balance, P&L, VAT return and the ZATCA QR. It includes a glossary and an FAQ.
 - The same content is readable inside the app on a Help page (works offline, follows the AR/EN toggle).
 
+### 8. UX extras (added 2026-11-20, user-approved in M6)
+- The cashier's PIN session survives a page reload on the registered device.
+- The demo seed includes a few weeks of past sales, so the dashboard trend and P&L look like a real restaurant.
+- Payment has a one-tap "card, full amount" button. Discounts offer preset reasons, and the cashier can still type one.
+- The KDS has a "served" step after Ready.
+- Amounts use the Saudi Riyal sign, with the number first. Times are 12-hour with ص/م (AM/PM in English).
+
+### 9. App-like layout (added 2026-11-20, user-approved in M6)
+- Every screen behaves like an app, not a web page: the page itself never scrolls, the header and side navigation stay fixed, and only the content area scrolls.
+- It works on desktop, tablet and phone, and feels native on phones (touch-first, bottom sheets, safe areas, no accidental zoom).
+- The side navigation can be collapsed and expanded, and the choice is remembered.
+
 ## Out of scope (post-MVP)
 Subscriptions/billing, signup, multi-branch UI, inventory/recipes/COGS, payment terminal integration,
 delivery-app integrations, loyalty, ZATCA Phase 2 API, native apps, hardware printers via ESC/POS (browser printing only).

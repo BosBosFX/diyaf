@@ -45,6 +45,9 @@ test('Reset this device: blocked (unsynced, open shift), wrong password, success
   const due = await payWaters(page, 1);
   await expect.poll(() => pendingCount(page)).toBeGreaterThan(0);
 
+  // X1: a reload keeps the cashier signed in (and /login would bounce to /pos), so lock the screen first
+  await page.getByRole('button', { name: 'قفل' }).click();
+  await expect(page).toHaveURL(/\/pin/);
   const adminToken = await uiLogin(page); // full reload: the outbox lives in IndexedDB
   const adminTokenFn = () => adminToken;
   await page.goto('/device-setup');
@@ -88,6 +91,10 @@ test('Reset this device: blocked (unsynced, open shift), wrong password, success
     )
     .toBe(0);
 
+  // X1: lock the screen (the PIN session survives reloads); the owner's cookie session is what remains
+  await page.getByRole('button', { name: 'فتح وردية جديدة' }).click();
+  await page.getByRole('button', { name: 'قفل' }).click();
+  await expect(page).toHaveURL(/\/pin/);
   await page.goto('/login?next=/device-setup');
   // already signed in as the owner: `next` is honoured (allow-listed) and lands on device setup
   await expect(page).toHaveURL(/\/device-setup/);

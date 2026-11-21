@@ -36,7 +36,7 @@ export function NumPad({
   };
 
   const keyCls =
-    'min-h-16 rounded-2xl bg-ivory text-3xl font-medium text-ink active:bg-primary-soft';
+    'min-h-16 rounded-2xl border border-line bg-white text-3xl font-medium text-ink shadow-sm focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none active:bg-primary-soft';
   return (
     <div className="grid grid-cols-3 gap-3" dir="ltr">
       {KEYS.map((k) => (
@@ -46,8 +46,8 @@ export function NumPad({
       ))}
       <button
         type="button"
-        aria-label={t('pin.delete')}
-        className={`${keyCls} text-base`}
+        aria-label={t('ui.deleteDigit')}
+        className={keyCls}
         onClick={() => onChange(value.slice(0, -1))}
       >
         ⌫

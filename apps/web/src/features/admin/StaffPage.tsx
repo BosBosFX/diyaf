@@ -19,10 +19,12 @@ import { Select } from '../../components/ui/Select';
 import { Switch } from '../../components/ui/Switch';
 import { Table, Td, Th, Tr } from '../../components/ui/Table';
 import { errorMessage, serverFieldErrors } from '../../lib/errors';
-import { formatDateTime } from '../../lib/format';
+import { ListCard, ListCards } from '../../components/ui/ListCard';
+import { DateTime } from '../../components/ui/DateTime';
 import { fieldErrors } from '../../lib/validation';
 import type { Role, StaffAdminDto, UpdateUserBody } from '../../lib/types';
 import { useAuthStore } from '../../stores/auth-store';
+import { useBreakpoint } from '../../lib/breakpoints';
 import { toast } from '../../stores/toast-store';
 import { adminKeys, useStaff, useStaffWrites } from './data';
 import {
@@ -46,8 +48,9 @@ const ROLE_TONE: Record<Role, BadgeTone> = {
 const isPrivileged = (r: Role) => (PRIVILEGED_ROLES as readonly Role[]).includes(r);
 
 export function StaffPage() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const nameOf = useName();
+  const phone = useBreakpoint() === 'phone';
   const me = useAuthStore((s) => s.user);
   const q = useStaff();
   const writes = useStaffWrites();
@@ -80,7 +83,61 @@ export function StaffPage() {
           action={<Button onClick={() => setEditing('new')}>{t('staff.new')}</Button>}
         />
       )}
-      {q.data && q.data.length > 0 && (
+      {q.data && q.data.length > 0 && phone && (
+        <ListCards ariaLabel={t('pages.staff')}>
+          {q.data.map((u) => {
+            const self = u.id === me?.id;
+            return (
+              <ListCard
+                key={u.id}
+                title={
+                  <span className="flex items-center gap-2">
+                    <span className="truncate">{nameOf(u)}</span>
+                    {self && <Badge tone="sand">{t('staff.you')}</Badge>}
+                  </span>
+                }
+                subtitle={
+                  u.email ? (
+                    <bdi dir="ltr">{u.email}</bdi>
+                  ) : u.lastLoginAt ? (
+                    <DateTime iso={u.lastLoginAt} />
+                  ) : (
+                    t('staff.never')
+                  )
+                }
+                badges={
+                  <>
+                    <Badge tone={ROLE_TONE[u.role]}>{t(`roles.${u.role}`)}</Badge>
+                    {u.hasPassword && <Badge>{t('staff.password')}</Badge>}
+                    {u.hasPin && <Badge>{t('staff.pin')}</Badge>}
+                  </>
+                }
+                actions={
+                  <>
+                    <Switch
+                      hideLabel
+                      label={`${t('common.active')}: ${nameOf(u)}`}
+                      checked={u.isActive}
+                      disabled={self || !canManage(u)}
+                      onChange={(v) => void toggle(u, v)}
+                    />
+                    <div className="flex-1" />
+                    {canManage(u) && (
+                      <RowActions
+                        onEdit={() => setEditing(u)}
+                        onDelete={self ? undefined : () => del.ask(u)}
+                        editLabel={`${t('common.edit')}: ${nameOf(u)}`}
+                        deleteLabel={`${t('common.delete')}: ${nameOf(u)}`}
+                      />
+                    )}
+                  </>
+                }
+              />
+            );
+          })}
+        </ListCards>
+      )}
+      {q.data && q.data.length > 0 && !phone && (
         <Table>
           <thead>
             <tr>
@@ -120,9 +177,7 @@ export function StaffPage() {
                     </div>
                   </Td>
                   <Td className="min-w-32 text-sm text-ink-soft">
-                    {u.lastLoginAt
-                      ? formatDateTime(u.lastLoginAt, i18n.language)
-                      : t('staff.never')}
+                    {u.lastLoginAt ? <DateTime iso={u.lastLoginAt} /> : t('staff.never')}
                   </Td>
                   <Td>
                     <Switch

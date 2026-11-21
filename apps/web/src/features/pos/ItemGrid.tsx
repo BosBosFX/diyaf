@@ -5,7 +5,10 @@ import { ImagePlaceholder } from '../../components/ui/ImagePlaceholder';
 import { Amount } from '../../components/ui/Amount';
 import { useName } from '../admin/shared';
 
-/** Vertical category rail (start side). `null` id = every item. */
+/**
+ * Category rail. Landscape (lg+): vertical rail at the start side. Narrower (portrait tablet,
+ * P2-15): a horizontal row of 48 px chips above the items. `null` id = every item.
+ */
 export function CategoryRail({
   categories,
   activeId,
@@ -18,13 +21,13 @@ export function CategoryRail({
   const { t } = useTranslation();
   const nameOf = useName();
   const cls = (on: boolean) =>
-    `flex min-h-16 w-full items-center justify-center rounded-2xl px-2 py-2 text-center text-base font-bold leading-tight ${
+    `flex min-h-12 shrink-0 items-center justify-center whitespace-nowrap rounded-2xl px-4 py-2 text-center text-base font-bold leading-tight lg:min-h-16 lg:w-full lg:whitespace-normal lg:px-2 ${
       on ? 'bg-primary text-white' : 'bg-white text-ink active:bg-primary-soft'
     }`;
   return (
     <nav
       aria-label={t('pos.categories')}
-      className="flex h-full flex-col gap-2 overflow-y-auto border-e border-line bg-ivory p-2"
+      className="col-start-1 row-start-1 flex shrink-0 flex-row gap-2 overflow-x-auto border-b border-line bg-ivory p-2 lg:h-full lg:flex-col lg:overflow-x-visible lg:overflow-y-auto lg:border-b-0 lg:border-e"
     >
       <button
         type="button"
@@ -65,7 +68,7 @@ const Tile = memo(function Tile({
       onClick={() => onPick(item)}
       className="flex min-h-36 flex-col overflow-hidden rounded-3xl bg-white text-start shadow-sm active:scale-[0.98] active:bg-primary-soft"
     >
-      <div className="aspect-[4/3] w-full bg-sand-soft">
+      <div className="relative aspect-[4/3] w-full overflow-hidden bg-sand-soft">
         {item.imageUrl && !broken ? (
           <img
             src={item.imageUrl}
@@ -73,11 +76,13 @@ const Tile = memo(function Tile({
             loading="lazy"
             decoding="async"
             draggable={false}
-            className="size-full object-cover"
+            className="absolute inset-0 size-full object-cover"
             onError={() => setBroken(true)}
           />
         ) : (
-          <ImagePlaceholder />
+          <div className="absolute inset-0">
+            <ImagePlaceholder />
+          </div>
         )}
       </div>
       <div className="flex flex-1 flex-col justify-between gap-1 p-3">
@@ -96,7 +101,7 @@ export function ItemGrid({ items, onPick }: { items: ItemDto[]; onPick: (item: I
   if (items.length === 0)
     return <p className="p-6 text-center text-ink-soft">{t('pos.noItems')}</p>;
   return (
-    <div className="grid h-full auto-rows-max grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] content-start gap-3 overflow-y-auto p-3">
+    <div className="grid h-full auto-rows-max grid-cols-2 content-start lg:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3 overflow-y-auto p-3">
       {items
         .filter((i) => i.isActive)
         .map((i) => (

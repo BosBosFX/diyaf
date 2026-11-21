@@ -1,0 +1,50 @@
+# Glossary
+
+What the words used in Diyaf and in this guide mean, in alphabetical order.
+
+| Term | Meaning |
+|---|---|
+| Average ticket | Net sales ÷ number of invoices |
+| Awaiting payment | An order whose **Bill** was tapped and is waiting to be paid |
+| Blind count | Counting the drawer without seeing the expected amount first |
+| Business day (business date) | The day the shift was opened; all its sales count on it, even after midnight |
+| Card settlements receivable | Card sales the bank has not yet paid into your account |
+| Cash in | Putting cash into the drawer for something other than a sale, e.g. change |
+| Cash out | Taking cash out of the drawer for something other than a sale; needs the manager PIN |
+| Credit | One side of an entry: revenue and what you owe go up, or what you own goes down |
+| Credit note | The document issued on a refund; it cancels the effect of an earlier invoice |
+| Debit | One side of an entry: what you own and your expenses go up |
+| Demo history (H01) | A pretend device in the demo data; the source of the past weeks' sales |
+| Device code | Like P01 for a POS and K01 for a kitchen display; invoice numbers start with it |
+| Expected cash | Float + cash sales − cash refunds + cash in − cash out |
+| General journal | The list of every accounting entry with its debit and credit lines |
+| Hold | Putting an order aside to come back to it later |
+| Input VAT | VAT you paid to suppliers, deducted from output VAT |
+| Journal entry | A record of an event in the books, with two equal sides: debit and credit |
+| Kitchen display | The screen where the kitchen sees orders and updates their status |
+| Line discount / order discount | A reduction on one item or on the whole order, with a written reason |
+| Manager | A role that approves sensitive actions with their PIN |
+| Net (Total excl. VAT) | The amount after taking the VAT out; the restaurant's share |
+| Opening float | The cash in the drawer when the shift opens |
+| Output VAT | VAT you collected from guests and must pay to the state |
+| Over / short | The counted cash is more or less than expected |
+| Pending: N | The number of operations saved on the device that have not reached the server yet |
+| PIN | A 4 to 6 digit code a staff member uses to sign in on a device |
+| Profit and loss | A report of revenue, expenses and net profit for a period |
+| QR code | The square printed on the receipt; it carries the invoice details for ZATCA |
+| Recall (kitchen) | Showing a recently cleared ticket again, for viewing only |
+| Recount | Counting the drawer again after the result is shown; needs the manager PIN |
+| Refund | Giving the guest back the full value of a paid order |
+| Registered device | A device the owner linked to the restaurant, with a code like P01 or K01 |
+| Reversal | An entry that cancels an earlier one by swapping debit and credit, e.g. when an expense is deleted |
+| Shift | One drawer's working period on one device, from open to close |
+| Simplified tax invoice | The invoice issued to an individual guest; the sales receipt in Diyaf |
+| Station | A preparation area in the kitchen, such as Grill or Drinks Bar |
+| Sync | Sending what the device saved to the server and receiving updates |
+| Ticket | An order as it appears on the kitchen display |
+| Total incl. VAT | What the guest actually pays, VAT included |
+| Trial balance | A table of every account's balance; debits and credits must be equal |
+| Variance | Counted cash minus expected cash |
+| VAT return | A summary of the VAT due: output VAT minus input VAT |
+| X report | The shift's report so far, without closing it |
+| Z report | The shift's closing report; stored and never changed |

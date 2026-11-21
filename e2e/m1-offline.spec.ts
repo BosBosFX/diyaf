@@ -10,9 +10,11 @@ const OWNER = process.env.SEED_OWNER_EMAIL ?? 'owner@diyaf.demo';
 const PASSWORD = process.env.SEED_OWNER_PASSWORD ?? 'Diyaf@2026';
 
 async function pressPin(page: Page, pin: string) {
-  const pad = page.locator('div[dir="ltr"]').filter({ has: page.getByTestId('pin-dot').first() });
-  for (const d of pin) await pad.getByRole('button', { name: d, exact: true }).click();
-  await page.getByRole('button', { name: 'دخول', exact: true }).last().click();
+  for (const d of pin) await page.getByRole('button', { name: d, exact: true }).click();
+  await page
+    .getByRole('button', { name: /^(دخول|موافقة)$/ })
+    .last()
+    .click();
 }
 
 // loginSlot() may wait up to ~60 s for a free login slot.

@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ORDER_TYPES, type ReportUser, type ShiftReport as ShiftReportModel } from '@diyaf/shared';
 import { Amount } from '../components/ui/Amount';
-import { formatDateTime } from '../lib/format';
+import { CurrencySign } from '../components/ui/CurrencySign';
+import { DateTime } from '../components/ui/DateTime';
 
 /*
  * 80 mm shift report (X / Z), ARCHITECTURE §12.3. Pure layout of a stored/computed ShiftReport: no
@@ -28,10 +29,27 @@ function Row({
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({
+  title,
+  money = false,
+  children,
+}: {
+  title: string;
+  /** Rows carry plain numbers; the currency is stated once in the title (ARCHITECTURE 15.1.2). */
+  money?: boolean;
+  children: ReactNode;
+}) {
   return (
     <section className="mt-2 border-t border-dashed border-black pt-1">
-      <h3 className="mb-0.5 font-bold">{title}</h3>
+      <h3 className="mb-0.5 font-bold">
+        {title}
+        {money && (
+          <>
+            {' '}
+            (<CurrencySign />)
+          </>
+        )}
+      </h3>
       {children}
     </section>
   );
@@ -47,9 +65,7 @@ export function ShiftReport({ report: r }: { report: ShiftReportModel }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const user = (u: ReportUser) => (lang === 'ar' ? u.nameAr : u.nameEn);
-  const when = (iso: string) => (
-    <bdi dir="ltr">{formatDateTime(iso, lang === 'ar' ? 'ar' : 'en')}</bdi>
-  );
+  const when = (iso: string) => <DateTime iso={iso} />;
   const p = (k: string) => t(`shifts.print.${k}`);
   const c = r.cash;
 
@@ -63,7 +79,7 @@ export function ShiftReport({ report: r }: { report: ShiftReportModel }) {
         <h2 className="text-base font-bold">{t(`shifts.report.${r.kind}`)}</h2>
         <div>
           {p('device')} <bdi dir="ltr">{r.deviceCode}</bdi> · {p('businessDate')}{' '}
-          <bdi dir="ltr">{r.businessDate}</bdi>
+          <DateTime date={r.businessDate} />
         </div>
       </header>
 
@@ -79,57 +95,58 @@ export function ShiftReport({ report: r }: { report: ShiftReportModel }) {
         {r.closeApprovedBy && <Row label={p('approvedBy')}>{user(r.closeApprovedBy)}</Row>}
       </Section>
 
-      <Section title={p('sales')}>
+      <Section title={p('sales')} money>
         <Row label={p('invoices')}>
           <Num n={r.sales.count} />
         </Row>
         <Row label={p('gross')}>
-          <Amount halalas={r.sales.gross} />
+          <Amount halalas={r.sales.gross} currency={false} />
         </Row>
         <Row label={p('discounts')}>
-          <Amount halalas={-r.sales.discounts} />
+          <Amount halalas={-r.sales.discounts} currency={false} />
         </Row>
         <Row label={p('net')}>
-          <Amount halalas={r.sales.net} />
+          <Amount halalas={r.sales.net} currency={false} />
         </Row>
         <Row label={p('vat')}>
-          <Amount halalas={r.sales.vat} />
+          <Amount halalas={r.sales.vat} currency={false} />
         </Row>
         <Row label={p('total')} strong>
           <Amount halalas={r.sales.total} />
         </Row>
       </Section>
 
-      <Section title={p('refunds')}>
+      <Section title={p('refunds')} money>
         <Row label={p('count')}>
           <Num n={r.refunds.count} />
         </Row>
         <Row label={p('total')}>
-          <Amount halalas={-r.refunds.total} />
+          <Amount halalas={-r.refunds.total} currency={false} />
         </Row>
         <Row label={p('vat')}>
-          <Amount halalas={-r.refunds.vat} />
+          <Amount halalas={-r.refunds.vat} currency={false} />
         </Row>
       </Section>
 
-      <Section title={p('netSales')}>
+      <Section title={p('netSales')} money>
         <Row label={p('net')}>
-          <Amount halalas={r.netSales.net} />
+          <Amount halalas={r.netSales.net} currency={false} />
         </Row>
         <Row label={p('vat')}>
-          <Amount halalas={r.netSales.vat} />
+          <Amount halalas={r.netSales.vat} currency={false} />
         </Row>
         <Row label={p('total')} strong>
           <Amount halalas={r.netSales.total} />
         </Row>
       </Section>
 
-      <Section title={p('orders')}>
+      <Section title={p('orders')} money>
         <Row label={p('paid')}>
           <Num n={r.orders.paid} />
         </Row>
         <Row label={p('cancelled')}>
-          <Num n={r.orders.cancelled} /> (<Amount halalas={r.orders.cancelledTotal} />)
+          <Num n={r.orders.cancelled} /> (
+          <Amount halalas={r.orders.cancelledTotal} currency={false} />)
         </Row>
         {r.orders.active > 0 && (
           <Row label={p('active')}>
@@ -137,51 +154,51 @@ export function ShiftReport({ report: r }: { report: ShiftReportModel }) {
           </Row>
         )}
         <Row label={p('avgTicket')}>
-          <Amount halalas={r.orders.averageTicket} />
+          <Amount halalas={r.orders.averageTicket} currency={false} />
         </Row>
       </Section>
 
-      <Section title={p('byType')}>
+      <Section title={p('byType')} money>
         {ORDER_TYPES.map((type) => {
           const row = r.byOrderType.find((x) => x.type === type);
           return (
             <Row key={type} label={t(`pos.type.${type}`)}>
-              <Num n={row?.count ?? 0} /> · <Amount halalas={row?.total ?? 0} />
+              <Num n={row?.count ?? 0} /> · <Amount halalas={row?.total ?? 0} currency={false} />
             </Row>
           );
         })}
       </Section>
 
-      <Section title={p('payments')}>
+      <Section title={p('payments')} money>
         {r.payments.map((m) => (
           <div key={m.method} className="mb-0.5">
             <Row label={t(`pos.pay.${m.method}`)}>
-              <Num n={m.count} /> · <Amount halalas={m.amount} />
+              <Num n={m.count} /> · <Amount halalas={m.amount} currency={false} />
             </Row>
             {m.refundCount > 0 && (
               <Row label={p('refunded')}>
-                <Num n={m.refundCount} /> · <Amount halalas={-m.refunds} />
+                <Num n={m.refundCount} /> · <Amount halalas={-m.refunds} currency={false} />
               </Row>
             )}
           </div>
         ))}
       </Section>
 
-      <Section title={p('cash')}>
+      <Section title={p('cash')} money>
         <Row label={p('openingFloat')}>
-          <Amount halalas={c.openingFloat} />
+          <Amount halalas={c.openingFloat} currency={false} />
         </Row>
         <Row label={p('cashSales')}>
-          <Amount halalas={c.sales} />
+          <Amount halalas={c.sales} currency={false} />
         </Row>
         <Row label={p('cashRefunds')}>
-          <Amount halalas={-c.refunds} />
+          <Amount halalas={-c.refunds} currency={false} />
         </Row>
         <Row label={p('cashIn')}>
-          <Amount halalas={c.cashIn} />
+          <Amount halalas={c.cashIn} currency={false} />
         </Row>
         <Row label={p('cashOut')}>
-          <Amount halalas={-c.cashOut} />
+          <Amount halalas={-c.cashOut} currency={false} />
         </Row>
         <Row label={p('expected')} strong>
           <Amount halalas={c.expected} />
@@ -199,11 +216,11 @@ export function ShiftReport({ report: r }: { report: ShiftReportModel }) {
       </Section>
 
       {r.cashMovements.length > 0 && (
-        <Section title={p('movements')}>
+        <Section title={p('movements')} money>
           {r.cashMovements.map((m) => (
             <div key={m.id} className="mb-0.5">
               <Row label={`${t(m.type === 'in' ? 'shifts.in' : 'shifts.out')} · ${m.reason}`}>
-                <Amount halalas={m.type === 'in' ? m.amount : -m.amount} />
+                <Amount halalas={m.type === 'in' ? m.amount : -m.amount} currency={false} />
               </Row>
               <div className="text-[10px]">
                 {when(m.createdAt)} · {user(m.user)}
@@ -227,10 +244,10 @@ export function ShiftReport({ report: r }: { report: ShiftReportModel }) {
       </Section>
 
       {r.byCashier.length > 0 && (
-        <Section title={p('cashiers')}>
+        <Section title={p('cashiers')} money>
           {r.byCashier.map((x) => (
             <Row key={x.user.id} label={user(x.user)}>
-              <Num n={x.count} /> · <Amount halalas={x.total} />
+              <Num n={x.count} /> · <Amount halalas={x.total} currency={false} />
             </Row>
           ))}
         </Section>

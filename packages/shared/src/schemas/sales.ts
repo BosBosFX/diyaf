@@ -365,6 +365,12 @@ const orderLineShape = {
   /** Server/KDS-owned; devices copy what they receive and never change them. */
   preparingAt: tsOrNull,
   readyAt: tsOrNull,
+  /**
+   * M6 X2 (#130): KDS "Served" time. Server-owned like readyAt; set only while kitchenStatus is
+   * 'ready'. OPTIONAL on the wire (absent ≡ null) so Dexie rows and payloads from before M6 still
+   * parse; the server ignores it on push (§5.3 step 4) and returns it on reads.
+   */
+  servedAt: tsOrNull.optional(),
   createdAt: ts,
 };
 export const orderLineDtoObject = z.object(orderLineShape);
@@ -384,6 +390,9 @@ function refineLine(l: OrderLineFields, ctx: Ctx, at: PropertyKey[] = []): void 
   if (l.total !== l.net + l.vat) fail(ctx, p('total'), 'total_ne_net_plus_vat');
   if ((l.kitchenStatus === 'pending') !== (l.sentAt === null)) {
     fail(ctx, p('kitchenStatus'), 'kitchen_status_sent_at_mismatch');
+  }
+  if (l.servedAt != null && l.kitchenStatus !== 'ready') {
+    fail(ctx, p('servedAt'), 'served_not_ready');
   }
 }
 export const orderLineDtoSchema = orderLineDtoObject.superRefine((l, ctx) => refineLine(l, ctx));

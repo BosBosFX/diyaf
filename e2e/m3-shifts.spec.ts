@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import {
   API,
   CASHIER_NAME,
-  MANAGER_NAME,
+  pickManager,
   MANAGER_PIN,
   adminTokenOf,
   cashierLoginAndOpenShift,
@@ -24,7 +24,7 @@ test.setTimeout(240_000);
 
 async function approveWithManager(page: Page) {
   const d = dialog(page);
-  await d.getByRole('button', { name: new RegExp(MANAGER_NAME) }).click();
+  await pickManager(d);
   await pressPin(page, MANAGER_PIN, d);
 }
 
@@ -80,7 +80,7 @@ test('cash in/out, X report PIN, blocked close, blind count, variance PIN, Z rep
 
   // ── pay it in cash (4.00, tender 10): cash sales 4.00, change is not counted in the drawer ──
   await page.getByRole('link', { name: 'عرض الطلبات' }).click();
-  await page.getByRole('button', { name: 'دفع', exact: true }).first().click();
+  await page.getByRole('button', { name: /^دفع/ }).first().click();
   await expect(page).toHaveURL(/\/pos\/pay\//);
   await typeAmount(page.locator('aside'), '10');
   await page.getByRole('button', { name: 'تأكيد الدفع' }).click();
@@ -113,10 +113,11 @@ test('cash in/out, X report PIN, blocked close, blind count, variance PIN, Z rep
 
   // ── X report: a cashier needs the manager PIN first; nothing is shown before it ──
   await page.getByRole('button', { name: 'تقرير X' }).click();
-  await expect(page).toHaveURL(/\/pos\/shift\/report\/.+kind=x/);
+  // M6: the approval dialog opens on the shift page, and only then the report route
   await expect(dialog(page).getByText('موافقة المدير على تقرير X')).toBeVisible();
   await expect(page.getByTestId('report-preview')).toHaveCount(0);
   await approveWithManager(page);
+  await expect(page).toHaveURL(/\/pos\/shift\/report\/.+kind=x/);
   await expect(page.getByTestId('report-preview')).toBeVisible();
   expect(await reportAmount(page, 'المتوقع')).toBe('234.00');
   expect(await reportAmount(page, 'عهدة الافتتاح')).toBe('200.00');

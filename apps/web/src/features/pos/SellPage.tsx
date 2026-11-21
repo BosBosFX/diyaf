@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
   MAX_LINE_QTY,
   buildOrderLineDraft,
+  formatTicketLabel,
   computeOrderTotals,
   isActiveOrderStatus,
   newId,
@@ -12,6 +13,11 @@ import {
   type ItemDto,
   type OrderAggregate,
 } from '@diyaf/shared';
+import { Amount } from '../../components/ui/Amount';
+import { registerBeforeIdleLock } from '../auth/pin-session';
+import { useBreakpoint } from '../../lib/breakpoints';
+import { useDeviceStore } from '../../stores/device-store';
+import { CartBar } from './CartBar';
 import { Dialog } from '../../components/ui/Dialog';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import {
@@ -25,6 +31,8 @@ import { toast } from '../../stores/toast-store';
 import { useCartStore } from './cart/cart-store';
 import { flushDraft } from './cart/flush';
 import { hasIssues, headerIssues, toLatinDigits } from './cart/validate';
+import { saveDraftBeforeIdleLock } from './cart/idle-save';
+import { discountSummary } from './cart/discount-summary';
 import { CancelDialog } from './CancelDialog';
 import { CartPanel, type CartAction } from './CartPanel';
 import { useCategories, useItems, useTenant } from './data';
@@ -41,12 +49,13 @@ type PersistKind = 'send' | 'hold' | 'bill' | 'pay';
 
 interface PinRequest {
   title?: string;
+  context?: ReactNode;
   then: (approvedBy: string) => void;
 }
 
 /** /pos and /pos/order/:orderId: category rail, item grid, cart (ARCHITECTURE §11.2–11.3). */
 export function SellPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { orderId: orderParam } = useParams();
   const [search] = useSearchParams();
@@ -67,6 +76,11 @@ export function SellPage() {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [pin, setPin] = useState<PinRequest | null>(null);
+  const phone = useBreakpoint() === 'phone';
+  const [cartOpen, setCartOpen] = useState(false);
+  const deviceCode = useDeviceStore((s) => s.info?.code ?? '');
+  const cartType = useCartStore((s) => s.header.type);
+  const ticketNo = useCartStore((s) => s.ticketNo);
 
   // Latest values for the unmount flush (the session may already be cleared by Lock).
   const userId = useRef(user?.id);
@@ -122,6 +136,15 @@ export function SellPage() {
       alive = false;
     };
   }, [orderParam, tableParam, navigate, flushFailed]);
+
+  // X1 (#136): a dirty draft is saved before the idle lock; the PIN screen returns to that order.
+  useEffect(
+    () =>
+      registerBeforeIdleLock(() =>
+        saveDraftBeforeIdleLock(useAuthStore.getState().user?.id ?? userId.current),
+      ),
+    [],
+  );
 
   // Leaving the sell screen with a dirty draft persists it (decision #54).
   useEffect(
@@ -187,6 +210,30 @@ export function SellPage() {
 
   // ── persisting ──
 
+  const discountContext = (): ReactNode => {
+    const s = useCartStore.getState();
+    let off = 0;
+    try {
+      off = computeOrderTotals(s.header, s.lines).discountTotal;
+    } catch {
+      /* the repo reports the exact error */
+    }
+    const first = s.header.discountType ? s.header : s.lines.find((l) => l.discountType !== null);
+    return (
+      <>
+        {discountSummary(t, i18n.language, {
+          type: first?.discountType ?? null,
+          value: first?.discountValue ?? null,
+          reason: first?.discountReason ?? null,
+        })}
+        {' · '}
+        <bdi dir="ltr">
+          −<Amount halalas={off} />
+        </bdi>
+      </>
+    );
+  };
+
   const needsApproval = (): boolean => {
     const s = useCartStore.getState();
     try {
@@ -202,6 +249,7 @@ export function SellPage() {
   const afterPersist = (kind: PersistKind, result: OrderAggregate) => {
     const cart = useCartStore.getState();
     const id = result.order.id;
+    setCartOpen(false);
     if (kind === 'hold') {
       cart.reset();
       toast.success({ key: 'pos.held' });
@@ -232,6 +280,7 @@ export function SellPage() {
     }
     if (needsApproval() && !s.header.discountApprovedBy) {
       setPin({
+        context: discountContext(),
         then: (approvedBy) => {
           useCartStore.getState().setApprover(approvedBy);
           void persist(kind);
@@ -286,6 +335,7 @@ export function SellPage() {
 
   const leaveAfterCancel = () => {
     const cart = useCartStore.getState();
+    setCartOpen(false);
     cart.reset();
     if (orderParam || tableParam) void navigate('/pos', { replace: true });
     else cart.startDraft();
@@ -339,9 +389,18 @@ export function SellPage() {
   if (!ready) return <p className="p-6">{t('app.loading')}</p>;
 
   return (
-    <div className="grid h-full grid-cols-[7.5rem_minmax(0,1fr)_23rem]">
+    <div
+      className={
+        phone
+          ? 'flex h-full flex-col'
+          : 'grid h-full grid-cols-[minmax(0,1fr)_21.25rem] grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[7.5rem_minmax(0,1fr)_23rem] lg:grid-rows-1'
+      }
+    >
       <CategoryRail categories={categories ?? []} activeId={categoryId} onPick={setCategoryId} />
-      <section className="flex min-h-0 flex-col" aria-label={t('pos.items')}>
+      <section
+        className="col-start-1 row-start-2 flex min-h-0 flex-1 flex-col lg:col-start-2 lg:row-start-1"
+        aria-label={t('pos.items')}
+      >
         {!editable && (
           <p role="status" className="m-3 mb-0 rounded-2xl bg-sand-soft px-4 py-3 text-base">
             {t(`pos.readonly.${status === 'held' ? 'held' : 'billed'}`)}
@@ -351,12 +410,36 @@ export function SellPage() {
           <ItemGrid items={items ?? []} onPick={onPick} />
         </div>
       </section>
-      <CartPanel
-        busy={busy}
-        attempted={attempted}
-        onAction={onAction}
-        onPickTable={() => setTablePicker(true)}
-      />
+      {phone ? (
+        <CartBar onOpen={() => setCartOpen(true)} />
+      ) : (
+        <CartPanel
+          busy={busy}
+          attempted={attempted}
+          onAction={onAction}
+          onPickTable={() => setTablePicker(true)}
+        />
+      )}
+      {phone && cartOpen && (
+        <Dialog
+          open
+          variant="sheet"
+          bare
+          busy={busy}
+          onClose={() => setCartOpen(false)}
+          title={`${t('pos.cart.title')} · ${t(`pos.type.${cartType}`)}${
+            ticketNo !== null ? ` · ${formatTicketLabel(deviceCode, ticketNo)}` : ''
+          }`}
+        >
+          <CartPanel
+            layout="sheet"
+            busy={busy}
+            attempted={attempted}
+            onAction={onAction}
+            onPickTable={() => setTablePicker(true)}
+          />
+        </Dialog>
+      )}
 
       {sheet && (
         <ModifierSheet
@@ -393,6 +476,11 @@ export function SellPage() {
             if (useCartStore.getState().sentAt !== null) {
               setPin({
                 title: t('pos.cancel.approvalTitle'),
+                context: (
+                  <>
+                    {t('pos.cancel.approvalTitle')}: {reason}
+                  </>
+                ),
                 then: (id) => void cancelOrder(reason, id),
               });
             } else {
@@ -415,6 +503,7 @@ export function SellPage() {
       <ManagerPinDialog
         open={pin !== null}
         title={pin?.title}
+        context={pin?.context}
         onClose={() => setPin(null)}
         onApproved={(approvedBy) => {
           const req = pin;

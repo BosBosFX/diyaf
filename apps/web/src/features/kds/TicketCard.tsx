@@ -1,3 +1,4 @@
+import { Button } from '../../components/ui/Button';
 import { useTranslation } from 'react-i18next';
 import { kdsElapsedLevel, type KdsElapsedLevel, type KdsTicketDto } from '@diyaf/shared';
 
@@ -32,6 +33,9 @@ export function TicketCard({
   busy,
   onBump,
   onBumpLine,
+  onServe,
+  stationLabel = null,
+  splitCount = 1,
 }: {
   ticket: KdsTicketDto;
   /** Server-adjusted epoch ms (one clock for the whole board). */
@@ -40,6 +44,12 @@ export function TicketCard({
   busy: boolean;
   onBump: (ticket: KdsTicketDto) => void;
   onBumpLine: (ticket: KdsTicketDto, lineId: string) => void;
+  /** X2: mark a Ready ticket Served (the ticket then leaves the board). */
+  onServe?: (ticket: KdsTicketDto) => void;
+  /** P1-05: station name chip; null = hidden (the filter already names the station). */
+  stationLabel?: string | null;
+  /** P1-05: how many tickets this order has on the board (>1 shows the split note). */
+  splitCount?: number;
 }) {
   const { t, i18n } = useTranslation();
   const ar = i18n.language === 'ar';
@@ -65,10 +75,25 @@ export function TicketCard({
     >
       <header className="mb-2 flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <bdi dir="ltr" className="block text-2xl font-bold text-primary">
-            {ticket.ticketLabel}
-          </bdi>
+          <div className="flex flex-wrap items-center gap-2">
+            <bdi dir="ltr" className="text-2xl font-bold text-primary">
+              {ticket.ticketLabel}
+            </bdi>
+            {stationLabel && (
+              <span
+                data-testid="kds-station-chip"
+                className="rounded-full bg-sand-soft px-3 py-1 text-base text-ink"
+              >
+                {stationLabel}
+              </span>
+            )}
+          </div>
           <div className="text-base text-ink-soft">{where.join(' · ')}</div>
+          {splitCount > 1 && (
+            <div data-testid="kds-split-note" className="text-base text-ink-soft">
+              {t('kds.splitNote', { count: splitCount })}
+            </div>
+          )}
         </div>
         {!isReady && (
           <span
@@ -130,6 +155,18 @@ export function TicketCard({
           );
         })}
       </ul>
+
+      {isReady && onServe && !ticket.servedAt && (
+        <Button
+          variant="outline"
+          size="xl"
+          className="mt-3 w-full"
+          disabled={disabled || busy}
+          onClick={() => onServe(ticket)}
+        >
+          {t('kds.served')}
+        </Button>
+      )}
 
       {!isReady && (
         <button

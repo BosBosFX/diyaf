@@ -228,6 +228,72 @@ describe('POST /kds/tickets/:orderId/status', () => {
     expect(rest.changedLineIds).toEqual([l2.id]);
   });
 
+  it('served (X2): only ready lines, timestamp not a status, idempotent, no orders.version write, push never writes it', async () => {
+    const k = await kit('SV1');
+    const a = await sendOrder(k.fx, [S1, S1]);
+    const [l1, l2] = a.lines as [(typeof a.lines)[number], (typeof a.lines)[number]];
+    // nothing is ready yet: served changes nothing (no implicit ready)
+    const none = kdsStatusResponseSchema.parse(
+      (await status(k, a.id, { stationId: S1, status: 'served' })).json(),
+    );
+    expect(none.changedLineIds).toEqual([]);
+    expect(none.ticket.lines.every((l) => l.kitchenStatus === 'new' && !l.servedAt)).toBe(true);
+
+    await status(k, a.id, { stationId: S1, status: 'ready', lineIds: [l1.id] });
+    const [orderBefore] = await ctx.db.select().from(orders).where(eq(orders.id, a.id));
+    const events: DomainEvent[] = [];
+    const fn = (e: DomainEvent) => events.push(e);
+    domainEvents.on(DOMAIN_EVENT_CHANNEL, fn);
+    const one = kdsStatusResponseSchema.parse(
+      (await status(k, a.id, { stationId: S1, status: 'served' })).json(),
+    );
+    expect(one.changedLineIds).toEqual([l1.id]); // l2 is not ready: untouched
+    const r1 = one.ticket.lines.find((l) => l.id === l1.id);
+    expect(r1).toMatchObject({ kitchenStatus: 'ready' });
+    expect(r1?.servedAt).toBeTruthy();
+    expect(one.ticket.lines.find((l) => l.id === l2.id)?.servedAt ?? null).toBeNull();
+    // repeat: idempotent, no event
+    const again = kdsStatusResponseSchema.parse(
+      (await status(k, a.id, { stationId: S1, status: 'served' })).json(),
+    );
+    expect(again.changedLineIds).toEqual([]);
+    domainEvents.off(DOMAIN_EVENT_CHANNEL, fn);
+    expect(events.filter((e) => e.type === 'kitchen.changed')).toHaveLength(1);
+
+    const rows = await ctx.db.select().from(orderLines).where(eq(orderLines.orderId, a.id));
+    const row1 = rows.find((r) => r.id === l1.id);
+    expect(row1).toMatchObject({ kitchenStatus: 'ready', version: 3 });
+    expect(row1?.servedAt).not.toBeNull();
+    expect(rows.find((r) => r.id === l2.id)?.servedAt).toBeNull();
+    const [orderAfter] = await ctx.db.select().from(orders).where(eq(orders.id, a.id));
+    expect(orderAfter?.version).toBe(orderBefore?.version);
+
+    // the rest, after it is ready; a later push of the order never touches served_at
+    await status(k, a.id, { stationId: S1, status: 'ready' });
+    const rest = kdsStatusResponseSchema.parse(
+      (await status(k, a.id, { stationId: S1, status: 'served' })).json(),
+    );
+    expect(rest.changedLineIds).toEqual([l2.id]);
+    expect(rest.ticket.servedAt).toBeTruthy();
+    const resend = await pushOps(ctx.app, k.fx.dev, [
+      upsertOp(k.fx, { id: a.id, lines: a.lines, version: 2 }),
+    ]);
+    expect(resend.results[0]?.status).toBe('applied');
+    const after = await ctx.db.select().from(orderLines).where(eq(orderLines.orderId, a.id));
+    expect(after.every((r) => r.servedAt !== null && r.kitchenStatus === 'ready')).toBe(true);
+
+    // the snapshot (recall window) holds the served ticket with servedAt, and rejects bad users
+    const snap = kdsSnapshotSchema.parse((await tickets(k.kds.token)).json());
+    const t = [...snap.tickets, ...snap.recent].find((x) => x.orderId === a.id);
+    expect(t?.servedAt).toBeTruthy();
+    const bad = await status(k, a.id, {
+      stationId: S1,
+      status: 'served',
+      userId: k.fx.tenant.cashierId,
+    });
+    expect(bad.statusCode).toBe(403);
+  });
+
   it('a null-station ticket is addressed with stationId null; wrong station -> 404', async () => {
     const k = await kit('S3');
     const a = await sendOrder(k.fx, [null]);
@@ -565,6 +631,26 @@ describe('GET /kds/stream', () => {
     expect(pos2.events.some((e) => e.event === 'kitchen_status')).toBe(false);
     expect(pos.events.some((e) => e.event === 'ticket' || e.event === 'snapshot')).toBe(false);
     expect(kds.events.some((e) => e.event.startsWith('kitchen_'))).toBe(false);
+  });
+
+  it('served (X2): KDS gets ticket_removed cleared with servedAt, the owning POS gets kitchen_status servedAt', async () => {
+    const k = await kit('E4');
+    const own = await sendOrder(k.fx, [S1]);
+    const pos = await openStream(k.fx.dev.token);
+    const kds = await openStream(k.kds.token);
+    await pos.waitFor('kitchen_snapshot');
+    await kds.waitFor('snapshot');
+    await status(k, own.id, { stationId: S1, status: 'ready' });
+    const ready = (await pos.waitFor('kitchen_status', (d) => d.orderId === own.id)).ev.data;
+    expect(ready.servedAt ?? null).toBeNull();
+    await status(k, own.id, { stationId: S1, status: 'served' });
+    const ev = (await pos.waitFor('kitchen_status', (d) => d.orderId === own.id && !!d.servedAt)).ev
+      .data;
+    expect(ev).toMatchObject({ state: 'ready' });
+    expect(ev.lines[0].servedAt).toBeTruthy();
+    const rm = await kds.waitFor('ticket_removed', (d) => d.orderId === own.id);
+    expect(rm.ev.data).toMatchObject({ stationId: S1, reason: 'cleared' });
+    expect(rm.ev.data.ticket.servedAt).toBeTruthy();
   });
 
   it('is branch/tenant scoped: another tenant sees nothing of these orders', async () => {

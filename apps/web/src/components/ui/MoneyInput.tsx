@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { parseSarToHalalas } from '@diyaf/shared';
 import { halalasToInput } from '../../lib/format';
+import { CurrencySign } from './CurrencySign';
 import { FormField, controlClass, describedBy } from './FormField';
 
 /**
@@ -61,7 +62,7 @@ export function MoneyInput({
           aria-hidden
           className="pointer-events-none absolute inset-y-0 end-4 flex items-center text-base text-ink-soft"
         >
-          {t('common.currency')}
+          <CurrencySign />
         </span>
       </div>
     </FormField>

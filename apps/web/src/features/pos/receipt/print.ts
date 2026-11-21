@@ -11,6 +11,7 @@ const PRINT_CSS = `
 @media print {
   html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; width: 80mm; }
   #root { display: none !important; }
+  body > *:not(#receipt-print) { display: none !important; }
   #receipt-print { display: block !important; }
 }
 @media screen { #receipt-print { display: none; } }

@@ -58,3 +58,5 @@ The laptop can run the exact images Railway runs. A tablet cannot use it (a LAN 
 - **Tablet stuck with unsynced data after a reset**: as a last resort clear the site data in Chrome (Settings, Site settings, the Railway URL, Clear). Those unsynced sales are lost.
 - **Offline badge while Wi-Fi is on**: the server is unreachable (uplink down or a deploy in progress); it recovers by itself.
 - **Too many login attempts**: wait one minute (the limit is shared across everyone on the demo).
+
+Seed-only device `H01` ("demo history"): it shows as revoked with a "demo history" label in Admin → Devices, and it is the source of the past 21 days of demo sales. Do not reactivate it.

@@ -126,22 +126,30 @@ export function toKitchenOrderStatus(
     sentAt: string | null;
     preparingAt: string | null;
     readyAt: string | null;
+    servedAt?: string | null;
   }[],
 ): KitchenOrderStatus {
   const sent = lines.filter((l) => l.sentAt !== null);
   const sum = orderKitchenSummary(sent);
+  // M6 X2 (#130): served = state ready and every live sent line has servedAt (max).
+  const allServed = sum.state === 'ready' && sent.length > 0 && sent.every((l) => l.servedAt);
+  const servedAt = allServed
+    ? (sent.map((l) => l.servedAt as string).sort()[sent.length - 1] ?? null)
+    : null;
   return {
     orderId: order.id,
     ticketLabel: formatTicketLabel(deviceCode, order.ticketNo),
     tableId: order.tableId,
     state: sum.state,
     readyAt: sum.state === 'ready' ? sum.readyAt : null,
+    servedAt,
     lines: sent.map((l) => ({
       id: l.id,
       kitchenStatus: l.kitchenStatus as KitchenOrderStatus['lines'][number]['kitchenStatus'],
       sentAt: l.sentAt,
       preparingAt: l.preparingAt,
       readyAt: l.readyAt,
+      servedAt: l.servedAt ?? null,
     })),
   };
 }

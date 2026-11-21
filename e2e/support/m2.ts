@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
 // DEMO_BASE_URL switches the whole e2e kit to an external deployment (the `demo-remote` project):
 // API under that origin, credentials from the environment, never hardcoded.
@@ -20,10 +20,25 @@ export const MANAGER_NAME = 'فهد الشمري';
 export const MANAGER_PIN = process.env.DEMO_MANAGER_PIN ?? process.env.SEED_MANAGER_PIN ?? '2468';
 export const SELLER_VAT = '300000000000003';
 
+/** Manager approval dialog: with exactly one approver the pick step is skipped (M6), else tap the manager tile. */
+export async function pickManager(d: Locator) {
+  const tile = d.getByRole('button', { name: new RegExp(MANAGER_NAME) });
+  if (
+    await tile
+      .waitFor({ timeout: 1_500 })
+      .then(() => true)
+      .catch(() => false)
+  )
+    await tile.click();
+}
+
 export async function pressPin(page: Page, pin: string, scope = page.locator('body')) {
-  const pad = scope.locator('div[dir="ltr"]').filter({ has: page.getByTestId('pin-dot').first() });
-  for (const d of pin) await pad.getByRole('button', { name: d, exact: true }).click();
-  await scope.getByRole('button', { name: 'دخول', exact: true }).last().click();
+  // M6: the dots and the keypad are sibling blocks now, so the keys are found by name inside `scope`
+  for (const d of pin) await scope.getByRole('button', { name: d, exact: true }).click();
+  await scope
+    .getByRole('button', { name: /^(دخول|موافقة)$/ })
+    .last()
+    .click();
 }
 
 // POST /auth/login is limited to 10/min/IP and the whole suite shares one API. Recent UI logins are

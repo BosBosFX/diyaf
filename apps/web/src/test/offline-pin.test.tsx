@@ -5,6 +5,12 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import i18n from '../i18n';
 import { applyPull } from '../sync/pull';
 import { PinLogin } from '../features/auth/PinLogin';
+import {
+  PIN_SESSION_KEY,
+  __resetPinSessionForTests,
+  installPinSessionPersistence,
+  type StoredPinSession,
+} from '../features/auth/pin-session';
 import { pinLogin } from '../features/auth/pin-auth';
 import { db } from '../db/dexie';
 import { ApiError } from '../lib/api-client';
@@ -85,6 +91,40 @@ describe('pinLogin (offline, from Dexie)', () => {
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('/api/v1/auth/pin-login');
     expect((init.headers as Record<string, string>).Authorization).toBe(`Bearer ${TOKEN}`);
+  });
+
+  it('M6 X1: persists identity only (no token); the background JWT upgrade keeps the clock', async () => {
+    __resetPinSessionForTests();
+    sessionStorage.clear();
+    const dispose = installPinSessionPersistence();
+    try {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() =>
+          Promise.resolve(
+            json({
+              accessToken: 'jwt_pin_secret',
+              expiresIn: 43200,
+              user: { ...fullPull().entities.users[0], amr: 'pin', id: ids.cashier },
+            }),
+          ),
+        ),
+      );
+      await pinLogin(ids.cashier, PIN, { online: true });
+      const first = JSON.parse(sessionStorage.getItem(PIN_SESSION_KEY)!) as StoredPinSession;
+      expect(Object.keys(first).sort()).toEqual(
+        ['deviceId', 'lastInputAt', 'lastSeenAt', 'startedAt', 'user', 'v'].sort(),
+      );
+      expect(first).toMatchObject({ v: 1, deviceId: ids.device, user: { id: ids.cashier } });
+      await waitFor(() => expect(useAuthStore.getState().accessToken).toBe('jwt_pin_secret'));
+      const raw = sessionStorage.getItem(PIN_SESSION_KEY)!;
+      expect(raw).not.toContain('jwt_pin_secret');
+      expect((JSON.parse(raw) as StoredPinSession).startedAt).toBe(first.startedAt);
+    } finally {
+      dispose();
+      __resetPinSessionForTests();
+      sessionStorage.clear();
+    }
   });
 
   it('online: DEVICE_REVOKED from the background call ends the session and forgets the device', async () => {

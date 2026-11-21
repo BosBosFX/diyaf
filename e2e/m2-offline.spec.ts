@@ -29,7 +29,7 @@ async function sellWater(page: Page, qty: number, tender: string): Promise<void>
   await nav(page).getByText('البيع', { exact: true }).click();
   await expect(page.getByTestId('cart-line')).toHaveCount(0);
   for (let i = 0; i < qty; i++) await addPlainItem(page, 'مياه');
-  await page.getByRole('button', { name: 'دفع', exact: true }).click();
+  await page.getByRole('button', { name: /^دفع/ }).click();
   await expect(page).toHaveURL(/\/pos\/pay\//);
   await typeAmount(page.locator('aside'), tender);
   await page.getByRole('button', { name: 'تأكيد الدفع' }).click();

@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import {
   API,
   CASHIER_NAME,
-  MANAGER_NAME,
+  pickManager,
   MANAGER_PIN,
   SELLER_VAT,
   adminTokenOf,
@@ -40,8 +40,8 @@ const dialog = (page: Page) => page.getByRole('dialog');
 
 async function approveWithManager(page: Page) {
   const d = dialog(page);
-  await expect(d.getByRole('button', { name: new RegExp(MANAGER_NAME) })).toBeVisible();
-  await d.getByRole('button', { name: new RegExp(MANAGER_NAME) }).click();
+  await expect(d).toBeVisible();
+  await pickManager(d);
   await pressPin(page, MANAGER_PIN, d);
 }
 
@@ -145,7 +145,7 @@ test('shift, dine-in order with modifiers + discount, split pay, QR, change, ref
   await expect(page.getByText('أُرسل للمطبخ').first()).toBeVisible();
 
   // ── split payment: cash 50.00 + card for the rest ──
-  await page.getByRole('button', { name: 'دفع', exact: true }).click();
+  await page.getByRole('button', { name: /^دفع/ }).click();
   await expect(page).toHaveURL(/\/pos\/pay\//);
   await expect(page.getByTestId('pay-due')).toContainText(cartTotal);
   await typeAmount(page.locator('aside'), '50');
@@ -222,7 +222,7 @@ test('shift, dine-in order with modifiers + discount, split pay, QR, change, ref
     .click();
   await expect(page.getByRole('radio', { name: 'سفري' })).toHaveAttribute('aria-checked', 'true');
   for (let i = 0; i < 3; i++) await addPlainItem(page, 'مياه');
-  await page.getByRole('button', { name: 'دفع', exact: true }).click();
+  await page.getByRole('button', { name: /^دفع/ }).click();
   await expect(page).toHaveURL(/\/pos\/pay\//);
   const due2 = (await page.getByTestId('pay-due').innerText()).match(/\d+\.\d{2}/)![0];
   await typeAmount(page.locator('aside'), '100');

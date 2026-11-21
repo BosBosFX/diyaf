@@ -81,7 +81,7 @@ test('8-line takeaway cart at 1280x800: >= 6 lines visible, no page scroll', asy
   }
   const lines = page.getByTestId('cart-line');
   await expect(lines).toHaveCount(8);
-  await expect(page.getByTestId('totals')).toBeVisible();
+  await expect(page.getByTestId('total')).toBeVisible();
   const list = (await page.getByRole('list', { name: 'بنود الطلب' }).boundingBox())!;
   let visible = 0;
   for (const l of await lines.all()) {
@@ -98,10 +98,12 @@ test('8-line takeaway cart at 1280x800: >= 6 lines visible, no page scroll', asy
     ih: window.innerHeight,
   }));
   expect(scroll.sh).toBeLessThanOrEqual(scroll.ih);
-  for (const name of ['دفع', 'إرسال للمطبخ', 'تعليق']) {
-    const b = (await page.getByRole('button', { name, exact: true }).boundingBox())!;
-    expect(b.y + b.height, `${name} inside the viewport`).toBeLessThanOrEqual(800);
-    expect(b.height, `${name} touch target`).toBeGreaterThanOrEqual(44);
+  for (const name of [/^دفع/, 'إرسال للمطبخ', 'تعليق']) {
+    const b = (await page
+      .getByRole('button', typeof name === 'string' ? { name, exact: true } : { name })
+      .boundingBox())!;
+    expect(b.y + b.height, `${String(name)} inside the viewport`).toBeLessThanOrEqual(800);
+    expect(b.height, `${String(name)} touch target`).toBeGreaterThanOrEqual(44);
   }
   await polishShot(page, 'pos-sell-cart-8-lines-1280x800');
   // clear the cart
@@ -168,7 +170,7 @@ test('edit an unsent line options in place; a sent line is not editable', async 
   await expect(dialog(page).getByRole('button', { name: 'تعديل الخيارات' })).toBeVisible();
   await page.keyboard.press('Escape');
   // pay it so the later tab counts are exact
-  await page.getByRole('button', { name: 'دفع', exact: true }).click();
+  await page.getByRole('button', { name: /^دفع/ }).click();
   await expect(page).toHaveURL(/\/pos\/pay\//);
   await typeAmount(page.locator('aside'), '500');
   await page.getByRole('button', { name: 'تأكيد الدفع' }).click();

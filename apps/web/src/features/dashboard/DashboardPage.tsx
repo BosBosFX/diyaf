@@ -3,8 +3,10 @@ import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import type { DashboardSummary } from '@diyaf/shared';
 import { Amount } from '../../components/ui/Amount';
+import { CurrencySign } from '../../components/ui/CurrencySign';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { formatBusinessDate } from '../../lib/format';
 import { LoadState } from '../admin/shared';
 import { BranchSelect, effectiveBranch } from '../reports/BranchSelect';
 import { useReportsMeta } from '../reports/data';
@@ -26,7 +28,11 @@ const Num = ({ n }: { n: number }) => (
   </bdi>
 );
 
-/** 7 bars, newest last in reading order. Pure CSS: heights are scaled to the busiest day. */
+/**
+ * 7 bars, newest last in reading order. Pure CSS: heights are scaled to the busiest day inside a
+ * dedicated bar area, so the tallest bar never runs into its amount label. Figures show the number
+ * only (the section heading states the currency), which keeps seven columns readable on a tablet.
+ */
 function Trend({ trend }: { trend: DashboardSummary['trend'] }) {
   const { t, i18n } = useTranslation();
   const max = Math.max(1, ...trend.map((d) => d.netSales));
@@ -38,7 +44,7 @@ function Trend({ trend }: { trend: DashboardSummary['trend'] }) {
   return (
     <ol
       aria-label={t('dashboard.trend')}
-      className="flex h-56 items-end gap-2 sm:gap-4"
+      className="flex h-64 items-stretch gap-2 sm:gap-4"
       data-testid="trend"
     >
       {trend.map((d, i) => {
@@ -49,15 +55,17 @@ function Trend({ trend }: { trend: DashboardSummary['trend'] }) {
             key={d.businessDate}
             className="flex h-full min-w-0 flex-1 flex-col justify-end gap-1"
           >
-            <div className="text-center text-xs text-ink-soft">
-              <Amount halalas={d.netSales} />
+            <div className="text-center text-sm text-ink-soft">
+              <Amount halalas={d.netSales} currency={false} />
             </div>
-            <div
-              role="img"
-              aria-label={`${d.businessDate}: ${d.orders}`}
-              className={`w-full rounded-t-xl ${last ? 'bg-primary' : 'bg-sand'}`}
-              style={{ height: `${Math.max(pct, 2)}%` }}
-            />
+            <div className="relative min-h-0 flex-1">
+              <div
+                role="img"
+                aria-label={`${d.businessDate}: ${d.orders}`}
+                className={`absolute inset-x-0 bottom-0 rounded-t-xl ${last ? 'bg-primary' : 'bg-sand'}`}
+                style={{ height: `${Math.max(pct, 2)}%` }}
+              />
+            </div>
             <div className="text-center text-sm text-ink">{weekday(d.businessDate)}</div>
           </li>
         );
@@ -81,7 +89,8 @@ export function DashboardPage() {
         subtitle={
           q.data
             ? t('dashboard.subtitle', {
-                date: q.data.businessDate,
+                // LTR isolate keeps "2026-11-20" in one piece inside the RTL sentence.
+                date: `\u2066${formatBusinessDate(q.data.businessDate, i18n.language)}\u2069`,
                 branch: q.data.branch ? name(q.data.branch) : t('reports.allBranches'),
               })
             : undefined
@@ -97,7 +106,7 @@ export function DashboardPage() {
       <LoadState isPending={q.isPending} error={q.error} onRetry={() => void q.refetch()} />
       {q.data && (
         <div className="flex flex-col gap-6">
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
             <Kpi
               label={t('dashboard.todaySales')}
               hint={
@@ -128,7 +137,12 @@ export function DashboardPage() {
 
           <div className="grid gap-6 lg:grid-cols-5">
             <section className="rounded-3xl border border-line bg-white p-5 lg:col-span-3">
-              <h2 className="mb-4 text-xl font-bold text-ink">{t('dashboard.trend')}</h2>
+              <h2 className="mb-4 flex flex-wrap items-baseline gap-2 text-xl font-bold text-ink">
+                {t('dashboard.trend')}
+                <span className="text-base font-normal text-ink-soft">
+                  ({t('dashboard.trendUnit')} <CurrencySign />)
+                </span>
+              </h2>
               <Trend trend={q.data.trend} />
             </section>
             <section className="rounded-3xl border border-line bg-white p-5 lg:col-span-2">

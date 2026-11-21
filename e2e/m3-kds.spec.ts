@@ -180,7 +180,7 @@ test('bump New -> Preparing -> Ready reaches the POS live (badge + toast); payme
 
     // ── pay on the POS: the ready ticket clears from the KDS (dine-in: gone when paid) ──
     await pos.getByRole('navigation', { name: 'أقسام نقطة البيع' }).getByText('الطلبات').click();
-    await pos.getByRole('button', { name: 'دفع', exact: true }).first().click();
+    await pos.getByRole('button', { name: /^دفع/ }).first().click();
     await expect(pos).toHaveURL(/\/pos\/pay\//);
     await typeAmount(pos.locator('aside'), '100');
     await pos.getByRole('button', { name: 'تأكيد الدفع' }).click();

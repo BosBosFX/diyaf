@@ -87,6 +87,12 @@ export function errorMessage(t: TFunction, err: unknown): string {
       if (reason === 'id_exists') return t('adminErrors.idExists');
       return t('errors.CONFLICT');
     }
+    case 'INVALID_CREDENTIALS':
+      // A wrong manager-approval PIN is not a failed sign-in (PinPad tags it `context: 'approval'`).
+      if (d && typeof d === 'object' && (d as { context?: unknown }).context === 'approval') {
+        return t('pos.approval.incorrectPin');
+      }
+      return t('errors.INVALID_CREDENTIALS');
     case 'FORBIDDEN': {
       const reason = reasonOf(d);
       const text = reason ? t(`adminErrors.forbidden.${reason}`, { defaultValue: '' }) : '';

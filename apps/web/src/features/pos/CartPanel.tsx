@@ -1,7 +1,6 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  MAX_GUESTS,
   MAX_LINE_QTY,
   ORDER_TYPES,
   formatTicketLabel,
@@ -23,7 +22,9 @@ import {
   useOrderKitchenSummary,
   type ItemModifierGroup,
 } from '../../db/repos';
-import { KitchenBadge } from '../kds/KitchenBadge';
+import { KitchenStatus } from './cart/KitchenStatus';
+import { GuestsStepper } from './cart/GuestsStepper';
+import { discountSummary } from './cart/discount-summary';
 import { useDeviceStore } from '../../stores/device-store';
 import { useName } from '../admin/shared';
 import { useCartStore } from './cart/cart-store';
@@ -44,14 +45,17 @@ export function CartPanel({
   attempted,
   onAction,
   onPickTable,
+  layout = 'inline',
 }: {
   busy: boolean;
   /** True after a failed persist attempt: shows the missing table / customer errors. */
   attempted: boolean;
   onAction: (a: CartAction) => void;
   onPickTable: () => void;
+  /** `sheet` = inside the phone cart sheet: no grid placement, no side border, full height. */
+  layout?: 'inline' | 'sheet';
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const nameOf = useName();
   const code = useDeviceStore((s) => s.info?.code ?? '');
   const header = useCartStore((s) => s.header);
@@ -91,82 +95,121 @@ export function CartPanel({
     if (groups.length > 0) setEditing({ line, item, groups });
   };
 
-  const actions: {
-    a: CartAction;
-    label: string;
-    variant: 'primary' | 'secondary' | 'danger' | 'ghost';
-    show: boolean;
-  }[] = [
-    { a: 'send', label: t('pos.cart.send'), variant: 'primary', show: editable },
-    {
-      a: 'pay',
-      label: t('pos.cart.pay'),
-      variant: 'secondary',
-      show: editable || status === 'billed',
-    },
-    { a: 'hold', label: t('pos.cart.hold'), variant: 'secondary', show: editable },
-    {
-      a: 'bill',
-      label: t('pos.cart.bill'),
-      variant: 'secondary',
-      show: editable && header.type === 'dine_in',
-    },
-    { a: 'resume', label: t('pos.cart.resume'), variant: 'primary', show: status === 'held' },
-    { a: 'reopen', label: t('pos.cart.reopen'), variant: 'secondary', show: status === 'billed' },
-  ];
+  const orderDiscountText = header.discountType
+    ? discountSummary(t, i18n.language, {
+        type: header.discountType,
+        value: header.discountValue,
+        reason: header.discountReason,
+      })
+    : '';
+  const hasUnsent = lines.some((l) => l.kitchenStatus === 'pending');
+  const noLines = lines.length === 0;
+  const total = totals?.total ?? 0;
+
+  // P2-05: the primary button is the cashier's next step (DESIGN-SPEC 5.1).
+  type Action = { a: CartAction; label: ReactNode };
+  const payLabel: Action = {
+    a: 'pay',
+    label: (
+      <>
+        {t('pos.cart.pay')} · <Amount halalas={total} />
+      </>
+    ),
+  };
+  const mk = (a: CartAction, key: string): Action => ({ a, label: t(key) });
+  let primary: Action | null = null;
+  let secondary: Action[] = [];
+  if (status === 'held') {
+    primary = mk('resume', 'pos.cart.resume');
+  } else if (status === 'billed') {
+    primary = payLabel;
+    secondary = [mk('reopen', 'pos.cart.reopen')];
+  } else if (editable) {
+    if (header.type !== 'dine_in') {
+      primary = payLabel;
+      secondary = [mk('send', 'pos.cart.send'), mk('hold', 'pos.cart.hold')];
+    } else if (hasUnsent) {
+      primary = mk('send', 'pos.cart.send');
+      secondary = [
+        mk('pay', 'pos.cart.pay'),
+        mk('hold', 'pos.cart.hold'),
+        mk('bill', 'pos.cart.bill'),
+      ];
+    } else {
+      primary = payLabel;
+      secondary = [mk('hold', 'pos.cart.hold'), mk('bill', 'pos.cart.bill')];
+    }
+  }
+  const disabledFor = (a: CartAction) => busy || (a !== 'resume' && a !== 'reopen' && noLines);
 
   return (
     <aside
       aria-label={t('pos.cart.title')}
-      className="flex h-full min-h-0 flex-col border-s border-line bg-white"
+      className={`flex h-full min-h-0 flex-col bg-white ${
+        layout === 'sheet'
+          ? 'flex-1'
+          : 'col-start-2 row-span-2 row-start-1 border-s border-line lg:col-start-3 lg:row-span-1'
+      }`}
     >
       <div className="border-b border-line p-2">
-        <div className="flex items-center gap-2">
-          <div className="flex shrink-0 flex-col items-start gap-0.5">
-            {ticket !== undefined && ticket !== null && (
-              <bdi
-                dir="ltr"
-                className="rounded-full bg-primary-soft px-2 py-0.5 text-sm font-bold text-primary-dark"
-              >
-                {formatTicketLabel(code, ticket)}
-              </bdi>
-            )}
-            {status && status !== 'open' && (
-              <Badge tone="sand">{t(`pos.orders.status.${status}`)}</Badge>
-            )}
-            <KitchenBadge state={kitchen?.state} />
-          </div>
-          <div
-            className="flex min-w-0 flex-1 gap-1"
-            role="radiogroup"
-            aria-label={t('pos.type.label')}
-          >
-            {ORDER_TYPES.map((k: OrderType) => (
-              <button
-                key={k}
-                type="button"
-                role="radio"
-                aria-checked={header.type === k}
-                disabled={!editable}
-                onClick={() => setType(k)}
-                className={`min-h-12 min-w-0 flex-1 rounded-2xl px-1 text-sm font-medium disabled:opacity-60 ${
-                  header.type === k
-                    ? 'bg-primary text-white'
-                    : 'bg-primary-soft text-primary-dark active:bg-primary/20'
-                }`}
-              >
-                {t(`pos.type.${k}`)}
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          {ticket !== undefined && ticket !== null && (
+            <bdi
+              dir="ltr"
+              className="rounded-full bg-primary-soft px-3 py-1 text-sm font-bold text-primary-dark"
+            >
+              {formatTicketLabel(code, ticket)}
+            </bdi>
+          )}
+          {status && status !== 'open' && (
+            <Badge tone="sand">{t(`pos.orders.status.${status}`)}</Badge>
+          )}
+          <KitchenStatus summary={kitchen} />
+          {editable && lines.length > 0 && (
+            <Button
+              variant="outline"
+              onClick={() => setOrderDiscount(true)}
+              aria-label={
+                header.discountType
+                  ? `${orderDiscountText} — ${t('pos.discount.editHint')}`
+                  : t('pos.discount.add')
+              }
+              className="ms-auto min-h-12 border-dashed border-sand px-3 text-base"
+            >
+              {t('pos.discount.short')}
+            </Button>
+          )}
+          <Button
+            variant="danger-ghost"
             disabled={busy || (!persisted && lines.length === 0)}
             onClick={() => onAction('cancel')}
-            className="min-h-12 shrink-0 rounded-2xl px-2 text-base font-medium text-danger active:bg-danger/10 disabled:opacity-40"
+            className={`min-h-12 px-3 text-base ${editable && lines.length > 0 ? '' : 'ms-auto'}`}
           >
             {t('pos.cart.cancel')}
-          </button>
+          </Button>
+        </div>
+        <div
+          className="mt-1 flex gap-1 rounded-2xl bg-ivory p-1"
+          role="radiogroup"
+          aria-label={t('pos.type.label')}
+        >
+          {ORDER_TYPES.map((k: OrderType) => (
+            <button
+              key={k}
+              type="button"
+              role="radio"
+              aria-checked={header.type === k}
+              disabled={!editable}
+              onClick={() => setType(k)}
+              className={`min-h-12 min-w-0 flex-1 whitespace-nowrap rounded-xl px-2 text-base font-medium disabled:opacity-60 ${
+                header.type === k
+                  ? 'bg-primary text-white'
+                  : 'border border-line bg-white text-ink active:bg-primary-soft'
+              }`}
+            >
+              {t(`pos.type.${k}`)}
+            </button>
+          ))}
         </div>
         {header.type === 'dine_in' && (
           <div className="mt-2 flex items-center gap-2">
@@ -175,7 +218,7 @@ export function CartPanel({
               disabled={!editable}
               onClick={onPickTable}
               data-testid="table-chip"
-              className={`min-h-12 flex-1 rounded-2xl border-2 px-4 text-start text-base font-medium ${
+              className={`min-h-12 min-w-0 flex-1 truncate rounded-2xl border-2 px-3 text-start text-base font-medium ${
                 attempted && issues.table
                   ? 'border-danger bg-danger/10 text-danger'
                   : 'border-line bg-ivory'
@@ -185,14 +228,12 @@ export function CartPanel({
                 ? t('pos.cart.table', { name: tableNames?.[header.tableId] ?? '…' })
                 : t('pos.cart.chooseTable')}
             </button>
-            <Stepper
-              value={header.guests ?? 0}
-              min={0}
-              max={MAX_GUESTS}
+            <GuestsStepper
+              value={header.guests ?? null}
               label={t('pos.cart.guests')}
               decLabel={t('pos.cart.decrease')}
               incLabel={t('pos.cart.increase')}
-              onChange={(n) => editable && patchHeader({ guests: n === 0 ? null : n })}
+              onChange={(n) => editable && patchHeader({ guests: n })}
             />
           </div>
         )}
@@ -246,7 +287,7 @@ export function CartPanel({
           return (
             <li
               key={l.id}
-              className="flex items-center gap-2 border-b border-line px-3 py-1"
+              className="flex flex-wrap items-center gap-x-2 border-b border-line px-3 py-1 lg:flex-nowrap"
               data-testid="cart-line"
             >
               <button
@@ -254,9 +295,9 @@ export function CartPanel({
                 disabled={!editable}
                 aria-label={`${t('pos.cart.lineActions')}: ${nameOf(l)}`}
                 onClick={() => setActionLine(l)}
-                className="min-h-11 min-w-0 flex-1 text-start"
+                className="min-h-12 min-w-0 flex-1 py-1 text-start"
               >
-                <span className="block truncate text-base font-bold leading-tight">
+                <span className="line-clamp-2 break-words text-base font-bold leading-tight">
                   {nameOf(l)}
                   {sent && (
                     <span className="ms-2 align-middle">
@@ -270,26 +311,37 @@ export function CartPanel({
                 )}
                 {amounts && amounts.lineDiscount > 0 && (
                   <span className="block truncate text-sm text-danger">
-                    {t('pos.cart.lineDiscount')}: −<Amount halalas={amounts.lineDiscount} />
+                    {discountSummary(t, i18n.language, {
+                      type: l.discountType,
+                      value: l.discountValue,
+                      reason: l.discountReason,
+                    })}
+                    {' · '}
+                    <bdi dir="ltr">
+                      −<Amount halalas={amounts.lineDiscount} />
+                    </bdi>
                   </span>
                 )}
               </button>
-              {editable &&
-                (sent ? (
-                  <bdi dir="ltr" className="min-w-10 text-lg font-bold">
-                    ×{l.qty}
-                  </bdi>
-                ) : (
-                  <Stepper
-                    value={l.qty}
-                    max={MAX_LINE_QTY}
-                    label={t('pos.cart.qty')}
-                    decLabel={t('pos.cart.decrease')}
-                    incLabel={t('pos.cart.increase')}
-                    onChange={(n) => patchLine(l.id, { qty: n })}
-                  />
-                ))}
-              <div className="min-w-16 text-end text-base font-bold">
+              {editable && (
+                <div className="order-last flex basis-full justify-end pb-1 lg:order-none lg:basis-auto lg:pb-0">
+                  {sent ? (
+                    <bdi dir="ltr" className="min-w-10 text-lg font-bold">
+                      ×{l.qty}
+                    </bdi>
+                  ) : (
+                    <Stepper
+                      value={l.qty}
+                      max={MAX_LINE_QTY}
+                      label={t('pos.cart.qty')}
+                      decLabel={t('pos.cart.decrease')}
+                      incLabel={t('pos.cart.increase')}
+                      onChange={(n) => patchLine(l.id, { qty: n })}
+                    />
+                  )}
+                </div>
+              )}
+              <div className="w-20 shrink-0 text-end text-base font-bold tabular-nums lg:order-none">
                 {amounts ? <Amount halalas={amounts.total} /> : null}
               </div>
             </li>
@@ -297,24 +349,15 @@ export function CartPanel({
         })}
       </ul>
 
-      <div className="border-t border-line bg-ivory p-2">
-        {editable && lines.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setOrderDiscount(true)}
-            className="mb-1 min-h-11 w-full rounded-2xl border border-dashed border-sand px-4 text-start text-sm font-medium active:bg-sand-soft"
-          >
-            {header.discountType
-              ? t('pos.discount.orderApplied', { reason: header.discountReason ?? '' })
-              : t('pos.discount.add')}
-          </button>
-        )}
+      <div
+        className={`border-t border-line bg-ivory p-2 ${layout === 'sheet' ? 'pb-[max(0.5rem,env(safe-area-inset-bottom))]' : ''}`}
+      >
         {error ? (
           <p role="alert" className="mb-2 rounded-xl bg-danger/10 px-3 py-2 text-sm text-danger">
             {t(`pos.errors.${error}`, { defaultValue: t('pos.errors.UNKNOWN') })}
           </p>
         ) : null}
-        <dl className="mb-1 text-sm leading-6" data-testid="totals">
+        <dl className="text-sm leading-6" data-testid="totals">
           {showDetails && <Row label={t('pos.totals.gross')} halalas={totals?.grossTotal ?? 0} />}
           {(totals?.discountTotal ?? 0) > 0 && (
             <Row
@@ -324,39 +367,65 @@ export function CartPanel({
             />
           )}
           {showDetails && <Row label={t('pos.totals.vat')} halalas={totals?.vatTotal ?? 0} />}
-          <Row label={t('pos.totals.total')} halalas={totals?.total ?? 0} big testId="total" />
-          {!showDetails && (
-            <div className="flex items-baseline justify-between text-ink-soft">
-              <dt>{t('pos.totals.inclVat')}</dt>
-              <dd>
-                <Amount halalas={totals?.vatTotal ?? 0} />
-              </dd>
-            </div>
-          )}
         </dl>
         <button
           type="button"
           aria-expanded={showDetails}
           onClick={() => setShowDetails((v) => !v)}
-          className="mb-2 min-h-11 w-full rounded-2xl text-sm font-medium text-primary active:bg-primary-soft"
+          className="flex min-h-12 w-full items-center justify-between gap-2 rounded-2xl text-xl font-bold text-primary active:bg-primary-soft"
         >
-          {showDetails ? t('pos.totals.hideDetails') : t('pos.totals.showDetails')}
+          <span className="inline-flex items-center gap-2">
+            <span>
+              {t('pos.totals.total')}
+              {!showDetails && (
+                <span className="ms-2 text-sm font-normal text-ink-soft">
+                  ({t('pos.totals.inclVat')})
+                </span>
+              )}
+            </span>
+            <svg
+              aria-hidden
+              viewBox="0 0 20 20"
+              className={`size-5 transition-transform ${showDetails ? 'rotate-180' : ''}`}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M5 8l5 5 5-5" />
+            </svg>
+          </span>
+          <span data-testid="total">
+            <Amount halalas={total} />
+          </span>
         </button>
-        <div className="flex flex-wrap gap-2">
-          {actions
-            .filter((x) => x.show)
-            .map((x) => (
+        <div className="mb-1" />
+        {primary && (
+          <Button
+            size="lg"
+            disabled={disabledFor(primary.a)}
+            className="w-full"
+            onClick={() => onAction(primary.a)}
+          >
+            {primary.label}
+          </Button>
+        )}
+        {secondary.length > 0 && (
+          <div className="mt-2 flex gap-2">
+            {secondary.map((x) => (
               <Button
                 key={x.a}
-                variant={x.variant}
-                disabled={busy || (x.a !== 'resume' && x.a !== 'reopen' && lines.length === 0)}
-                className={`flex-1 px-2 ${x.a === 'send' ? 'basis-full' : ''}`}
+                variant="outline"
+                disabled={disabledFor(x.a)}
+                className="min-w-0 flex-1 px-2"
                 onClick={() => onAction(x.a)}
               >
                 {x.label}
               </Button>
             ))}
-        </div>
+          </div>
+        )}
       </div>
 
       {actionLine && (
