@@ -15,7 +15,7 @@ export const RECEIPT_TITLES: Readonly<Record<InvoiceType, Bilingual>> = {
 };
 
 export const RECEIPT_ORDER_TYPES: Readonly<Record<OrderType, Bilingual>> = {
-  dine_in: { ar: 'محلي', en: 'Dine-in' },
+  dine_in: { ar: 'في المطعم', en: 'Dine-in' },
   takeaway: { ar: 'سفري', en: 'Takeaway' },
   delivery: { ar: 'توصيل', en: 'Delivery' },
 };
@@ -30,6 +30,8 @@ export const RECEIPT_LABELS = {
   crNumber: { ar: 'السجل التجاري', en: 'CR No.' },
   phone: { ar: 'الهاتف', en: 'Phone' },
   invoiceNumber: { ar: 'رقم الفاتورة', en: 'Invoice No.' },
+  /** A credit note's OWN number (kind 'credit_note'); the original's number uses originalInvoice. */
+  creditNoteNumber: { ar: 'رقم الإشعار', en: 'Credit note No.' },
   date: { ar: 'التاريخ', en: 'Date' },
   time: { ar: 'الوقت', en: 'Time' },
   orderNumber: { ar: 'رقم الطلب', en: 'Order No.' },

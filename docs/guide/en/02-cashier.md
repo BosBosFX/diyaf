@@ -215,6 +215,8 @@ A refund in Diyaf is always **full**, of a paid order. It issues a **credit note
 5. Tap **Continue to manager approval**; the manager enters their PIN.
 6. You see **Refund completed** and can print the **Credit note**.
 
+The printed credit note shows two numbers: its own under **Credit note No.**, and the number of the invoice it cancels on the **Original invoice** line.
+
 The money goes back the same way it was paid: cash from the drawer, card on the bank's terminal (do the card refund on the bank's terminal yourself).
 
 Refund rules:

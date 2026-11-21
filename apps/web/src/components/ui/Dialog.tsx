@@ -72,9 +72,18 @@ export function Dialog({
     busyRef.current = busy;
   });
 
+  // The opener is remembered when the dialog opens (not when the trap re-arms after a gate block)
+  // and gets focus back on close, if it is still in the document.
+  useEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement as HTMLElement | null;
+    return () => {
+      if (opener?.isConnected) opener.focus?.();
+    };
+  }, [open]);
+
   useEffect(() => {
     if (!open || gateBlocked) return;
-    const previous = document.activeElement as HTMLElement | null;
     const token = titleId;
     active.set(token, { parent, t: ++clock });
     panel.current?.focus();
@@ -108,7 +117,6 @@ export function Dialog({
     return () => {
       document.removeEventListener('keydown', onKey);
       active.delete(token);
-      previous?.focus?.();
     };
   }, [open, gateBlocked, titleId, parent]);
 

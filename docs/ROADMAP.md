@@ -159,3 +159,10 @@ Spec: `docs/features/device-policy-phone-backoffice.md`. Decisions (user, 2026-1
 - [x] M9.4 User guide: "supported devices" note (AR/EN) → M9.0 — `docs-writer`
 - [x] M9.5 Review of the full diff (no regressions on the tablet POS budget, gate never mutates state) → M9.3 — `reviewer`
 - [x] M9.6 Checkpoint: the user verifies visually from a what-to-look-at list (phone 360/390 AR+EN, tablet landscape/portrait, desktop resize)
+
+## M10: Pre-demo fixes
+Decisions (user, 2026-11-22): bundle UX audit P3-21 with the three M9 follow-ups into one small milestone before the hardware rehearsal.
+- [x] M10.1 Receipt labels (P3-21): a credit note shows its own number as «رقم الإشعار / Credit note No.» (new `creditNoteNumber` label); dine-in reads «في المطعم» on receipts, matching the UI — `accounting-zatca-specialist`
+- [x] M10.2 Receipt uses `creditNoteNumber` for credit notes; Dialog returns focus to its opener after the device gate unblocks (M9 review minor); staff form says «لوحة الإدارة» for the back office (`staff.loginRequired/loginOptional`) — `frontend-dev`
+- [x] M10.3 Guide: FAQ entry for laptops at 200% scaling or a zoomed browser that look like a phone (AR/EN); update guide text that quotes «محلي» or the credit-note number label — `docs-writer`
+- [x] M10.4 Review of the M10 diff → M10.1–M10.3 — `reviewer`

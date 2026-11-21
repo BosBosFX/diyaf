@@ -8,7 +8,7 @@ import type { OrderAggregate } from '../schemas/sales';
 import { issueInvoice } from '../zatca/issue';
 import { parseQrTlv } from '../zatca/qr';
 import { buildReceiptModel, type ReceiptInput } from './model';
-import { RECEIPT_LABELS, RECEIPT_TITLES } from './labels';
+import { RECEIPT_LABELS, RECEIPT_ORDER_TYPES, RECEIPT_TITLES } from './labels';
 
 const tenant: ReceiptInput['tenant'] = {
   nameAr: 'مطعم ضياف',
@@ -115,7 +115,7 @@ describe('buildReceiptModel: dine-in sale with modifiers, discounts and split pa
       issuedTime12: '12:04', // printed as 12:04 ص / AM (M6, no seconds)
       issuedPeriod: 'am',
       orderNumber: 'P01-7',
-      orderType: { ar: 'محلي', en: 'Dine-in' },
+      orderType: { ar: 'في المطعم', en: 'Dine-in' },
       tableName: 'T5',
       guests: 2,
       customer: null,
@@ -314,6 +314,15 @@ describe('buildReceiptModel: credit note', () => {
     });
   });
 
+  it('labels: own number = «رقم الإشعار», original = «الفاتورة الأصلية» (M10.1, P3-21)', () => {
+    expect(RECEIPT_LABELS.creditNoteNumber).toEqual({ ar: 'رقم الإشعار', en: 'Credit note No.' });
+    expect(RECEIPT_LABELS.invoiceNumber).toEqual({ ar: 'رقم الفاتورة', en: 'Invoice No.' });
+    expect(RECEIPT_LABELS.originalInvoice).toEqual({
+      ar: 'الفاتورة الأصلية',
+      en: 'Original invoice',
+    });
+  });
+
   it('throws without the original invoice', () => {
     expect(() =>
       buildReceiptModel({
@@ -455,5 +464,15 @@ describe('buildReceiptModel: guards and variants', () => {
       buildReceiptModel({ ...input(), invoice: inv, aggregate: agg, payments: pays }).totals
         .vatRateLabel,
     ).toBe('');
+  });
+});
+
+describe('receipt order-type wording (M10.1, P3-21)', () => {
+  it('dine-in uses the UI term «في المطعم»', () => {
+    expect(RECEIPT_ORDER_TYPES).toEqual({
+      dine_in: { ar: 'في المطعم', en: 'Dine-in' },
+      takeaway: { ar: 'سفري', en: 'Takeaway' },
+      delivery: { ar: 'توصيل', en: 'Delivery' },
+    });
   });
 });

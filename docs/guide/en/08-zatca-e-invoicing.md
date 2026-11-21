@@ -13,7 +13,7 @@ The invoice is issued the moment you tap **Confirm payment**, even without inter
 The receipt **always prints in both languages**, whatever the screen language, and contains:
 
 - The restaurant's name and logo, **VAT No.**, **CR No.**, **Phone** and address.
-- **Invoice No.**, **Date** and **Time** (e.g. 3:04 م / PM).
+- **Invoice No.** (on a credit note: **Credit note No.**), **Date** and **Time** (e.g. 3:04 م / PM).
 - **Order No.**, **Order type** (Dine-in, Takeaway, Delivery), **Table** and **Guests** or **Customer**, and **Cashier**.
 - The items: **Item**, **Qty**, **Price**, **Amount**, with options and discounts.
 - **Subtotal**, **Discount**, **Total excl. VAT**, **VAT** and **Total incl. VAT**.
@@ -57,7 +57,11 @@ Why a separate sequence per device? Because devices issue invoices without inter
 
 ## The credit note
 
-A refund issues a **إشعار دائن / Credit Note** that shows the **Original invoice**, the **Reason** and the amount **Refunded**. The original invoice is never edited or deleted; the credit note cancels its effect. See [chapter 2](02-cashier.md).
+A refund issues a **إشعار دائن / Credit Note** that shows the **Original invoice**, the **Reason** and the amount **Refunded**.
+
+The credit note has its own number in the device's sequence, printed under **رقم الإشعار / Credit note No.** (not "Invoice No."), while the number of the invoice it cancels shows on the **الفاتورة الأصلية / Original invoice** line. For example, credit note `P01-000043` cancels original invoice `P01-000042`.
+
+The original invoice is never edited or deleted; the credit note cancels its effect. See [chapter 2](02-cashier.md).
 
 The credit note also prints its own QR code, with its own date, total and VAT.
 

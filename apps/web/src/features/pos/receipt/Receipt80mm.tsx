@@ -196,7 +196,7 @@ export function Receipt80mm({ model: m }: { model: ReceiptModel }) {
       </div>
 
       <section className="mt-1.5">
-        <Meta label={L.invoiceNumber}>
+        <Meta label={credit ? L.creditNoteNumber : L.invoiceNumber}>
           <span dir="ltr" className="font-bold">
             {m.invoiceNumber}
           </span>

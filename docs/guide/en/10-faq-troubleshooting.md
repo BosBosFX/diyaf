@@ -36,6 +36,18 @@ Every new registration gets a new code, so invoice numbers never repeat. This is
 
 The POS, PIN sign-in, device setup and the kitchen display need a tablet or a computer: the menu, cart and payment, and the kitchen tickets, need a large screen, and sales are taken only on a device registered to the restaurant. On a phone you see **The POS needs a tablet or a computer**. Owners, admins and managers get the **Open back office** button, so they can still check sales and reports and add expenses from their phone. Nothing is lost: orders and the open shift stay saved and keep being sent. See "Supported devices" in [chapter 1](01-introduction.md).
 
+### My laptop shows "The POS needs a tablet or a computer".
+
+The cause: Diyaf recognises a phone by the **shortest side of the screen**; if it is under 600 points, it treats the device as a phone. A laptop with very high **display scaling** (for example a 1080p screen at 200% Windows scaling), or a strongly zoomed browser, looks like a small phone screen to the system.
+
+The fix:
+
+1. Lower the Windows display scaling: **Settings → Display → Scale**, choose 125% or lower (100% on a small laptop).
+2. Or reset the browser zoom with **Ctrl+0**.
+3. Reopen the page.
+
+Nothing is lost: orders and the open shift stay saved. See "Supported devices" in [chapter 1](01-introduction.md).
+
 ### The screen locked by itself.
 
 That's the auto-lock after 15 minutes without use. Enter your PIN and you return to the same screen; the order you were on is saved.

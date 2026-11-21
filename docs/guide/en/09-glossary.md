@@ -12,7 +12,7 @@ What the words used in Diyaf and in this guide mean, in alphabetical order.
 | Cash in | Putting cash into the drawer for something other than a sale, e.g. change |
 | Cash out | Taking cash out of the drawer for something other than a sale; needs the manager PIN |
 | Credit | One side of an entry: revenue and what you owe go up, or what you own goes down |
-| Credit note | The document issued on a refund; it cancels the effect of an earlier invoice |
+| Credit note | The document issued on a refund; it cancels the effect of an earlier invoice. Its own number prints under "Credit note No.", the cancelled invoice's number under "Original invoice" |
 | Debit | One side of an entry: what you own and your expenses go up |
 | Demo history (H01) | A pretend device in the demo data; the source of the past weeks' sales |
 | Device code | Like P01 for a POS and K01 for a kitchen display; invoice numbers start with it |
