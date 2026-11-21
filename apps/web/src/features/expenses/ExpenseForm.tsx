@@ -153,7 +153,7 @@ export function ExpenseForm({
         className="flex flex-col gap-4"
       >
         {serverError && <Alert>{serverError}</Alert>}
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2">
           <Input
             id="exp-date"
             type="date"
@@ -254,7 +254,7 @@ export function ExpenseForm({
             </button>
           ))}
         </fieldset>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2">
           <Input
             id="exp-supplier"
             label={t('expenses.supplier')}

@@ -59,26 +59,47 @@ export function IdleLock() {
   return null;
 }
 
+/**
+ * Where the next signed-out redirect should go instead of the default (/pin or /login). The device
+ * gate's block screen sets it before `logout()`: with a data router, `navigate()` completes
+ * asynchronously, so the store clear re-renders `RequireSession` first and its own redirect would
+ * win (even with `flushSync`). Cleared when the redirecting guard unmounts (§17.3).
+ */
+let signOutTarget: string | null = null;
+export function setSignOutTarget(to: string | null): void {
+  signOutTarget = to;
+}
+
+function SignedOutRedirect({ hasDevice, amr }: { hasDevice: boolean; amr?: 'pwd' | 'pin' }) {
+  const location = useLocation();
+  const to = signOutTarget;
+  useEffect(
+    () => () => {
+      signOutTarget = null;
+    },
+    [],
+  );
+  if (to) return <Navigate to={to} replace />;
+  // Signed out on a bound device: remember the route so the PIN returns to it (P2-24).
+  if (hasDevice && amr !== 'pwd') {
+    return (
+      <Navigate
+        to="/pin"
+        replace
+        state={{ from: { pathname: location.pathname, search: location.search } }}
+      />
+    );
+  }
+  return <Navigate to="/login" replace />;
+}
+
 /** Requires a session; `pwd` restricts to password sessions, `roles` to given roles. */
 export function RequireSession({ amr, roles }: { amr?: 'pwd' | 'pin'; roles?: Role[] }) {
   const booted = useBooted();
   const user = useAuthStore((s) => s.user);
   const hasDevice = useDeviceStore((s) => s.deviceToken !== null);
-  const location = useLocation();
   if (!booted) return <Splash />;
-  if (!user) {
-    // Signed out on a bound device: remember the route so the PIN returns to it (P2-24).
-    if (hasDevice && amr !== 'pwd') {
-      return (
-        <Navigate
-          to="/pin"
-          replace
-          state={{ from: { pathname: location.pathname, search: location.search } }}
-        />
-      );
-    }
-    return <Navigate to="/login" replace />;
-  }
+  if (!user) return <SignedOutRedirect hasDevice={hasDevice} amr={amr} />;
   if ((amr && user.amr !== amr) || (roles && !roles.includes(user.role))) {
     return <Navigate to={landingFor(user, hasDevice)} replace />;
   }

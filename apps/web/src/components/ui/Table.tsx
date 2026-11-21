@@ -41,7 +41,7 @@ export function Table({
     <StickyCtx.Provider value={{ header: stickyHeader, firstColumn: stickyFirstColumn }}>
       <div
         style={stickyHeader ? { maxHeight } : undefined}
-        className={`rounded-3xl border border-line bg-white ${
+        className={`relative rounded-3xl border border-line bg-white ${
           both ? 'overflow-auto overscroll-x-contain' : 'overflow-x-auto'
         } ${className}`}
       >
@@ -52,7 +52,7 @@ export function Table({
 }
 
 const FIRST_COL =
-  '[&:first-child]:sticky [&:first-child]:start-0 [&:first-child]:border-e [&:first-child]:border-line';
+  '[&:first-child]:sticky [&:first-child]:start-0 [&:first-child]:max-w-[45vw] max-md:[&:first-child]:w-[45vw] [&:first-child]:border-e [&:first-child]:border-line';
 
 export function Th({
   className = '',

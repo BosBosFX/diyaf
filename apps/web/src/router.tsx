@@ -5,6 +5,7 @@ import { createBrowserRouter, type RouteObject } from 'react-router';
 function lazy<M>(load: () => Promise<M>, name: keyof M): RouteObject['lazy'] {
   return async () => ({ Component: (await load())[name] as ComponentType });
 }
+import { DeviceGate } from './app/device-gate/DeviceGate';
 import {
   BootGate,
   Home,
@@ -40,7 +41,10 @@ export const router = createBrowserRouter([
     element: <BootGate />,
     children: [
       { path: '/login', element: <AdminLogin /> },
-      { path: '/pin', element: <PinLogin /> },
+      {
+        element: <DeviceGate surface="pos" narrow={false} />,
+        children: [{ path: '/pin', element: <PinLogin /> }],
+      },
     ],
   },
   {
@@ -48,7 +52,12 @@ export const router = createBrowserRouter([
     children: [
       {
         element: <RequireOwnerAdmin />,
-        children: [{ path: '/device-setup', element: <RegisterDevice /> }],
+        children: [
+          {
+            element: <DeviceGate surface="pos" narrow={false} />,
+            children: [{ path: '/device-setup', element: <RegisterDevice /> }],
+          },
+        ],
       },
       {
         path: '/admin',
@@ -107,26 +116,31 @@ export const router = createBrowserRouter([
   {
     element: <RequireSession amr="pin" roles={['cashier', 'manager', 'owner', 'admin']} />,
     children: [
-      // Receipt: session only (no shift, no POS header) so a reprint works after the shift closes.
-      { path: '/pos/receipt/:invoiceId', element: <ReceiptPage /> },
-      // Shift report (X/Z): session only, outside the shell, so the Z can print after the close.
-      { path: '/pos/shift/report/:shiftId', element: <ShiftReportPage /> },
       {
-        path: '/pos',
-        element: <PosLayout />,
+        element: <DeviceGate surface="pos" />,
         children: [
-          { path: 'shift/open', element: <OpenShiftPage /> },
+          // Receipt: session only (no shift, no POS header) so a reprint works after the shift closes.
+          { path: '/pos/receipt/:invoiceId', element: <ReceiptPage /> },
+          // Shift report (X/Z): session only, outside the shell, so the Z can print after the close.
+          { path: '/pos/shift/report/:shiftId', element: <ShiftReportPage /> },
           {
-            element: <RequireOpenShift />,
+            path: '/pos',
+            element: <PosLayout />,
             children: [
-              { index: true, element: <SellPage /> },
-              { path: 'order/:orderId', element: <SellPage /> },
-              { path: 'tables', element: <TablesPage /> },
-              { path: 'orders', element: <OrdersPage /> },
-              { path: 'pay/:orderId', element: <PayPage /> },
-              { path: 'sales', element: <SalesPage /> },
-              { path: 'shift', element: <ShiftPage /> },
-              { path: 'shift/close', element: <ShiftClosePage /> },
+              { path: 'shift/open', element: <OpenShiftPage /> },
+              {
+                element: <RequireOpenShift />,
+                children: [
+                  { index: true, element: <SellPage /> },
+                  { path: 'order/:orderId', element: <SellPage /> },
+                  { path: 'tables', element: <TablesPage /> },
+                  { path: 'orders', element: <OrdersPage /> },
+                  { path: 'pay/:orderId', element: <PayPage /> },
+                  { path: 'sales', element: <SalesPage /> },
+                  { path: 'shift', element: <ShiftPage /> },
+                  { path: 'shift/close', element: <ShiftClosePage /> },
+                ],
+              },
             ],
           },
         ],
@@ -135,7 +149,12 @@ export const router = createBrowserRouter([
   },
   {
     element: <RequireSession amr="pin" roles={['kitchen', 'manager', 'owner', 'admin']} />,
-    children: [{ path: '/kds', lazy: lazy(() => import('./features/kds/KdsPage'), 'KdsPage') }],
+    children: [
+      {
+        element: <DeviceGate surface="kds" />,
+        children: [{ path: '/kds', lazy: lazy(() => import('./features/kds/KdsPage'), 'KdsPage') }],
+      },
+    ],
   },
   { path: '*', element: <Home /> },
 ]);

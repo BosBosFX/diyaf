@@ -4,6 +4,7 @@ This chapter is for cashiers and managers on the POS. It covers an order from st
 
 ## Before you start
 
+- The POS works on a tablet or a computer, not on a phone. Hold a small tablet sideways (landscape), or widen the window on a computer. See "Supported devices" in [chapter 1](01-introduction.md).
 - Sign in with your PIN. See [chapter 1](01-introduction.md).
 - You cannot sell until a shift is open on this device. If no shift is open you see **Open shift**. Enter the **Opening float** (the cash in the drawer) and tap **Open shift**. Details in [chapter 4](04-shifts-cash-drawer.md).
 - The shift belongs to the device, not to the person. If a colleague signs in with their PIN, the same shift carries on.

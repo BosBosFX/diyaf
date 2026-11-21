@@ -149,3 +149,13 @@ Decisions (user, 2026-11-20): new `docs-writer` agent; Arabic first + English ed
 
 ## M8: Cloud (later, on request)
 - [ ] ~~M6.1 Railway deploy~~ (moved into M5.5); M8 = custom domain, backups, monitoring later — `devops`
+
+## M9: Device policy and phone back office
+Spec: `docs/features/device-policy-phone-backoffice.md`. Decisions (user, 2026-11-21): POS, PIN, device setup and KDS are **hard-blocked on phones** (viewport short side < 600 px, no override; small tablets in portrait, width < 768, get a rotate hint); the back office is **fully usable on phones** (360 px minimum, no sideways page scroll; wide accounting tables scroll inside their box with a sticky first column); **visual verification is done by the user** at the checkpoint (no agent screenshot sign-off).
+- [x] M9.0 Contract: log the device-policy decision in ARCHITECTURE.md (form-factor rule, gated routes, gate never touches outbox/shift/binding, `/` routing on phones) and add a phone section to `docs/ux/DESIGN-SPEC.md` §2 (360 px rules: cards, single-column forms, min-w-0 tiles, table-box scroll). Decision #139 is logged; this task also names the new form factor so it isn't confused with `breakpoints.ts`'s width-based `phone` (< 768), and says what happens to the now-unreachable phone POS/KDS layouts from #137 (§15.8.8/§15.8.9): keep or remove — `architect`
+- [x] M9.1 Device gate: form-factor helper next to `lib/breakpoints.ts`, gate on `/pin`, `/device-setup`, `/pos/**`, `/kds`; block screen (role-aware actions) + "narrow" screen (amended by #141 after review: phone = device screen short side < 600, narrow = window < 768 wide), AR/EN i18n, live on resize → M9.0 — `frontend-dev`
+- [x] M9.2 Phone pass over every back office page at 360/390 px (Expenses summary tiles first, then Dashboard and Reports, then menu, modifiers, stations, tables, staff, devices, settings, help, login) → M9.0 — `frontend-dev`
+- [x] M9.3 Tests: Playwright no-horizontal-overflow check on every back office route at 360×740 and 390×844 in AR + EN; gate matrix (390×844, 844×390, 700×1000, 800×1280, 1280×720, desktop resize keeps cart, shift and outbox); unit tests for the form-factor helper; also convert the phone POS/KDS cases of `e2e/m6-layout.spec.ts` to expect the block screen (ARCHITECTURE §17.7) → M9.1, M9.2 — `qa-tester`
+- [x] M9.4 User guide: "supported devices" note (AR/EN) → M9.0 — `docs-writer`
+- [x] M9.5 Review of the full diff (no regressions on the tablet POS budget, gate never mutates state) → M9.3 — `reviewer`
+- [x] M9.6 Checkpoint: the user verifies visually from a what-to-look-at list (phone 360/390 AR+EN, tablet landscape/portrait, desktop resize)

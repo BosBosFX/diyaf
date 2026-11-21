@@ -36,7 +36,7 @@ The restaurant needs two kinds of registered device:
 
 The device code matters: invoice numbers start with it, like `P01-000042`, so each device has its own invoice sequence. Details in [chapter 8](08-zatca-e-invoicing.md).
 
-The back office opens in any browser with email and password and does not need a registered device.
+The back office opens in any browser with email and password, on a phone too, and does not need a registered device. Register only tablets and computers: a phone can't be registered as a device. See "Supported devices" below.
 
 ## Language, amounts and time
 
@@ -84,6 +84,8 @@ Each device is registered once:
 
 > After registering, the device needs the internet at least once to download the menu and the staff list. After that it works offline.
 
+> Register the device on the tablet or computer itself. **Set up this device** does not open on a phone.
+
 <!-- SCREENSHOT: /device-setup, registration form, en -->
 
 ## Locking and signing out
@@ -93,12 +95,47 @@ Each device is registered once:
 - **Reloading the page** does not sign you out of the POS if you used it in the last 15 minutes. Closing the app or the browser window does end the session.
 - **In the back office**: open the user menu and tap **Log out**.
 
+## Supported devices
+
+| Screen | Phone | Tablet | Computer |
+|---|---|---|---|
+| Back office (dashboard, reports, expenses, menu, staff, settings) and this guide | Yes | Yes | Yes |
+| POS (sell screen, shift, receipts) | No | Yes | Yes |
+| PIN sign-in (**Who is working?**) and device setup | No | Yes | Yes |
+| Kitchen display | No | Yes | Yes |
+
+Owners and managers can check sales and reports and add expenses from their phone. On a phone, wide report tables scroll sideways inside their own box, and the page itself stays in place.
+
+### Why the POS and the kitchen display need a tablet
+
+The sell screen (menu, cart and payment) and kitchen tickets that are read from a distance need a large screen. Sales are also taken on a device registered to the restaurant, not on a personal phone. That is why a phone can't be registered and never gets a device code.
+
+### What you see if you open them on a phone
+
+The title **The POS needs a tablet or a computer** (or **The kitchen display needs a tablet or a computer**) appears. Under it:
+
+- **Owner, admin or manager**: **On a phone you can use the back office: reports, expenses and the menu.** and the **Open back office** button. If you signed in with your PIN, it also says **You'll sign in to the back office with your email and password.**: the button takes you to **Admin sign in**, and there is a **Lock** button too.
+- **Cashier or kitchen staff**: **Use the restaurant's tablet for this screen.** and the **Lock** button (or **Log out**).
+- **Nobody signed in**: the **Back office sign-in** button.
+
+The message can't be skipped on a phone.
+
+Diyaf knows a phone by the size of its screen, not by the size of the window, so a laptop or a tablet is never treated as a phone.
+
+### A small tablet held upright, or a narrow window
+
+When the screen is too narrow for the POS or the kitchen display, they show **This screen needs more width** and **Turn the device to landscape or make the window wider. Nothing you entered is lost.** This happens on a small tablet held upright (portrait), on a tablet showing two apps side by side (split screen), or on a computer when the browser window is made narrow. Turn the tablet sideways, close the split screen or widen the window, and the screen comes back exactly as it was. PIN sign-in and device setup work in a narrow window too, and larger tablets work either way.
+
+### Nothing is lost
+
+The message only covers the screen. The order you were on, the open shift and the sales waiting to be sent all stay saved on the device, and the device keeps sending them whenever the internet is available.
+
 ## Screens on different devices
 
 Diyaf behaves like an app: the header and the navigation stay in place and only the content scrolls.
 
 - **Computer and large tablet**: a side menu in the back office. Tap **Collapse menu** or **Expand menu**; the device remembers your choice.
-- **Phone**: a row of buttons at the bottom of the screen, with the other pages under **More**. On the sell screen the cart is a bar at the bottom: tap **View cart** to open it. On the kitchen display the three columns become tabs.
+- **Phone**: in the back office, a row of buttons at the bottom of the screen, with the other pages under **More**. The POS and the kitchen display don't open on a phone (see "Supported devices" above).
 
 ## Installing the app on a tablet
 
@@ -122,6 +159,8 @@ The installed app opens even without internet.
 - Every staff member has their own PIN. Don't share PINs: every order and approval is recorded under the PIN's owner.
 - Tap **Lock** whenever you step away; don't wait for the auto-lock.
 - Register the devices and test-print a receipt before the first working day.
+- Owners and managers: use your phone for the back office (reports, expenses, menu) and leave selling to the counter tablet.
+- Use the POS and kitchen tablets in landscape (sideways), and keep the browser window wide on a computer.
 
 > **Demo data only**: in the demo data the cashier PIN is `1234`, the manager PIN `2468` and the kitchen PIN `5678`. Never use these PINs in a real restaurant.
 
@@ -131,3 +170,5 @@ The installed app opens even without internet.
 - **"No staff on this device yet"**: connect to the internet once so the device can download the staff.
 - **"This device was deactivated" or "Register it again"**: the device's registration was removed. Ask the owner to register it again, and do not clear the browser data if unsynced sales are shown. See [chapter 10](10-faq-troubleshooting.md).
 - **Too many attempts, wait a moment**: wait a minute, then try again.
+- **"The POS needs a tablet or a computer"** or **"The kitchen display needs a tablet or a computer"**: you opened the POS, PIN sign-in, device setup or the kitchen display on a phone. Use the restaurant's tablet or a computer. Nothing is lost.
+- **"This screen needs more width"**: turn the tablet sideways, close the split screen, or widen the browser window on a computer. Nothing is lost.

@@ -415,7 +415,7 @@ function GroupForm({
         />
         <div>
           <span className="mb-1 block text-base font-medium">{t('modifiers.selectionType')}</span>
-          <div role="radiogroup" className="grid grid-cols-2 gap-3">
+          <div role="radiogroup" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {MODIFIER_SELECTIONS.map((s) => (
               <button
                 key={s}

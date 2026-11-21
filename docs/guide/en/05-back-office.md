@@ -21,6 +21,8 @@ Sign in with email and password (see [chapter 1](01-introduction.md)). The side 
 
 A manager who signs in with a password sees only **Dashboard**, **Reports** and **Expenses**.
 
+> The back office works on a phone, a tablet and a computer. From your phone you can check sales and reports, add an expense or edit a menu item. On a phone the menu is a row of buttons at the bottom of the screen, with the other pages under **More**.
+
 <!-- SCREENSHOT: /admin, dashboard with expanded sidebar, en -->
 
 ## Settings

@@ -1,3 +1,4 @@
+import { GateBlockedContext } from '../../app/device-gate/blocked-context';
 import { createContext, useContext, useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -63,6 +64,8 @@ export function Dialog({
   const onCloseRef = useRef(onClose);
   const busyRef = useRef(busy);
   const parent = useContext(ParentDialog);
+  // Hidden by the device gate: a portaled dialog must not trap focus or handle keys behind the overlay.
+  const gateBlocked = useContext(GateBlockedContext);
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -70,7 +73,7 @@ export function Dialog({
   });
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || gateBlocked) return;
     const previous = document.activeElement as HTMLElement | null;
     const token = titleId;
     active.set(token, { parent, t: ++clock });
@@ -107,12 +110,13 @@ export function Dialog({
       active.delete(token);
       previous?.focus?.();
     };
-  }, [open, titleId, parent]);
+  }, [open, gateBlocked, titleId, parent]);
 
   if (!open) return null;
   const sheet = variant === 'sheet';
   return createPortal(
     <div
+      inert={gateBlocked}
       className={`fixed inset-0 z-50 flex max-md:items-end max-md:justify-center ${
         sheet ? 'md:justify-end' : 'md:items-center md:justify-center md:p-4'
       }`}

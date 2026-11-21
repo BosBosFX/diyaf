@@ -142,7 +142,10 @@ export function ExpensesPage() {
       )}
 
       {summary && (
-        <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4" data-testid="expense-summary">
+        <div
+          className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+          data-testid="expense-summary"
+        >
           {(
             [
               ['count', null],
@@ -151,9 +154,9 @@ export function ExpensesPage() {
               ['total', summary.total],
             ] as const
           ).map(([k, v]) => (
-            <div key={k} className="rounded-3xl border border-line bg-white p-4">
+            <div key={k} className="min-w-0 rounded-3xl border border-line bg-white p-4">
               <div className="text-sm text-ink-soft">{t(`expenses.summary.${k}`)}</div>
-              <div className="text-2xl font-bold text-primary">
+              <div className="text-xl font-bold text-primary sm:text-2xl">
                 {v === null ? (
                   <bdi dir="ltr" className="tabular-nums">
                     {summary.count}

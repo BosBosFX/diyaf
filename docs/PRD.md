@@ -70,8 +70,13 @@ branch switching come after the MVP.
 
 ### 9. App-like layout (added 2026-11-20, user-approved in M6)
 - Every screen behaves like an app, not a web page: the page itself never scrolls, the header and side navigation stay fixed, and only the content area scrolls.
-- It works on desktop, tablet and phone, and feels native on phones (touch-first, bottom sheets, safe areas, no accidental zoom).
+- It works on desktop, tablet and phone (the POS and KDS are tablet and desktop only, see §10), and feels native on phones (touch-first, bottom sheets, safe areas, no accidental zoom).
 - The side navigation can be collapsed and expanded, and the choice is remembered.
+
+### 10. Supported devices (added 2026-11-21, user-approved for M9)
+- The back office runs on phone, tablet and desktop, and every page is usable at 360 px wide with no sideways page scroll.
+- The POS (including PIN sign-in and device setup) and the KDS run only on tablets and desktops. On a phone (the device screen's short side is under 600 px, decision #141) they show a clear "needs a tablet or a computer" screen. A window narrower than 768 px (a small tablet held upright, split screen, or a narrowed desktop window) is asked to turn to landscape or widen the window.
+- Details: `docs/features/device-policy-phone-backoffice.md`.
 
 ## Out of scope (post-MVP)
 Subscriptions/billing, signup, multi-branch UI, inventory/recipes/COGS, payment terminal integration,

@@ -12,11 +12,26 @@ import { BranchSelect, effectiveBranch } from '../reports/BranchSelect';
 import { useReportsMeta } from '../reports/data';
 import { useDashboardSummary } from './data';
 
-function Kpi({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+/** `money`: shows an Amount, so it takes a full row below `sm` (DESIGN-SPEC 2.1). */
+function Kpi({
+  label,
+  hint,
+  money = false,
+  children,
+}: {
+  label: string;
+  hint?: ReactNode;
+  money?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <div className="rounded-3xl border border-line bg-white p-5">
+    <div
+      className={`min-w-0 rounded-3xl border border-line bg-white p-4 sm:p-5 ${money ? 'col-span-2 sm:col-span-1' : ''}`}
+    >
       <div className="text-base text-ink-soft">{label}</div>
-      <div className="mt-1 text-3xl font-bold text-primary">{children}</div>
+      <div className={`mt-1 font-bold text-primary ${money ? 'text-2xl sm:text-3xl' : 'text-3xl'}`}>
+        {children}
+      </div>
       {hint && <div className="mt-1 text-sm text-ink-soft">{hint}</div>}
     </div>
   );
@@ -97,7 +112,7 @@ export function DashboardPage() {
         }
         actions={
           meta.data && (
-            <div className="min-w-56">
+            <div className="min-w-0 w-full sm:w-auto sm:min-w-56">
               <BranchSelect id="dash-branch" meta={meta.data} value={branch} onChange={setBranch} />
             </div>
           )
@@ -106,8 +121,9 @@ export function DashboardPage() {
       <LoadState isPending={q.isPending} error={q.error} onRetry={() => void q.refetch()} />
       {q.data && (
         <div className="flex flex-col gap-6">
-          <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <Kpi
+              money
               label={t('dashboard.todaySales')}
               hint={
                 <>
@@ -127,7 +143,7 @@ export function DashboardPage() {
             >
               <Num n={q.data.today.orders} />
             </Kpi>
-            <Kpi label={t('dashboard.averageTicket')}>
+            <Kpi money label={t('dashboard.averageTicket')}>
               <Amount halalas={q.data.today.averageTicket} />
             </Kpi>
             <Kpi label={t('dashboard.openShifts')}>
@@ -136,7 +152,7 @@ export function DashboardPage() {
           </div>
 
           <div className="grid gap-6 lg:grid-cols-5">
-            <section className="rounded-3xl border border-line bg-white p-5 lg:col-span-3">
+            <section className="min-w-0 rounded-3xl border border-line bg-white p-4 sm:p-5 lg:col-span-3">
               <h2 className="mb-4 flex flex-wrap items-baseline gap-2 text-xl font-bold text-ink">
                 {t('dashboard.trend')}
                 <span className="text-base font-normal text-ink-soft">
@@ -145,7 +161,7 @@ export function DashboardPage() {
               </h2>
               <Trend trend={q.data.trend} />
             </section>
-            <section className="rounded-3xl border border-line bg-white p-5 lg:col-span-2">
+            <section className="min-w-0 rounded-3xl border border-line bg-white p-4 sm:p-5 lg:col-span-2">
               <h2 className="mb-4 text-xl font-bold text-ink">{t('dashboard.topItems')}</h2>
               {q.data.topItems.length === 0 ? (
                 <EmptyState title={t('dashboard.noSales')} />

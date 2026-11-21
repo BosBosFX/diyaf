@@ -20,7 +20,9 @@ Tone: calm and clear, "وضوح في كل تفصيل". One primary action per vi
 |---|---|---|
 | POS / KDS / auth (tablet, landscape) | 1280 × 800 nominal, **design for 1280 × 720** (Android PWA minus status and navigation bars) | Everything essential fits in 720 px with no page scroll; lists scroll internally. |
 | POS portrait (secondary) | 800 × 1280 | No horizontal scroll; header controls reachable (P2-15). |
-| Back office | 1440 × 900 (works ≥ 1280) | Content container `mx-auto w-full max-w-6xl px-6 py-6`; forms `max-w-3xl`. |
+| POS / KDS on a handset (M9, #141) | **device screen** short side < 600 (e.g. 390 × 844, 844 × 390); the window size never decides this | **Blocked**: the device-gate block screen only (ARCHITECTURE §17.3). Any other device with a window < 768 wide (tablet upright, split screen, narrow desktop window): the "needs more width" screen on `/pos/**` and `/kds`. Window height never gates. |
+| Back office (tablet/desktop) | 1440 × 900 (works ≥ 768) | Content container `mx-auto max-w-6xl` inside `page-pad`; forms `max-w-3xl`. |
+| **Back office (phone)** (M9) | **360 × 740 minimum**, also 390 × 844, AR + EN | No horizontal scroll of the document or `#app-content`. See §2.1. |
 | Receipt / X / Z | 80 mm paper, 72 mm printable | See §7. |
 
 Structure:
@@ -29,7 +31,23 @@ Structure:
   - default: logo 72 px + wordmark + tagline;
   - `compact` (used by `/pin`): one row with a 48 px logo and the wordmark, no tagline, card `p-6`, total height ≤ 680 px;
   - two-column pad layout at ≥ 1024 px (P1-03).
-- **Z-index**: content 0 · sticky bars 10 · header 20 · dialog/sheet 50 · toasts 60.
+- **Z-index**: content 0 · sticky bars 10 · header 20 · dialog/sheet 50 · toasts 60 · device gate overlay 70.
+- **Device gate screens** (M9, ARCHITECTURE §17.3): a full-screen `AuthShell compact` with one card: a 48 px line icon, a title `text-2xl font-bold text-ink`, a body `text-lg text-ink-soft`, and full-width stacked `lg` buttons (primary first). The "needs more width" (`narrow`) screen has a symmetric two-arrows-outward icon, one message for every cause (rotate or widen) and no buttons.
+
+### 2.1 Phone (back office)
+Applies to `/login`, `/admin/**` and `/help/**` below 768 px. **360 CSS px is the minimum supported width.** Design and check at 360 × 740 and 390 × 844, in Arabic and English, with realistic amounts (up to `9,999,999.99` with the riyal sign).
+- **No sideways page scroll.** `document.documentElement` and `#app-content` never scroll horizontally. **No safety nets**: never put `overflow-x-hidden` or `overflow-x-clip` on `html`, `body`, `#root`, `#app-content`, `.page-pad` or a page root. Fix the element that overflows. `AppShell`'s content `ScrollArea` carries `min-w-0`.
+- **Allowed internal horizontal scrollers** (and only these): `Table` boxes, the chip rows of `Tabs` and `DateRangeFilter` (in `ScrollFade`), and Help Markdown table and code boxes. Each scrolls inside its own box. Every flex or grid ancestor between it and `#app-content` gets `min-w-0`, so the box can't widen the page (WCAG 2.2 SC 1.4.10 exception for data tables).
+- **Grids and flex rows**: every grid or flex child that holds text, an `Amount`, a table or a control gets `min-w-0`. Text that can't wrap (emails, VAT/CR numbers, device codes, URLs) uses `truncate` (inside a `min-w-0` parent) or `[overflow-wrap:anywhere]`. Amounts never break mid-number.
+- **KPI and summary tiles** (dashboard, expenses summary, report totals): tiles that show an `Amount` are `grid-cols-1 sm:grid-cols-2 lg:grid-cols-4` (one per row below 640 px), with `min-w-0` tiles and the amount at `text-xl sm:text-2xl`. Count-only tiles may stay two per row. This fixes the known Expenses bug (`grid-cols-2` + `text-2xl` + non-wrapping `Amount`). Use the same pattern on the Dashboard and report summaries.
+- **Lists → cards**: list pages render `ListCards`/`ListCard` when `useBreakpoint() === 'phone'` (items, staff, devices, expenses, and any other row list wider than 2–3 narrow columns). Narrow tables (categories, stations) may stay tables if they fit at 360.
+- **Data tables**: report tables (every `REPORT_KINDS` page: journal, trial balance, P&L, VAT return, sales reports) use `Table stickyHeader stickyFirstColumn` and scroll inside their box. The first column stays at the inline start (right in Arabic).
+- **Forms**: one column below `md` (`grid gap-4 md:grid-cols-2`), labels above, controls `w-full`. Dialog forms are bottom sheets (§5.8). Filter rows stack (`sm:grid-cols-2` at most below `md`).
+- **Inputs**: every `input`, `select` and `textarea` is ≥ 16 px (`text-base`) at every width, so the browser never zooms on focus.
+- **Targets**: ≥ 44 px is the floor at 360 (the design standard stays 48 px, §1). Inline links inside prose are exempt (WCAG 2.5.8).
+- **PageHeader**: title `text-2xl md:text-3xl` with `[overflow-wrap:anywhere]`; the actions row wraps under the title, and below `sm` it is full width with `flex-1` buttons.
+- **Help**: prose `[overflow-wrap:anywhere]`; tables and code blocks in `overflow-x-auto` boxes; chapter list and chapter one at a time (ARCHITECTURE §16.4).
+- **Login**: the `AuthShell` card is full width with `p-5` at 360, and the `LangToggle` and Help link never overlap the logo.
 
 ## 3. Tokens
 

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 /** Phone replacement for a wide table row list. */
 export function ListCards({ ariaLabel, children }: { ariaLabel: string; children: ReactNode }) {
   return (
-    <ul aria-label={ariaLabel} className="grid gap-3">
+    <ul aria-label={ariaLabel} className="grid grid-cols-[minmax(0,1fr)] gap-3">
       {children}
     </ul>
   );
@@ -41,7 +41,7 @@ export function ListCard({
     </>
   );
   return (
-    <li className="rounded-3xl border border-line bg-white p-4">
+    <li className="min-w-0 rounded-3xl border border-line bg-white p-4">
       {onClick ? (
         <button
           type="button"

@@ -8,6 +8,8 @@ This chapter is for kitchen staff and whoever supervises them. The kitchen displ
 2. The **Kitchen display** opens.
 3. Tap **Tap to enable sound** once, so the device beeps when a new order arrives.
 
+> The kitchen display needs a tablet or a computer screen and does not open on a phone. Hold a small tablet sideways (landscape), or widen the window on a computer. See "Supported devices" in [chapter 1](01-introduction.md).
+
 The header shows the **Station**, the connection state (**Live** when connected), the sound button (**Sound on** or **Muted**), **Recall**, and who is **Signed in as**.
 
 <!-- SCREENSHOT: /kds, three columns with tickets in each, en -->

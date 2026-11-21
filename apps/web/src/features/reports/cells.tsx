@@ -70,7 +70,10 @@ export function CellContent({
   if (!cell) return null;
   const body = <CellView cell={cell} />;
   return linked && href ? (
-    <Link to={href} className="font-medium text-primary underline-offset-4 active:underline">
+    <Link
+      to={href}
+      className="font-medium text-primary underline-offset-4 active:underline max-md:inline-flex max-md:min-h-11 max-md:items-center"
+    >
       {body}
     </Link>
   ) : (

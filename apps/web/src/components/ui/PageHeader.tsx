@@ -10,12 +10,18 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end gap-4">
-      <div className="min-w-0 flex-1">
-        <h1 className="text-3xl font-bold text-primary">{title}</h1>
+    <div className="mb-6 flex flex-wrap items-end gap-x-4 gap-y-3">
+      <div className="min-w-0 flex-1 basis-56">
+        <h1 className="text-2xl font-bold text-primary [overflow-wrap:anywhere] md:text-3xl">
+          {title}
+        </h1>
         {subtitle && <p className="mt-1 text-ink-soft">{subtitle}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}
+      {actions && (
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3 max-sm:w-full max-sm:[&>*]:min-w-0 max-sm:[&>button]:flex-1">
+          {actions}
+        </div>
+      )}
     </div>
   );
 }

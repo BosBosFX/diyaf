@@ -131,6 +131,11 @@ async function visit(p: Page, url: string) {
 }
 
 async function walk(set: Set, tier: Tier, lang: 'ar' | 'en') {
+  // M9: a handset (short side < 600) never sees POS/KDS/PIN, only the block screen (ARCHITECTURE 17.7)
+  const blocked = tier.w < 600;
+  const expectBlock = async (p: Page, label: string) => {
+    await expect(p.getByTestId('device-block'), `${label}: device-block`).toBeVisible();
+  };
   for (const p of [set.admin, set.pos, set.kds, set.anon])
     await p.setViewportSize({ width: tier.w, height: tier.h });
   await setLang(set, lang);
@@ -159,10 +164,12 @@ async function walk(set: Set, tier: Tier, lang: 'ar' | 'en') {
     ['receipt', `/pos/receipt/${set.invoiceId}`],
   ] as const) {
     await visit(set.pos, url);
-    await checkScreen(set.pos, L(name), tier);
+    if (blocked) await expectBlock(set.pos, L(name));
+    else await checkScreen(set.pos, L(name), tier);
   }
   await visit(set.kds, '/kds');
-  await checkScreen(set.kds, L('kds'), tier);
+  if (blocked) await expectBlock(set.kds, L('kds'));
+  else await checkScreen(set.kds, L('kds'), tier);
   await visit(set.anon, '/login');
   await checkScreen(set.anon, L('login'), tier);
   await visit(set.anon, '/device-setup');
@@ -171,7 +178,8 @@ async function walk(set: Set, tier: Tier, lang: 'ar' | 'en') {
   const fresh = await set.pos.context().newPage();
   await fresh.setViewportSize({ width: tier.w, height: tier.h });
   await visit(fresh, '/pin');
-  await checkScreen(fresh, L('pin'), tier);
+  if (blocked) await expectBlock(fresh, L('pin'));
+  else await checkScreen(fresh, L('pin'), tier);
   await fresh.close();
 }
 
@@ -182,7 +190,7 @@ test('layout: AR at 1440, 1280, 1024, 768 + EN at 1440 (every screen)', async ()
   expectNoProblems();
 });
 
-test('layout: AR and EN at 390 (phone)', async () => {
+test('layout: AR and EN at 390 (phone): back office and login fit; POS, KDS and PIN show the block screen', async () => {
   await walk(phone, TIERS[4], 'ar');
   await walk(phone, TIERS[4], 'en');
   await setLang(phone, 'ar');
@@ -283,87 +291,18 @@ test('phone back office: tab bar per role, More sheet lists the rest + language 
   await ctx.close();
 });
 
-test('phone POS: tab bar, cart bar total = sheet total, hidden on pay and shift close, then pay and receipt', async () => {
-  const p = phone.pos;
+test('dialog at 390 is a bottom sheet: New expense fills the width, sits on the bottom edge', async () => {
+  const p = phone.admin;
   await p.setViewportSize({ width: 390, height: 844 });
-  await visit(p, '/pos');
-  const bar = p.getByTestId('app-tabbar');
-  await expect(bar).toBeVisible();
-  await expect(bar.getByRole('link')).toHaveCount(5);
-  await addPlainItem(p, 'مياه');
-  await addPlainItem(p, 'مياه');
-  await addPlainItem(p, 'مياه');
-  await expect(p.getByTestId('cart-bar-total')).toContainText('6.00');
-  const barTotal = (await p.getByTestId('cart-bar-total').innerText()).match(/[\d,]+\.\d{2}/)![0];
-  expect(Number(barTotal), 'cart bar total').toBeGreaterThanOrEqual(4);
-  await p.getByTestId('cart-bar').getByRole('button').click();
-  const sheet = dialog(p);
-  await expect(sheet).toBeVisible();
-  await p.waitForTimeout(500); // slide-up animation
-  const box = (await sheet.boundingBox())!;
-  const vh = p.viewportSize()!.height;
-  expect(Math.abs(box.y + box.height - vh), 'sheet bottom == viewport bottom').toBeLessThanOrEqual(
-    1,
-  );
-  expect(box.width).toBeGreaterThanOrEqual(388);
-  const sheetTotal = (await sheet.getByTestId('total').innerText()).match(/[\d,]+\.\d{2}/)![0];
-  expect(sheetTotal).toBe(barTotal);
-  await sheet.getByRole('button', { name: /^دفع/ }).click();
-  await expect(p).toHaveURL(/\/pos\/pay\//);
-  await expect(p.getByTestId('app-tabbar')).toHaveCount(0);
-  await expect(p.getByTestId('pay-action-bar')).toBeVisible();
-  const ab = (await p.getByTestId('pay-action-bar').boundingBox())!;
-  expect(ab.y + ab.height).toBeLessThanOrEqual(vh + 1);
-  await p.getByTestId('card-full').click();
-  await p.getByRole('button', { name: 'تأكيد الدفع' }).click();
-  await expect(p).toHaveURL(/\/pos\/receipt\//);
-  await visit(p, '/pos/shift/close');
-  await expect(p.getByTestId('app-tabbar')).toHaveCount(0);
-});
-
-test('dialog at 390 is a bottom sheet: modifier sheet fills the width, sits on the bottom edge', async () => {
-  const p = phone.pos;
-  await p.setViewportSize({ width: 390, height: 844 });
-  await visit(p, '/pos');
-  await p
-    .getByRole('button', { name: /^كبسة دجاج/ })
-    .first()
-    .click();
+  await visit(p, '/admin/expenses');
+  await p.getByRole('button', { name: 'مصروف جديد' }).click();
   const d = dialog(p);
   await expect(d).toBeVisible();
   await p.waitForTimeout(400);
   const b = (await d.boundingBox())!;
   expect(Math.abs(b.y + b.height - 844)).toBeLessThanOrEqual(1);
   expect(b.width).toBeGreaterThanOrEqual(388);
-  const add = d.getByRole('button', { name: 'إضافة للطلب' });
-  const ab = (await add.boundingBox())!;
-  expect(ab.y + ab.height, 'footer button visible without scrolling').toBeLessThanOrEqual(844);
   await p.keyboard.press('Escape');
-});
-
-test('phone KDS: tabs with counts, switch tab and bump', async () => {
-  const p = phone.kds;
-  await p.setViewportSize({ width: 390, height: 844 });
-  await visit(p, '/kds');
-  const tabs = p.getByRole('tab');
-  await expect(tabs).toHaveCount(3);
-  await tabs.nth(0).click();
-  await expect(p.getByTestId('kds-ticket').first()).toBeVisible();
-  await p
-    .getByTestId('kds-ticket')
-    .first()
-    .getByRole('button', { name: 'ابدأ', exact: true })
-    .click();
-  await tabs.nth(1).click();
-  await expect(p.getByTestId('kds-ticket').first()).toBeVisible();
-  // bump to Ready (the seeded Ready ticket may have aged off the board by now)
-  await p
-    .getByTestId('kds-ticket')
-    .first()
-    .getByRole('button', { name: 'جاهز', exact: true })
-    .click();
-  await tabs.nth(2).click();
-  await expect(p.getByTestId('kds-ticket').first()).toBeVisible();
 });
 
 test('report tables scroll inside their card (390, 1024): sticky header + first column, no page scroll', async () => {

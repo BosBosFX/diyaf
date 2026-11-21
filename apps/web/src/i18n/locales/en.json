@@ -304,6 +304,21 @@
       "passwordRequired": "Enter your password"
     }
   },
+  "deviceGate": {
+    "block": {
+      "titlePos": "The POS needs a tablet or a computer",
+      "titleKds": "The kitchen display needs a tablet or a computer",
+      "bodyBackOffice": "On a phone you can use the back office: reports, expenses and the menu.",
+      "bodyStaff": "Use the restaurant's tablet for this screen.",
+      "passwordNote": "You'll sign in to the back office with your email and password.",
+      "openBackOffice": "Open back office",
+      "toSignIn": "Back office sign-in"
+    },
+    "narrow": {
+      "title": "This screen needs more width",
+      "body": "Turn the device to landscape or make the window wider. Nothing you entered is lost."
+    }
+  },
   "device": {
     "title": "Set up this device",
     "subtitle": "Register this device as a POS terminal or a kitchen display",
