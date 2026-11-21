@@ -538,3 +538,16 @@ Minor (P3, deferred with the other P3s):
 - **Demo history H01** (X5): the dashboard trend now has 7 real bars (`ar/123-admin-dashboard-with-data.png`) and the P&L shows a profit. The devices page lists H01 as a locked demo-history device (`ar/135-…`): good, no revoke action on it.
 - **PIN across reloads + 15-min idle lock** (X1): not visual; code reviewed only (guards pass `from`, reason `idle`).
 - **1280×720**: PIN pad passes (`ar/43-…`). Pay screen passes (`ar/88-pos-pay-cash-change-720.png`). Sell screen passes for reachability (Pay visible) but fails the 5-line density target (P1-04 partly).
+
+---
+
+## 9. M11 status of the P3 items (2026-11-22)
+
+Checked against the code at `2ff4370` (M10). Specs for every open item, the new findings N1–N7 (including **N1, P1: the phone tab bar cuts off "More" at 360 px in Arabic**), the KPI and tab-bar fixes, the install banner, and the A/B split: [`M11-SPEC.md`](M11-SPEC.md).
+
+**2 done · 0 obsolete · 23 open** (P3-21 was done in M10).
+
+- **Done:** P3-01 (dialog footer), P3-03 (focus ring).
+- **Partly done** (the rest is open in M11): P3-04 (KDS left), P3-05 (`Skeleton` unused), P3-06 (Sales/Shift left), P3-07 (`MoneyInput` left), P3-09 (Logout variant left), P3-10 (sort default left), P3-13 (sound done; dot and lock label left), P3-18 (grid done; legend and time left), P3-24 (`SyncPill` left), P3-25 (leading and balance left).
+- **Open:** P3-02, P3-08, P3-11 (web + API sort), P3-12 (back link; card icons dropped), P3-14, P3-15, P3-16, P3-17, P3-19, P3-20, P3-22, P3-23, P3-26.
+- **Superseded rule:** DESIGN-SPEC §2.1's "money tiles one per row below 640" is replaced by M11-SPEC §1 (two equal columns at every phone width).

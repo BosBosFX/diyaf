@@ -11,6 +11,7 @@ import { adminKeys, useStationWrites, useStations } from './data';
 import {
   DeleteDialog,
   LoadState,
+  nextSortOrder,
   NameSortDialog,
   RowActions,
   useDeleteFlow,
@@ -29,7 +30,7 @@ export function StationsPage() {
   const del = useDeleteFlow<StationDto>(writes.remove, 'stations.deleted');
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div>
       <PageHeader
         title={t('pages.stations')}
         subtitle={t('stations.subtitle')}
@@ -81,7 +82,7 @@ export function StationsPage() {
         <NameSortDialog
           title={t(editing === 'new' ? 'stations.new' : 'stations.edit')}
           record={editing === 'new' ? undefined : editing}
-          nextSort={q.data?.length ?? 0}
+          nextSort={nextSortOrder(q.data ?? [])}
           onClose={() => setEditing(null)}
           onReload={() => void qc.invalidateQueries({ queryKey: adminKeys.stations })}
           onSave={async (v) => {

@@ -218,7 +218,7 @@ describe('BottomTabBar', () => {
     const nav = screen.getByTestId('app-tabbar');
     expect(within(nav).getByRole('link', { name: 'Reps' })).toHaveAttribute('aria-current', 'page');
     expect(within(nav).getByRole('link', { name: 'Dash' })).not.toHaveAttribute('aria-current');
-    expect(within(nav).getByRole('link', { name: 'Dash' })).toHaveClass('min-h-14');
+    expect(within(nav).getByRole('link', { name: 'Dash' })).toHaveClass('basis-0');
     fireEvent.click(within(nav).getByRole('button', { name: i18n.t('shell.more') }));
     const dialog = screen.getByRole('dialog', { name: i18n.t('shell.moreTitle') });
     expect(within(dialog).getByRole('button', { name: 'Staffing' })).toHaveClass('min-h-14');

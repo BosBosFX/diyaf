@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslation } from 'react-i18next';
 import { KDS_ROLES } from '@diyaf/shared';
+import { InstallBanner } from '../../components/install/InstallBanner';
 import { AuthShell } from '../../components/layout/AuthShell';
 import { Button } from '../../components/ui/Button';
 import { ErrorText } from '../../components/ui/ErrorText';
@@ -59,7 +60,17 @@ export function PinLogin() {
   const nameOf = (s: PinStaff) => (locale === 'ar' ? s.nameAr : s.nameEn);
 
   return (
-    <AuthShell wide compact>
+    <AuthShell
+      wide
+      compact
+      bannerMode="float"
+      banner={
+        <InstallBanner
+          surface="pin"
+          className="absolute start-4 top-[max(1rem,env(safe-area-inset-top))] z-10 w-[min(14rem,calc(50%-5.5rem))]"
+        />
+      }
+    >
       {device && (
         <p className="mb-2 text-sm text-ink-soft">{t('pin.deviceName', { name: device.name })}</p>
       )}
@@ -108,7 +119,7 @@ export function PinLogin() {
               <ErrorText error={pullError} />
               {!online && <p className="mt-2 text-ink-soft">{t('sync.offlineNoData')}</p>}
               <Button
-                variant="secondary"
+                variant="outline"
                 className="mt-3"
                 onClick={() => void pullOnce().catch(() => undefined)}
               >

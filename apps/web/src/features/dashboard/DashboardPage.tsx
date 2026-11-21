@@ -1,41 +1,18 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import type { DashboardSummary } from '@diyaf/shared';
 import { Amount } from '../../components/ui/Amount';
 import { CurrencySign } from '../../components/ui/CurrencySign';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { KpiTile } from '../../components/ui/KpiTile';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { useBreakpoint } from '../../lib/breakpoints';
 import { formatBusinessDate } from '../../lib/format';
 import { LoadState } from '../admin/shared';
 import { BranchSelect, effectiveBranch } from '../reports/BranchSelect';
 import { useReportsMeta } from '../reports/data';
 import { useDashboardSummary } from './data';
-
-/** `money`: shows an Amount, so it takes a full row below `sm` (DESIGN-SPEC 2.1). */
-function Kpi({
-  label,
-  hint,
-  money = false,
-  children,
-}: {
-  label: string;
-  hint?: ReactNode;
-  money?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <div
-      className={`min-w-0 rounded-3xl border border-line bg-white p-4 sm:p-5 ${money ? 'col-span-2 sm:col-span-1' : ''}`}
-    >
-      <div className="text-base text-ink-soft">{label}</div>
-      <div className={`mt-1 font-bold text-primary ${money ? 'text-2xl sm:text-3xl' : 'text-3xl'}`}>
-        {children}
-      </div>
-      {hint && <div className="mt-1 text-sm text-ink-soft">{hint}</div>}
-    </div>
-  );
-}
 
 const Num = ({ n }: { n: number }) => (
   <bdi dir="ltr" className="tabular-nums">
@@ -56,6 +33,37 @@ function Trend({ trend }: { trend: DashboardSummary['trend'] }) {
       weekday: 'short',
       timeZone: 'UTC',
     }).format(new Date(`${d}T00:00:00Z`));
+  if (useBreakpoint() === 'phone') {
+    return (
+      <ol aria-label={t('dashboard.trend')} className="flex flex-col" data-testid="trend">
+        {trend.map((d, i) => {
+          const last = i === trend.length - 1;
+          const pct = Math.round((Math.max(0, d.netSales) / max) * 100);
+          return (
+            <li
+              key={d.businessDate}
+              className="grid min-h-10 grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-3"
+            >
+              <span className="text-sm text-ink">{weekday(d.businessDate)}</span>
+              <div className="h-3 rounded-full bg-ivory">
+                <div
+                  role="img"
+                  aria-label={`${d.businessDate}: ${d.orders}`}
+                  className={`h-3 rounded-full ${last ? 'bg-primary' : 'bg-sand'}`}
+                  style={{ width: `${Math.max(pct, 2)}%` }}
+                />
+              </div>
+              <span
+                className={`text-sm tabular-nums ${last ? 'font-bold text-primary' : 'text-ink-soft'}`}
+              >
+                <Amount halalas={d.netSales} currency={false} />
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    );
+  }
   return (
     <ol
       aria-label={t('dashboard.trend')}
@@ -98,7 +106,7 @@ export function DashboardPage() {
     i18n.language === 'ar' ? x.nameAr : x.nameEn;
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <PageHeader
         title={t('dashboard.title')}
         subtitle={
@@ -118,12 +126,16 @@ export function DashboardPage() {
           )
         }
       />
-      <LoadState isPending={q.isPending} error={q.error} onRetry={() => void q.refetch()} />
+      <LoadState
+        isPending={q.isPending}
+        error={q.error}
+        onRetry={() => void q.refetch()}
+        skeleton="kpis"
+      />
       {q.data && (
         <div className="flex flex-col gap-6">
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <Kpi
-              money
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+            <KpiTile
               label={t('dashboard.todaySales')}
               hint={
                 <>
@@ -132,8 +144,8 @@ export function DashboardPage() {
               }
             >
               <Amount halalas={q.data.today.netSales} />
-            </Kpi>
-            <Kpi
+            </KpiTile>
+            <KpiTile
               label={t('dashboard.orders')}
               hint={
                 <>
@@ -142,13 +154,13 @@ export function DashboardPage() {
               }
             >
               <Num n={q.data.today.orders} />
-            </Kpi>
-            <Kpi money label={t('dashboard.averageTicket')}>
+            </KpiTile>
+            <KpiTile label={t('dashboard.averageTicket')}>
               <Amount halalas={q.data.today.averageTicket} />
-            </Kpi>
-            <Kpi label={t('dashboard.openShifts')}>
+            </KpiTile>
+            <KpiTile label={t('dashboard.openShifts')}>
               <Num n={q.data.openShifts} />
-            </Kpi>
+            </KpiTile>
           </div>
 
           <div className="grid gap-6 lg:grid-cols-5">
@@ -156,7 +168,7 @@ export function DashboardPage() {
               <h2 className="mb-4 flex flex-wrap items-baseline gap-2 text-xl font-bold text-ink">
                 {t('dashboard.trend')}
                 <span className="text-base font-normal text-ink-soft">
-                  ({t('dashboard.trendUnit')} <CurrencySign />)
+                  {t('dashboard.trendUnit')} · <CurrencySign />
                 </span>
               </h2>
               <Trend trend={q.data.trend} />

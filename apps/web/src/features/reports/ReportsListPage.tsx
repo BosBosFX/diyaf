@@ -10,7 +10,7 @@ export function ReportsListPage() {
   const role = useAuthStore((s) => s.user?.role);
   const kinds = REPORT_KINDS.filter((k) => role && REPORT_KIND_ROLES[k].includes(role));
   return (
-    <div className="mx-auto max-w-5xl">
+    <div>
       <PageHeader title={t('reports.title')} subtitle={t('reports.subtitle')} />
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {kinds.map((k) => (

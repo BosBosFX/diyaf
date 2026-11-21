@@ -242,7 +242,9 @@ describe('phone shell: tab bar and More sheet per role', () => {
     const labels = within(bar)
       .getAllByRole('link')
       .map((a) => a.textContent);
-    expect(labels).toEqual(['dashboard', 'reports', 'expenses', 'menu'].map((k) => T(`nav.${k}`)));
+    expect(labels).toEqual(
+      ['dashboard', 'reports', 'expenses', 'tabMenu'].map((k) => T(`nav.${k}`)),
+    );
     fireEvent.click(within(bar).getByRole('button', { name: T('shell.more') }));
     const sheet = screen.getByRole('dialog');
     for (const k of ['modifiers', 'stations', 'tables', 'staff', 'devices', 'settings'])

@@ -5,6 +5,8 @@ import { Logo } from '../Logo';
 import { LangToggle } from '../LangToggle';
 import { Button } from '../ui/Button';
 import { Toaster } from '../ui/Toaster';
+import { InstallBanner } from '../install/InstallBanner';
+import { InstallMenuItem } from '../install/InstallMenuItem';
 import { useBreakpoint } from '../../lib/breakpoints';
 import { useAuthStore } from '../../stores/auth-store';
 import { logout } from '../../lib/session';
@@ -24,11 +26,20 @@ const NAV: readonly {
   end?: boolean;
   roles: readonly Role[];
   tab?: boolean;
+  /** Short label key under `nav.` for the phone tab bar. */
+  tabKey?: string;
 }[] = [
   { to: '/admin', key: 'dashboard', icon: 'dashboard', end: true, roles: ALL, tab: true },
   { to: '/admin/reports', key: 'reports', icon: 'reports', roles: ALL, tab: true },
   { to: '/admin/expenses', key: 'expenses', icon: 'expenses', roles: ALL, tab: true },
-  { to: '/admin/menu', key: 'menu', icon: 'menu', roles: OWNER_ADMIN, tab: true },
+  {
+    to: '/admin/menu',
+    key: 'menu',
+    icon: 'menu',
+    roles: OWNER_ADMIN,
+    tab: true,
+    tabKey: 'tabMenu',
+  },
   { to: '/admin/modifiers', key: 'modifiers', icon: 'modifiers', roles: OWNER_ADMIN },
   { to: '/admin/stations', key: 'stations', icon: 'stations', roles: OWNER_ADMIN },
   { to: '/admin/tables', key: 'tables', icon: 'tables', roles: OWNER_ADMIN },
@@ -50,10 +61,11 @@ export function AdminLayout() {
       NAV.filter((n) => user && n.roles.includes(user.role)).map((n) => ({
         ...n,
         label: t(`nav.${n.key}`),
+        tabLabel: t(`nav.${n.tabKey ?? n.key}`),
       })),
     [user, t],
   );
-  const tabs = items.filter((n) => n.tab);
+  const tabs = items.filter((n) => n.tab).map((n) => ({ ...n, label: n.tabLabel }));
   const rest = items.filter((n) => !n.tab);
   const active = items.find((n) =>
     n.end ? pathname === n.to : pathname === n.to || pathname.startsWith(`${n.to}/`),
@@ -79,8 +91,9 @@ export function AdminLayout() {
         <div className="flex-1" />
         <LangToggle />
         <div className="flex items-center gap-3" aria-label={t('common.userMenu')}>
+          <InstallMenuItem variant="header" />
           {userBlock}
-          <Button variant="secondary" onClick={() => void logout()}>
+          <Button variant="outline" onClick={() => void logout()}>
             {t('common.logout')}
           </Button>
         </div>
@@ -107,13 +120,19 @@ export function AdminLayout() {
             ariaLabel={t('shell.navLabel')}
             more={{
               items: rest,
-              extra: (
+              extra: (close) => (
                 <div className="flex flex-col gap-4">
+                  <InstallMenuItem variant="row" onActivate={close} />
                   <div className="flex items-center justify-between gap-3">
                     {userBlock}
                     <LangToggle />
                   </div>
-                  <Button variant="secondary" size="lg" onClick={() => void logout()}>
+                  <Button
+                    variant="outline"
+                    size="lg"
+                    className="w-full"
+                    onClick={() => void logout()}
+                  >
                     {t('common.logout')}
                   </Button>
                 </div>
@@ -123,7 +142,10 @@ export function AdminLayout() {
         }
       >
         <div className="page-pad">
-          <Outlet />
+          <div className="mx-auto w-full max-w-6xl min-w-0">
+            <InstallBanner surface="backoffice" />
+            <Outlet />
+          </div>
         </div>
       </AppShell>
       <Toaster />

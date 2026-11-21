@@ -21,7 +21,7 @@ export function CategoryRail({
   const { t } = useTranslation();
   const nameOf = useName();
   const cls = (on: boolean) =>
-    `flex min-h-12 shrink-0 items-center justify-center whitespace-nowrap rounded-2xl px-4 py-2 text-center text-base font-bold leading-tight lg:min-h-16 lg:w-full lg:whitespace-normal lg:px-2 ${
+    `flex min-h-12 shrink-0 items-center justify-center whitespace-nowrap rounded-2xl px-4 py-2 text-center text-base font-bold leading-snug [text-wrap:balance] lg:line-clamp-2 lg:min-h-16 lg:w-full lg:whitespace-normal lg:px-2 ${
       on ? 'bg-primary text-white' : 'bg-white text-ink active:bg-primary-soft'
     }`;
   return (
@@ -86,7 +86,7 @@ const Tile = memo(function Tile({
         )}
       </div>
       <div className="flex flex-1 flex-col justify-between gap-1 p-3">
-        <span className="line-clamp-2 text-base font-bold leading-tight">{name}</span>
+        <span className="line-clamp-2 text-base font-bold leading-snug">{name}</span>
         <span className="text-lg font-bold text-primary">
           <Amount halalas={item.price} />
         </span>

@@ -69,11 +69,15 @@ export function ReceiptPage() {
           <Button variant="ghost" onClick={() => void navigate(-1)}>
             {t('pos.receipt.back')}
           </Button>
-          <Button onClick={() => void printReceipt()}>{t('pos.receipt.print')}</Button>
-          <Button variant="secondary" onClick={reprint}>
+          <Button variant="outline" onClick={reprint}>
             {t('pos.receipt.reprint')}
           </Button>
-          <Button onClick={newOrder}>{t('pos.receipt.newOrder')}</Button>
+          <Button variant="outline" onClick={() => void printReceipt()}>
+            {t('pos.receipt.print')}
+          </Button>
+          <Button size="lg" onClick={newOrder}>
+            {t('pos.receipt.newOrder')}
+          </Button>
         </div>
       </div>
       {createPortal(

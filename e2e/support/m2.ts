@@ -79,9 +79,9 @@ export async function registerPosDevice(page: Page, name: string): Promise<strin
   await page.goto('/device-setup');
   await page.getByLabel('اسم الجهاز').fill(name);
   await page.getByRole('button', { name: 'تسجيل الجهاز' }).click();
-  const ok = page.getByText(/تم تسجيل الجهاز بالرمز/);
+  const ok = page.getByTestId('device-done');
   await expect(ok).toBeVisible();
-  const code = /بالرمز\s*(\S+)/.exec((await ok.textContent()) ?? '')?.[1]?.replace(/[.،]$/, '');
+  const code = ((await ok.getByTestId('device-code').textContent()) ?? '').trim();
   expect(code, 'device code shown after registration').toBeTruthy();
   await page.getByRole('button', { name: 'متابعة إلى شاشة الدخول' }).click();
   await expect(page).toHaveURL(/\/pin/);

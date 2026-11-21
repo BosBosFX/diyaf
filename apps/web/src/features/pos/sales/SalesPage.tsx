@@ -83,7 +83,15 @@ export function SalesPage() {
       {sales === undefined && <p>{t('app.loading')}</p>}
       {sales && sales.length === 0 && <EmptyState title={t('pos.sales.empty')} />}
       {sales && sales.length > 0 && shown.length === 0 && (
-        <p className="p-6 text-center text-ink-soft">{t('pos.sales.noMatch')}</p>
+        <EmptyState
+          size="compact"
+          title={t('pos.sales.noMatch')}
+          action={
+            <Button variant="outline" onClick={() => setQuery('')}>
+              {t('pos.sales.clearSearch')}
+            </Button>
+          }
+        />
       )}
 
       <ul className="grid gap-3 lg:grid-cols-2">
@@ -141,7 +149,7 @@ export function SalesPage() {
         title={t('pos.sales.refundTitle', { number: target?.invoice.invoiceNumber ?? '' })}
         footer={
           <>
-            <Button variant="ghost" onClick={closeAll}>
+            <Button variant="outline" onClick={closeAll}>
               {t('common.cancel')}
             </Button>
             <Button disabled={reason.trim() === ''} onClick={() => setAskPin(true)}>

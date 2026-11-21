@@ -18,8 +18,8 @@ export interface AppShellProps {
   children: ReactNode;
 }
 
-/** Tab bar height: min-h-14 (3.5rem). */
-const TABBAR = '3.5rem';
+/** Tab bar height: 1 border + 12 + 36 pill + 4 gap + 20 label + 8 = 81 px (M11 spec 2). */
+const TABBAR = '5rem';
 
 /**
  * The document never scrolls: header, sidebar and tab bar are fixed; only the content region
@@ -40,7 +40,7 @@ export function AppShell({
   const showTabBar = phone && !!bottomNav;
   const vars = {
     '--shell-bottom': showTabBar
-      ? `calc(${TABBAR} + env(safe-area-inset-bottom))`
+      ? `calc(${TABBAR} + 1px + max(0px, env(safe-area-inset-bottom) - 0.5rem))`
       : 'env(safe-area-inset-bottom)',
     '--content-safe-bottom': showTabBar ? '0px' : 'env(safe-area-inset-bottom)',
   } as CSSProperties;

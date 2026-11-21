@@ -69,7 +69,7 @@ export function StaffPage() {
   const canManage = (u: StaffAdminDto) => me?.role === 'owner' || !isPrivileged(u.role);
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div>
       <PageHeader
         title={t('pages.staff')}
         subtitle={t('staff.subtitle')}
@@ -315,7 +315,7 @@ function StaffForm({ user, onClose }: { user?: StaffAdminDto; onClose: () => voi
       title={t(user ? 'staff.edit' : 'staff.new')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}>
             {t('common.cancel')}
           </Button>
           <Button type="submit" form="staff-form" disabled={busy}>

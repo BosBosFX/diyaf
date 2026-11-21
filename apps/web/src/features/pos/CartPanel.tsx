@@ -12,6 +12,8 @@ import {
 import { Amount } from '../../components/ui/Amount';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { Icon } from '../../components/ui/icons';
 import { Input } from '../../components/ui/Input';
 import type { ItemDto } from '@diyaf/shared';
 import { toast } from '../../stores/toast-store';
@@ -278,7 +280,13 @@ export function CartPanel({
 
       <ul className="min-h-0 flex-1 overflow-y-auto" aria-label={t('pos.cart.lines')}>
         {lines.length === 0 && (
-          <li className="p-6 text-center text-ink-soft">{t('pos.cart.empty')}</li>
+          <li className="grid h-full place-items-center">
+            <EmptyState
+              size="compact"
+              title={t('pos.cart.emptyTitle')}
+              body={t('pos.cart.empty')}
+            />
+          </li>
         )}
         {lines.map((l, i) => {
           const sent = l.kitchenStatus !== 'pending';
@@ -298,17 +306,19 @@ export function CartPanel({
                 className="min-h-12 min-w-0 flex-1 py-1 text-start"
               >
                 <span className="line-clamp-2 break-words text-base font-bold leading-tight">
-                  {nameOf(l)}
                   {sent && (
-                    <span className="ms-2 align-middle">
-                      <Badge tone="green">{t('pos.cart.sent')}</Badge>
+                    <span
+                      role="img"
+                      aria-label={t('pos.cart.sent')}
+                      className="me-1 inline-block shrink-0 align-middle"
+                    >
+                      <Icon name="check" className="size-5 text-primary" />
                     </span>
                   )}
+                  {nameOf(l)}
                 </span>
                 {mods && <span className="block truncate text-sm text-ink-soft">{mods}</span>}
-                {l.note && (
-                  <span className="block truncate text-sm italic text-ink-soft">“{l.note}”</span>
-                )}
+                {l.note && <span className="block truncate text-sm text-ink-soft">“{l.note}”</span>}
                 {amounts && amounts.lineDiscount > 0 && (
                   <span className="block truncate text-sm text-danger">
                     {discountSummary(t, i18n.language, {

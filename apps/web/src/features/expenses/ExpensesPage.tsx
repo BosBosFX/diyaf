@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { PAID_FROM, type ExpenseDto } from '@diyaf/shared';
 import { Alert } from '../../components/ui/Alert';
+import { KpiTile } from '../../components/ui/KpiTile';
 import { Amount } from '../../components/ui/Amount';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -54,6 +55,8 @@ export function ExpensesPage() {
       { replace: true },
     );
 
+  const clearFilters = () => setParams(new URLSearchParams(), { replace: true });
+
   const categories = useExpenseCategories();
   const rangeIssue = from && to ? rangeError(from, to) : null;
   const q = useExpenses(
@@ -76,7 +79,7 @@ export function ExpensesPage() {
   );
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div>
       <PageHeader
         title={t('expenses.title')}
         subtitle={t('expenses.subtitle')}
@@ -138,12 +141,17 @@ export function ExpensesPage() {
 
       {meta.error && <Alert>{errorMessage(t, meta.error)}</Alert>}
       {meta.data && rangeIssue === null && (
-        <LoadState isPending={q.isPending} error={q.error} onRetry={() => void q.refetch()} />
+        <LoadState
+          isPending={q.isPending}
+          error={q.error}
+          onRetry={() => void q.refetch()}
+          skeleton={phone ? 'cards' : 'rows'}
+        />
       )}
 
       {summary && (
         <div
-          className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+          className="mb-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4"
           data-testid="expense-summary"
         >
           {(
@@ -154,18 +162,15 @@ export function ExpensesPage() {
               ['total', summary.total],
             ] as const
           ).map(([k, v]) => (
-            <div key={k} className="min-w-0 rounded-3xl border border-line bg-white p-4">
-              <div className="text-sm text-ink-soft">{t(`expenses.summary.${k}`)}</div>
-              <div className="text-xl font-bold text-primary sm:text-2xl">
-                {v === null ? (
-                  <bdi dir="ltr" className="tabular-nums">
-                    {summary.count}
-                  </bdi>
-                ) : (
-                  <Amount halalas={v} />
-                )}
-              </div>
-            </div>
+            <KpiTile key={k} label={t(`expenses.summary.${k}`)}>
+              {v === null ? (
+                <bdi dir="ltr" className="tabular-nums">
+                  {summary.count}
+                </bdi>
+              ) : (
+                <Amount halalas={v} />
+              )}
+            </KpiTile>
           ))}
         </div>
       )}
@@ -175,7 +180,11 @@ export function ExpensesPage() {
           title={t(filtered ? 'expenses.emptyFilteredTitle' : 'expenses.emptyTitle')}
           body={t(filtered ? 'expenses.emptyFilteredBody' : 'expenses.emptyBody')}
           action={
-            filtered ? undefined : (
+            filtered ? (
+              <Button variant="outline" onClick={clearFilters}>
+                {t('common.clearFilters')}
+              </Button>
+            ) : (
               <Button onClick={() => setCreating(true)}>{t('expenses.new')}</Button>
             )
           }

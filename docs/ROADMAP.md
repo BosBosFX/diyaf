@@ -166,3 +166,16 @@ Decisions (user, 2026-11-22): bundle UX audit P3-21 with the three M9 follow-ups
 - [x] M10.2 Receipt uses `creditNoteNumber` for credit notes; Dialog returns focus to its opener after the device gate unblocks (M9 review minor); staff form says «لوحة الإدارة» for the back office (`staff.loginRequired/loginOptional`) — `frontend-dev`
 - [x] M10.3 Guide: FAQ entry for laptops at 200% scaling or a zoomed browser that look like a phone (AR/EN); update guide text that quotes «محلي» or the credit-note number label — `docs-writer`
 - [x] M10.4 Review of the M10 diff → M10.1–M10.3 — `reviewer`
+
+## M11: UX polish 2 and install prompt
+Decisions (user, 2026-11-22): fix the phone dashboard KPI cards (aligned, equal width) and the phone bottom tab bar (larger icons, better spacing above the active item); do the remaining UX audit P3 items (docs/ux/AUDIT.md; P3-21 done in M10); add an **install prompt**: a dismissible banner + a permanent "Install app" menu item, in the back office on phones and tablets and on the POS PIN screen on tablets, shown only when not installed, returning **14 days** after dismissal, with **Share → Add to Home Screen steps on iOS**. Visual sign-off by the user.
+  - Decisions (user, 2026-11-22, after M11.0): Menu tab label «القائمة» (page title unchanged); desktop browsers get the "Install app" menu item only (no banner); the banner also shows on /login on phones and tablets; P3-11 date sort included now (API change). Accepted by master: tab bar grows to 81 px; the /pin banner floats in a free corner, clear of the staff grid.
+- [x] M11.0a UX: screenshots of the phone bottom tab bar and dashboard KPIs; P3 status check against the current code; spec for each open item, split by file area — `ux-designer`
+- [x] M11.0b Contract: install prompt (installed detection, `beforeinstallprompt` capture, iOS steps, dismissal memory, placement, i18n, file ownership) + decision log — `architect`
+- [x] M11.1 Back office + shared UI: KPI grid, bottom tab bar, back-office P3 items, install banner + menu item → M11.0a, M11.0b — `frontend-dev`
+- [x] M11.2 POS/KDS/auth: their P3 items, install banner on /pin (tablets) and /login (phones/tablets) → M11.0a, M11.0b — `frontend-dev`
+- [x] M11.1b API: expenses list sorted by expense date desc (P3-11) — `backend-dev`
+- [ ] M11.3 Tests: install-prompt unit tests + e2e for affected areas only (m6-layout, m9-device, m2-pos, m3-kds, m6-ux-features, expenses); full suite only before a deploy → M11.1, M11.2 — `qa-tester` (SKIPPED by user 2026-11-22: unit tests pass, e2e not run; partial e2e/m11-ux.spec.ts left in place)
+- [x] M11.4 Review → M11.3 — `reviewer` (no critical; major /pin banner overlap fixed as a one-row pill in the top row; /login strip only when the banner shows; doc line fixed; unfinished e2e/m11-ux.spec.ts marked test.skip)
+- [ ] M11.6 (deferred, tests skipped) Finish e2e/m11-ux.spec.ts; API test for an expenses cursor from another tenant or an unknown id; run the POS/KDS e2e (m2-pos, m3-kds, m6-ux-features, m5-device, m1-offline) before the next deploy — `qa-tester`
+- [x] M11.5 Checkpoint: the user verifies visually (approved 2026-11-22)

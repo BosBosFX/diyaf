@@ -9,7 +9,7 @@ import {
   type ExpensesQuery,
   type PaidFrom,
 } from '@diyaf/shared';
-import { and, desc, eq, gte, isNull, lt, lte, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gte, isNull, lte, sql, type SQL } from 'drizzle-orm';
 import type { Db, DbOrTx } from '../../db/client';
 import { accounts, expenses, journalEntries, tenants, users } from '../../db/schema';
 import { makeIdCursor, parseIdCursor } from '../../lib/cursor';
@@ -81,7 +81,11 @@ async function loadDto(db: DbOrTx, tenantId: string, id: string): Promise<Expens
   return toDto(row);
 }
 
-/** GET /expenses (§13.4): live rows, keyset id DESC, summary over the whole filter. */
+/**
+ * GET /expenses (§13.4): live rows ordered expense_date DESC, created_at DESC, id DESC. The cursor
+ * stays `v1:<last id>`: the next page is the rows strictly before that row's
+ * (expense_date, created_at, id) tuple, read in SQL (no timestamp precision loss), so old cursors
+ * keep working. Live rows, summary over the whole filter. */
 export async function listExpenses(
   db: Db,
   auth: UserAuth,
@@ -99,8 +103,17 @@ export async function listExpenses(
     q.paidFrom ? eq(expenses.paidFrom, q.paidFrom) : undefined,
   );
   const rows = await selectJoined(db)
-    .where(and(filter, after ? lt(expenses.id, after) : undefined))
-    .orderBy(desc(expenses.id))
+    .where(
+      and(
+        filter,
+        after
+          ? sql`(${expenses.expenseDate}, ${expenses.createdAt}, ${expenses.id}) < (
+              select c.expense_date, c.created_at, c.id from expenses c
+              where c.id = ${after} and c.tenant_id = ${auth.tenantId})`
+          : undefined,
+      ),
+    )
+    .orderBy(desc(expenses.expenseDate), desc(expenses.createdAt), desc(expenses.id))
     .limit(q.limit + 1);
   const [sum] = await db
     .select({

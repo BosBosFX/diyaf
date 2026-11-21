@@ -1,0 +1,52 @@
+import { useTranslation } from 'react-i18next';
+import { useInstallPrompt } from '../../lib/install-prompt';
+import { Button } from '../ui/Button';
+import { Icon } from '../ui/icons';
+
+const FOCUS = 'focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none';
+
+/**
+ * Permanent "Install app" entry of the back office. Null when installed. `row`: a 56 px row for
+ * the phone More sheet; `header`: a ghost button for the tablet/desktop header. `onActivate`
+ * runs after install() was called (e.g. to close the More sheet).
+ */
+export function InstallMenuItem({
+  variant,
+  onActivate,
+}: {
+  variant: 'row' | 'header';
+  onActivate?: () => void;
+}) {
+  const { t } = useTranslation();
+  const { menu, install } = useInstallPrompt('backoffice');
+  if (!menu) return null;
+  const go = () => {
+    void install(); // called synchronously inside the click (native prompt needs the gesture)
+    onActivate?.();
+  };
+  if (variant === 'row') {
+    return (
+      <button
+        type="button"
+        data-testid="install-menu-item"
+        onClick={go}
+        className={`flex min-h-14 w-full items-center gap-3 rounded-2xl px-4 text-lg font-medium text-ink active:bg-primary-soft ${FOCUS}`}
+      >
+        <Icon name="install" />
+        <span className="truncate">{t('install.menu')}</span>
+      </button>
+    );
+  }
+  return (
+    <Button
+      variant="ghost"
+      data-testid="install-menu-item"
+      aria-label={t('install.menu')}
+      onClick={go}
+      className="px-4"
+    >
+      <Icon name="install" className="size-5" />
+      {t('install.menu')}
+    </Button>
+  );
+}

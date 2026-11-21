@@ -57,6 +57,14 @@
   padding-inline: max(1rem, env(safe-area-inset-left), env(safe-area-inset-right));
 }
 
+/* Phone tab bar (M11 spec 2): tight side padding and a home-indicator inset reduced by 0.5rem. */
+@utility px-safe-tight {
+  padding-inline: max(0.25rem, env(safe-area-inset-left), env(safe-area-inset-right));
+}
+@utility pb-safe-tab {
+  padding-bottom: max(0px, calc(env(safe-area-inset-bottom) - 0.5rem));
+}
+
 @keyframes sheet-up {
   from {
     transform: translateY(100%);

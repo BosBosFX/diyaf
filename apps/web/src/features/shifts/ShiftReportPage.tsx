@@ -116,7 +116,9 @@ export function ShiftReportPage() {
             {t('shifts.report.back')}
           </Button>
         )}
-        <Button onClick={() => void printReceipt()}>{t('shifts.report.print')}</Button>
+        <Button variant={kind === 'z' ? 'outline' : 'primary'} onClick={() => void printReceipt()}>
+          {t('shifts.report.print')}
+        </Button>
         <LangToggle />
         {kind === 'z' && <Button onClick={back}>{t('shifts.report.newShift')}</Button>}
       </div>

@@ -134,7 +134,7 @@ export function ResetDeviceCard() {
         title={t('device.reset.title', { code: info.code })}
         footer={
           <>
-            <Button variant="secondary" onClick={close} disabled={busy}>
+            <Button variant="outline" onClick={close} disabled={busy}>
               {t('common.cancel')}
             </Button>
             <Button

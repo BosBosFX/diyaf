@@ -7,6 +7,7 @@ import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Input } from '../../components/ui/Input';
+import { Skeleton } from '../../components/ui/Skeleton';
 import { errorMessage, isVersionConflict } from '../../lib/errors';
 import { toast } from '../../stores/toast-store';
 
@@ -84,11 +85,11 @@ export function SaveError({
     <Alert
       action={
         conflict && onReload ? (
-          <Button variant="secondary" onClick={onReload}>
+          <Button variant="outline" onClick={onReload}>
             {t('common.reload')}
           </Button>
         ) : !conflict && onRetry ? (
-          <Button variant="secondary" onClick={onRetry}>
+          <Button variant="outline" onClick={onRetry}>
             {t('common.retry')}
           </Button>
         ) : undefined
@@ -178,28 +179,54 @@ export function RowActions({
   );
 }
 
+/** Loading placeholder shaped like the content (P3-05). `kpis` mirrors the KpiTile grid. */
+export function LoadSkeleton({ skeleton = 'rows' }: { skeleton?: 'kpis' | 'rows' | 'cards' }) {
+  const { t } = useTranslation();
+  return (
+    <div role="status" aria-label={t('app.loading')}>
+      {skeleton === 'kpis' && (
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-28 rounded-3xl" />
+          ))}
+        </div>
+      )}
+      {skeleton === 'rows' && (
+        <div className="flex flex-col gap-3 rounded-3xl border border-line bg-white p-4">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <Skeleton key={i} className="h-10" />
+          ))}
+        </div>
+      )}
+      {skeleton === 'cards' && (
+        <div className="flex flex-col gap-3">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <Skeleton key={i} className="h-20 rounded-3xl" />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function LoadState({
   isPending,
   error,
   onRetry,
+  skeleton = 'rows',
 }: {
   isPending: boolean;
   error: unknown;
   onRetry: () => void;
+  skeleton?: 'kpis' | 'rows' | 'cards';
 }) {
   const { t } = useTranslation();
-  if (isPending) {
-    return (
-      <p role="status" className="py-10 text-center text-ink-soft">
-        {t('app.loading')}
-      </p>
-    );
-  }
+  if (isPending) return <LoadSkeleton skeleton={skeleton} />;
   if (error) {
     return (
       <Alert
         action={
-          <Button variant="secondary" onClick={onRetry}>
+          <Button variant="outline" onClick={onRetry}>
             {t('common.retry')}
           </Button>
         }
@@ -209,6 +236,11 @@ export function LoadState({
     );
   }
   return null;
+}
+
+/** Next sort order for a new row: highest existing + 10 (0 for an empty list). */
+export function nextSortOrder(rows: readonly { sortOrder: number }[]): number {
+  return rows.length === 0 ? 0 : Math.max(...rows.map((r) => r.sortOrder)) + 10;
 }
 
 export interface NameSortValues {
@@ -271,7 +303,7 @@ export function NameSortDialog({
       title={title}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}>
             {t('common.cancel')}
           </Button>
           <Button type="submit" form="name-sort-form" disabled={busy}>

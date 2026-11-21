@@ -1,4 +1,4 @@
-import { Navigate, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
   JOURNAL_SOURCE_TYPES,
@@ -10,12 +10,13 @@ import {
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { DateRangeFilter } from '../../components/ui/DateRangeFilter';
+import { Icon } from '../../components/ui/icons';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Select } from '../../components/ui/Select';
 import { errorMessage } from '../../lib/errors';
 import { useAuthStore } from '../../stores/auth-store';
 import { useA4PrintStyle } from '../../print/a4';
-import { LoadState } from '../admin/shared';
+import { LoadSkeleton, LoadState } from '../admin/shared';
 import { BranchSelect, effectiveBranch } from './BranchSelect';
 import { buildReportModel } from './columns';
 import { defaultRange, rangeError } from './dates';
@@ -52,7 +53,14 @@ function ReportScreen({ kind }: { kind: ReportKind }) {
   const meta = useReportsMeta();
   useA4PrintStyle();
   return (
-    <div className="mx-auto max-w-7xl">
+    <div>
+      <Link
+        to="/admin/reports"
+        className="-ms-2 mb-1 inline-flex min-h-12 items-center gap-1 rounded-2xl px-2 text-base font-medium text-primary focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none active:bg-primary-soft print:hidden"
+      >
+        <Icon name="back" className="size-5" />
+        {t('reports.title')}
+      </Link>
       <PageHeader
         title={t(`reports.kinds.${kind}.title`)}
         subtitle={t(`reports.kinds.${kind}.desc`)}
@@ -188,7 +196,7 @@ function Failure({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   return (
     <Alert
       action={
-        <Button variant="secondary" onClick={onRetry}>
+        <Button variant="outline" onClick={onRetry}>
           {t('common.retry')}
         </Button>
       }
@@ -208,12 +216,7 @@ function StandardBody({
   const { t } = useTranslation();
   const ctx = useModelCtx();
   const q = useReport(kind, query, true);
-  if (q.isPending)
-    return (
-      <p role="status" className="py-10 text-center text-ink-soft">
-        {t('app.loading')}
-      </p>
-    );
+  if (q.isPending) return <LoadSkeleton />;
   if (q.error) return <Failure error={q.error} onRetry={() => void q.refetch()} />;
   const data = q.data;
   const model = buildReportModel(kind, data, ctx);
@@ -239,12 +242,7 @@ function JournalBody({ query }: { query: JournalFilters }) {
   const { t } = useTranslation();
   const ctx = useModelCtx();
   const q = useJournal(query, true);
-  if (q.isPending)
-    return (
-      <p role="status" className="py-10 text-center text-ink-soft">
-        {t('app.loading')}
-      </p>
-    );
+  if (q.isPending) return <LoadSkeleton />;
   if (q.error) return <Failure error={q.error} onRetry={() => void q.refetch()} />;
   const pages = q.data.pages;
   const first = pages[0];

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Amount } from '../../components/ui/Amount';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
+import { EmptyState } from '../../components/ui/EmptyState';
 import { useCashMovements, useLastClosedShift, useOpenShift } from '../../db/repos';
 import { DateTime } from '../../components/ui/DateTime';
 import { useAuthStore } from '../../stores/auth-store';
@@ -77,7 +78,7 @@ export function ShiftPage() {
           </button>
           <button
             type="button"
-            className={`${action} bg-danger text-white`}
+            className={`${action} border border-danger/40 bg-white text-danger active:bg-danger-soft`}
             onClick={() => void navigate('/pos/shift/close')}
           >
             {t('shifts.closeShift')}
@@ -99,7 +100,7 @@ export function ShiftPage() {
         {movements === undefined ? (
           <p>{t('app.loading')}</p>
         ) : movements.length === 0 ? (
-          <p className="py-8 text-center text-ink-soft">{t('shifts.noMovements')}</p>
+          <EmptyState size="compact" title={t('shifts.noMovements')} />
         ) : (
           <ul className="divide-y divide-line" data-testid="cash-movements">
             {movements.map((m) => (

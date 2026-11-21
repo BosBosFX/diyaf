@@ -118,7 +118,7 @@ function FailedOpsDialog({ onClose }: { onClose: () => void }) {
       title={t('pos.sync.failedTitle')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}>
             {t('common.close')}
           </Button>
           <Button disabled={busy || !ops?.length} onClick={() => void retry()}>
@@ -144,7 +144,7 @@ function FailedOpsDialog({ onClose }: { onClose: () => void }) {
                 : t('pos.sync.noReason')}
             </div>
             {o.lastError && (
-              <bdi dir="ltr" className="text-xs text-ink-soft/70">
+              <bdi dir="ltr" className="text-sm text-ink-soft">
                 {o.lastError.code}
               </bdi>
             )}

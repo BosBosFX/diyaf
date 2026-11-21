@@ -85,7 +85,7 @@ export function CashDialog({
         title={title}
         footer={
           <>
-            <Button variant="ghost" onClick={close}>
+            <Button variant="outline" onClick={close}>
               {t('common.cancel')}
             </Button>
             <Button disabled={!amountOk || !reasonOk || busy} onClick={submit}>

@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToastStore } from '../../stores/toast-store';
 
@@ -27,6 +27,21 @@ export function useToastOffset(next: ToastOffset = 'above-bar') {
   }, [next]);
 }
 
+const DIALOG = '[role=dialog][aria-modal=true]';
+
+/** True while any modal dialog is open (dialogs are body-level portals, so watching body children is enough). */
+function useDialogOpen(): boolean {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const check = () => setOpen(!!document.querySelector(DIALOG));
+    check();
+    const mo = new MutationObserver(check);
+    mo.observe(document.body, { childList: true });
+    return () => mo.disconnect();
+  }, []);
+  return open;
+}
+
 export function Toaster({ offset: forced }: { offset?: ToastOffset }) {
   const { t } = useTranslation();
   const items = useToastStore((s) => s.items);
@@ -38,12 +53,17 @@ export function Toaster({ offset: forced }: { offset?: ToastOffset }) {
     () => offset,
     () => offset,
   );
+  const dialogOpen = useDialogOpen();
   const extra = (forced ?? shared) === 'above-bar' ? '6rem' : '1rem';
   return (
     <div
       role="status"
       aria-live="polite"
-      style={{ bottom: `calc(var(--shell-bottom, env(safe-area-inset-bottom)) + ${extra})` }}
+      style={
+        dialogOpen
+          ? { top: 'max(1rem, env(safe-area-inset-top))' }
+          : { bottom: `calc(var(--shell-bottom, env(safe-area-inset-bottom)) + ${extra})` }
+      }
       className="pointer-events-none fixed inset-x-0 z-[60] flex flex-col items-center gap-2 px-4"
     >
       {items.slice(-MAX_VISIBLE).map((i) => (

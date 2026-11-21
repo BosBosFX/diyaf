@@ -69,7 +69,7 @@ export function TicketCard({
       data-testid="kds-ticket"
       data-status={ticket.status}
       data-level={level}
-      className={`rounded-3xl border-2 bg-white p-4 shadow-sm ${levelBorder[level]} ${
+      className={`rounded-3xl border-2 bg-white p-3 shadow-sm ${levelBorder[level]} ${
         disabled ? 'opacity-60' : ''
       }`}
     >
@@ -87,8 +87,8 @@ export function TicketCard({
                 {stationLabel}
               </span>
             )}
+            <span className="text-base text-ink-soft">{where.join(' · ')}</span>
           </div>
-          <div className="text-base text-ink-soft">{where.join(' · ')}</div>
           {splitCount > 1 && (
             <div data-testid="kds-split-note" className="text-base text-ink-soft">
               {t('kds.splitNote', { count: splitCount })}
@@ -168,12 +168,22 @@ export function TicketCard({
         </Button>
       )}
 
+      {isReady && (
+        <p className="mt-2 text-center text-sm text-ink-soft" data-testid="kds-clear-hint">
+          {ticket.clearAt
+            ? t('kds.clearsIn', {
+                min: Math.max(1, Math.ceil((Date.parse(ticket.clearAt) - now) / 60000)),
+              })
+            : t('kds.clearsWhenPaid')}
+        </p>
+      )}
+
       {!isReady && (
         <button
           type="button"
           disabled={disabled || busy}
           onClick={() => onBump(ticket)}
-          className="mt-3 flex min-h-16 w-full items-center justify-center rounded-2xl bg-primary text-2xl font-bold text-white active:bg-primary-dark disabled:opacity-50"
+          className="mt-3 flex min-h-14 w-full items-center justify-center rounded-2xl bg-primary text-xl font-bold text-white active:bg-primary-dark disabled:opacity-50"
         >
           {ticket.status === 'new' ? t('kds.start') : t('kds.markReady')}
         </button>

@@ -8,7 +8,7 @@ import type { NavItem } from './Sidebar';
 
 const FOCUS = 'focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none';
 const TAB =
-  'flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-sm font-medium leading-snug select-none [-webkit-touch-callout:none]';
+  'group flex min-w-0 flex-1 basis-0 flex-col items-center justify-start gap-1 px-0 pt-3 pb-2 text-sm font-medium leading-5 select-none [-webkit-touch-callout:none] focus-visible:ring-inset';
 
 function TabBody({
   icon,
@@ -22,9 +22,11 @@ function TabBody({
   return (
     <>
       <span
-        className={`grid h-8 w-14 place-items-center rounded-full ${active ? 'bg-primary-soft' : ''}`}
+        className={`grid h-9 w-16 place-items-center rounded-full motion-safe:transition-colors motion-safe:duration-150 ${
+          active ? 'bg-primary-soft text-primary' : 'text-ink-soft group-active:bg-line/60'
+        }`}
       >
-        <Icon name={icon} />
+        <Icon name={icon} className="size-7" />
       </span>
       <span className="max-w-full truncate">{label}</span>
     </>
@@ -42,7 +44,10 @@ export function BottomTabBar({
 }: {
   items: readonly NavItem[];
   ariaLabel: string;
-  more?: { items: readonly NavItem[]; extra?: ReactNode } | null;
+  more?: {
+    items: readonly NavItem[];
+    extra?: ReactNode | ((close: () => void) => ReactNode);
+  } | null;
 }) {
   const { t } = useTranslation();
   const bp = useBreakpoint();
@@ -60,7 +65,7 @@ export function BottomTabBar({
       <nav
         data-testid="app-tabbar"
         aria-label={ariaLabel}
-        className="flex border-t border-line bg-white px-safe pb-safe shadow-bar"
+        className="flex border-t border-line bg-white px-safe-tight pb-safe-tab shadow-bar"
       >
         {items.map((it) => (
           <NavLink
@@ -110,7 +115,11 @@ export function BottomTabBar({
               </li>
             ))}
           </ul>
-          {more.extra && <div className="mt-4 border-t border-line pt-4">{more.extra}</div>}
+          {more.extra && (
+            <div className="mt-4 border-t border-line pt-4">
+              {typeof more.extra === 'function' ? more.extra(() => setOpen(false)) : more.extra}
+            </div>
+          )}
         </Dialog>
       )}
     </>

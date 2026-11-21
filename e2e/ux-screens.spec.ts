@@ -572,9 +572,9 @@ test('UX screenshot audit: every screen, AR + EN', async ({ browser, baseURL }) 
     await pos.getByText('نقطة بيع', { exact: true }).click();
     await pos.getByLabel('اسم الجهاز').fill('كاشير الصالة');
     await pos.getByRole('button', { name: 'تسجيل الجهاز' }).click();
-    const ok = pos.getByText(/تم تسجيل الجهاز بالرمز/);
+    const ok = pos.getByTestId('device-done');
     await expect(ok).toBeVisible();
-    deviceCode = /بالرمز\s*(\S+)/.exec((await ok.textContent()) ?? '')![1]!.replace(/[.،]$/, '');
+    deviceCode = ((await ok.getByTestId('device-code').textContent()) ?? '').trim();
     await snap(pos, {
       id: 'device-setup-registered-card',
       role: 'owner',

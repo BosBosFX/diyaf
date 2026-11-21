@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { InstallBanner } from '../../components/install/InstallBanner';
 import { AuthShell } from '../../components/layout/AuthShell';
+import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { ErrorText } from '../../components/ui/ErrorText';
@@ -69,9 +71,14 @@ export function AdminLogin() {
   };
 
   return (
-    <AuthShell>
+    <AuthShell banner={<InstallBanner surface="login" />}>
       <h2 className="text-2xl font-bold">{t('login.title')}</h2>
       <p className="mb-5 text-ink-soft">{t('login.subtitle')}</p>
+      {next === DEVICE_SETUP && !hasDevice && (
+        <div className="mb-4">
+          <Alert tone="info">{t('login.unregisteredDevice')}</Alert>
+        </div>
+      )}
       <form noValidate onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
         <Input
           id="email"

@@ -251,12 +251,21 @@ function ActiveOrders({ orders }: { orders: OrderAggregate[] | undefined }) {
                   <Button disabled={busy === o.id} onClick={() => void resume(a)}>
                     {t('pos.orders.resume')}
                   </Button>
+                ) : o.status === 'billed' ? (
+                  <>
+                    <Button onClick={() => void navigate(`/pos/pay/${o.id}`)}>
+                      {t('pos.cart.pay')}
+                    </Button>
+                    <Button variant="outline" onClick={() => void navigate(`/pos/order/${o.id}`)}>
+                      {t('pos.orders.continue')}
+                    </Button>
+                  </>
                 ) : (
                   <>
                     <Button onClick={() => void navigate(`/pos/order/${o.id}`)}>
                       {t('pos.orders.continue')}
                     </Button>
-                    <Button variant="secondary" onClick={() => void navigate(`/pos/pay/${o.id}`)}>
+                    <Button variant="outline" onClick={() => void navigate(`/pos/pay/${o.id}`)}>
                       {t('pos.cart.pay')}
                     </Button>
                   </>

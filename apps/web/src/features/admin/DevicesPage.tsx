@@ -79,7 +79,7 @@ export function DevicesPage() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div>
       <PageHeader
         title={t('pages.devices')}
         subtitle={t('devices.subtitle')}

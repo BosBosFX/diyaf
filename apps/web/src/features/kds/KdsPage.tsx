@@ -141,6 +141,8 @@ export function KdsPage() {
       ? 'bg-danger text-white'
       : 'bg-sand text-ink';
 
+  const dotTone = live ? 'bg-live' : connection === 'unauthorized' ? 'bg-white' : 'bg-ink';
+
   const phone = useBreakpoint() === 'phone';
   const [tab, setTab] = useState<KdsLineStatus>('new');
 
@@ -169,7 +171,7 @@ export function KdsPage() {
       data-state={live ? 'open' : connection}
       className={`inline-flex min-h-12 items-center gap-2 rounded-2xl px-4 text-base font-medium ${connTone}`}
     >
-      <span aria-hidden className={`size-3 rounded-full ${live ? 'bg-sand' : 'bg-white/70'}`} />
+      <span aria-hidden className={`size-3 rounded-full ${dotTone}`} />
       {t(`kds.conn.${live ? 'open' : connection === 'open' ? 'connecting' : connection}`)}
     </span>
   );
@@ -223,7 +225,7 @@ export function KdsPage() {
             {connection_}
             <button
               type="button"
-              aria-label={t('common.logout')}
+              aria-label={t('pos.lock')}
               onClick={() => void logout()}
               className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white/15 active:bg-white/30"
             >
@@ -236,7 +238,7 @@ export function KdsPage() {
               {soundBtn}
               {recallBtn}
               <HelpButton className="bg-white/15 text-white active:bg-white/30" />
-              <LangToggle className="text-ink" />
+              <LangToggle tone="onPrimary" />
             </div>
           </ScrollFade>
         </header>
@@ -251,13 +253,13 @@ export function KdsPage() {
           {recallBtn}
           <span className="text-base">{name}</span>
           <HelpButton className="bg-white/15 text-white active:bg-white/30" />
-          <LangToggle className="text-ink" />
+          <LangToggle tone="onPrimary" />
           <button
             type="button"
             onClick={() => void logout()}
             className="min-h-12 rounded-2xl bg-white/15 px-4 text-lg font-medium active:bg-white/30"
           >
-            {t('common.logout')}
+            {t('pos.lock')}
           </button>
         </header>
       )}
@@ -330,7 +332,7 @@ export function KdsPage() {
                   </div>
                 </div>
                 <Button
-                  variant="secondary"
+                  variant="outline"
                   onClick={() => {
                     recallTicket(tk.id);
                     setRecallOpen(false);

@@ -31,7 +31,7 @@ test('register a POS device, pull data, then work fully offline', async ({ page,
   await page.goto('/device-setup');
   await page.getByLabel('اسم الجهاز').fill('كاشير الاختبار');
   await page.getByRole('button', { name: 'تسجيل الجهاز' }).click();
-  await expect(page.getByText(/تم تسجيل الجهاز بالرمز/)).toBeVisible();
+  await expect(page.getByTestId('device-done')).toBeVisible();
   await page.getByRole('button', { name: 'متابعة إلى شاشة الدخول' }).click();
 
   // 2. the first pull fills Dexie and the PIN tiles show the seeded staff

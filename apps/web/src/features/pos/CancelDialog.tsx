@@ -28,7 +28,7 @@ export function CancelDialog({
       title={t('pos.cancel.title')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}>
             {t('pos.cancel.keep')}
           </Button>
           <Button

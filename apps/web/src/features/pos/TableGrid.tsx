@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import type { TableDto } from '@diyaf/shared';
 import { ScrollFade } from '../../components/ui/ScrollFade';
 import { Amount } from '../../components/ui/Amount';
@@ -12,6 +13,31 @@ const tone = {
   free: 'border-primary/30 bg-primary-soft text-primary-dark',
   occupied: 'border-sand bg-sand-soft text-ink',
   awaiting_payment: 'border-danger/40 bg-danger/10 text-danger',
+} as const;
+
+/** Elapsed since `iso`, refreshed every 60 s (one timer for the whole grid). */
+function useMinuteNow(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, []);
+  return now;
+}
+
+function sinceLabel(t: TFunction, now: number, since: string): string {
+  const mins = Math.max(0, Math.floor((now - Date.parse(since)) / 60000));
+  if (mins < 60) return t('pos.tables.since', { min: mins });
+  return t('pos.tables.sinceHours', {
+    h: Math.floor(mins / 60),
+    min: String(mins % 60).padStart(2, '0'),
+  });
+}
+
+const dot = {
+  free: 'bg-primary-soft border-primary/30',
+  occupied: 'bg-sand-soft border-sand',
+  awaiting_payment: 'bg-danger/10 border-danger/40',
 } as const;
 
 /**
@@ -33,6 +59,7 @@ export function TableGrid({
   const [picked, setPicked] = useState<string | null>(null);
   const areaId = picked ?? areas?.[0]?.id ?? null;
   const tables = useAreaTables(areaId);
+  const now = useMinuteNow();
 
   if (areas === undefined || occupancy === undefined)
     return <p className="p-6">{t('app.loading')}</p>;
@@ -56,10 +83,13 @@ export function TableGrid({
           </button>
         ))}
       </ScrollFade>
-      <div className="mb-3 flex flex-wrap gap-4 text-sm text-ink-soft" aria-hidden>
+      <div className="mb-3 flex flex-wrap gap-2" data-testid="tables-legend">
         {(['free', 'occupied', 'awaiting_payment'] as const).map((k) => (
-          <span key={k} className="inline-flex items-center gap-2">
-            <span className={`size-4 rounded-md border ${tone[k]}`} />
+          <span
+            key={k}
+            className="inline-flex min-h-8 items-center gap-2 rounded-full border border-line bg-white px-3 text-sm text-ink"
+          >
+            <span className={`size-3 rounded-full border ${dot[k]}`} />
             {t(`pos.tables.${k}`)}
           </span>
         ))}
@@ -87,6 +117,11 @@ export function TableGrid({
                 )}
               </span>
               <span className="text-sm font-medium">{t(`pos.tables.${state}`)}</span>
+              {occ && (
+                <span className="text-sm tabular-nums" data-testid="table-since">
+                  {sinceLabel(t, now, occ.since)}
+                </span>
+              )}
               {occ && <KitchenStatus summary={kitchen?.[occ.orderId]} />}
             </button>
           );

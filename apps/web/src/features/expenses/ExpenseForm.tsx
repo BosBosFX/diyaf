@@ -137,7 +137,7 @@ export function ExpenseForm({
       title={t('expenses.new')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}>
             {t('common.cancel')}
           </Button>
           <Button type="submit" form="expense-form" disabled={create.isPending}>

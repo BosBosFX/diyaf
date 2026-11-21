@@ -55,9 +55,17 @@ export function RegisterDevice() {
   if (doneCode) {
     return (
       <AuthShell>
-        <p className="mb-5 text-xl font-medium text-primary">
-          {t('device.done', { code: doneCode })}
-        </p>
+        <div className="mb-5 text-center" data-testid="device-done">
+          <h2 className="text-xl font-bold text-primary">{t('device.doneTitle')}</h2>
+          <bdi
+            dir="ltr"
+            data-testid="device-code"
+            className="my-3 inline-block rounded-2xl bg-primary-soft px-5 py-2 text-[2rem] leading-snug font-bold text-primary-dark tabular-nums"
+          >
+            {doneCode}
+          </bdi>
+          <p className="text-base text-ink-soft">{t('device.codeHint')}</p>
+        </div>
         <Button className="w-full" onClick={() => void toPin()}>
           {t('device.continue')}
         </Button>
@@ -97,15 +105,23 @@ export function RegisterDevice() {
       <h2 className="text-2xl font-bold">{t('device.title')}</h2>
       <p className="mb-5 text-ink-soft">{t('device.subtitle')}</p>
       <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
-        <Field
-          id="device-name"
-          required
-          maxLength={60}
-          label={t('device.name')}
-          placeholder={t('device.namePlaceholder')}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
+        <div>
+          <Field
+            id="device-name"
+            required
+            maxLength={60}
+            label={t('device.name')}
+            placeholder={t('device.namePlaceholder')}
+            aria-describedby={name.trim() ? undefined : 'device-name-hint'}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          {!name.trim() && (
+            <p id="device-name-hint" className="mt-1 text-sm text-ink-soft">
+              {t('device.nameHint')}
+            </p>
+          )}
+        </div>
         <fieldset>
           <legend className="mb-1 text-base font-medium">{t('device.type')}</legend>
           <div className="grid grid-cols-2 gap-3">

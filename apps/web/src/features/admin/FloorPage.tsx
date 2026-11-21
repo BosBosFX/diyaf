@@ -18,6 +18,7 @@ import { adminKeys, useAreaWrites, useAreas, useTableWrites, useTables } from '.
 import {
   DeleteDialog,
   LoadState,
+  nextSortOrder,
   NameSortDialog,
   RowActions,
   SaveError,
@@ -49,7 +50,7 @@ export function FloorPage() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div>
       <PageHeader
         title={t('pages.tables')}
         subtitle={t('floor.subtitle')}
@@ -146,7 +147,7 @@ export function FloorPage() {
         <NameSortDialog
           title={t(editArea === 'new' ? 'floor.newArea' : 'floor.editArea')}
           record={editArea === 'new' ? undefined : editArea}
-          nextSort={areas.data?.length ?? 0}
+          nextSort={nextSortOrder(areas.data ?? [])}
           onClose={() => setEditArea(null)}
           onReload={() => void qc.invalidateQueries({ queryKey: adminKeys.areas })}
           onSave={async (v) => {
@@ -239,7 +240,7 @@ function TableForm({
       title={t(table ? 'floor.editTable' : 'floor.newTable')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}>
             {t('common.cancel')}
           </Button>
           <Button type="submit" form="table-form" disabled={busy}>

@@ -16,6 +16,7 @@ import {
 } from './sync/revoked';
 import { startPullScheduler } from './sync/scheduler';
 import { initMoneyDisplay } from './lib/money-display';
+import { initInstallPrompt } from './lib/install-prompt';
 
 // Stale lazy chunk after a redeploy: reload once (the flag prevents a loop).
 window.addEventListener('vite:preloadError', () => {
@@ -25,6 +26,7 @@ window.addEventListener('vite:preloadError', () => {
 });
 
 void initMoneyDisplay(); // riyal-sign font check (non-blocking); falls back to the text label
+initInstallPrompt(); // captures beforeinstallprompt, which can fire before React mounts
 initAuthBroadcast();
 setDeviceRevokedHandler(() => void router.navigate(DEVICE_REVOKED_PATH, { replace: true }));
 // Pulls as soon as bootstrapSession has loaded a device token, then on `online` and every 60 s.

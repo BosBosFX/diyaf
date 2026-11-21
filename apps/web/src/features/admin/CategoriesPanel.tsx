@@ -17,6 +17,7 @@ import { adminKeys, useCategories, useCategoryWrites } from './data';
 import {
   DeleteDialog,
   LoadState,
+  nextSortOrder,
   NameFields,
   RowActions,
   SaveError,
@@ -136,7 +137,7 @@ export function CategoriesPanel() {
         <CategoryForm
           key={editing === 'new' ? 'new' : editing.id}
           category={editing === 'new' ? undefined : editing}
-          nextSort={q.data?.length ?? 0}
+          nextSort={nextSortOrder(q.data ?? [])}
           onClose={() => setEditing(null)}
         />
       )}
@@ -208,7 +209,7 @@ function CategoryForm({
       title={t(category ? 'categories.edit' : 'categories.new')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}>
             {t('common.cancel')}
           </Button>
           <Button type="submit" form="category-form" disabled={busy}>

@@ -120,9 +120,9 @@ test('Reset this device: blocked (unsynced, open shift), wrong password, success
   await expect(card).toHaveCount(0);
   await page.getByLabel('اسم الجهاز').fill('كاشير بعد التعيين');
   await page.getByRole('button', { name: 'تسجيل الجهاز' }).click();
-  const ok = page.getByText(/تم تسجيل الجهاز بالرمز/);
+  const ok = page.getByTestId('device-done');
   await expect(ok).toBeVisible();
-  const newCode = /بالرمز\s*(\S+)/.exec((await ok.textContent()) ?? '')?.[1]?.replace(/[.،]$/, '');
+  const newCode = ((await ok.getByTestId('device-code').textContent()) ?? '').trim();
   expect(newCode).toBeTruthy();
   expect(newCode).not.toBe(code);
   await page.getByRole('button', { name: 'متابعة إلى شاشة الدخول' }).click();
@@ -154,7 +154,7 @@ test('server forgets the device token: tablet lands on /device-revoked and can r
   await page.goto('/device-setup');
   await page.getByLabel('اسم الجهاز').fill('كاشير بعد المسح 2');
   await page.getByRole('button', { name: 'تسجيل الجهاز' }).click();
-  await expect(page.getByText(/تم تسجيل الجهاز بالرمز/)).toBeVisible();
+  await expect(page.getByTestId('device-done')).toBeVisible();
   await page.getByRole('button', { name: 'متابعة إلى شاشة الدخول' }).click();
   await expect(page).toHaveURL(/\/pin/);
   await expect(page.getByRole('button', { name: 'أحمد الحربي' })).toBeVisible({ timeout: 20_000 });

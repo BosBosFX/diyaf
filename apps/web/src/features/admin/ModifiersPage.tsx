@@ -27,6 +27,7 @@ import { adminKeys, useGroupWrites, useModifierGroups, useModifierWrites } from 
 import {
   DeleteDialog,
   LoadState,
+  nextSortOrder,
   NameFields,
   RowActions,
   SaveError,
@@ -44,7 +45,7 @@ export function ModifiersPage() {
   const del = useDeleteFlow<ModifierGroupAdminDto>(groupWrites.remove, 'modifiers.deleted');
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div>
       <PageHeader
         title={t('pages.modifiers')}
         subtitle={t('modifiers.subtitle')}
@@ -72,7 +73,7 @@ export function ModifiersPage() {
         <GroupForm
           key={editing === 'new' ? 'new' : editing.id}
           group={editing === 'new' ? undefined : editing}
-          nextSort={q.data?.length ?? 0}
+          nextSort={nextSortOrder(q.data ?? [])}
           onClose={() => setEditing(null)}
         />
       )}
@@ -137,7 +138,7 @@ function GroupCard({
           <li className="bg-ivory/60 p-4">
             <ModifierEditor
               groupId={group.id}
-              nextSort={group.modifiers.length}
+              nextSort={nextSortOrder(group.modifiers)}
               onDone={() => setAdding(false)}
             />
           </li>
@@ -293,7 +294,7 @@ function ModifierEditor({
         </div>
       </div>
       <div className="flex justify-end gap-3">
-        <Button variant="secondary" onClick={onDone}>
+        <Button variant="outline" onClick={onDone}>
           {t('common.cancel')}
         </Button>
         <Button type="submit" disabled={busy}>
@@ -380,7 +381,7 @@ function GroupForm({
       title={t(group ? 'modifiers.editGroup' : 'modifiers.newGroup')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}>
             {t('common.cancel')}
           </Button>
           <Button type="submit" form="group-form" disabled={busy}>

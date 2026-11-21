@@ -52,6 +52,7 @@
   "nav": {
     "dashboard": "Dashboard",
     "menu": "Menu",
+    "tabMenu": "Menu",
     "modifiers": "Modifiers",
     "tables": "Tables",
     "staff": "Staff",
@@ -71,7 +72,7 @@
     "averageTicket": "Average ticket",
     "openShifts": "Open shifts",
     "trend": "Last 7 days",
-    "trendUnit": "net sales in",
+    "trendUnit": "Net sales",
     "topItems": "Top items today",
     "noSales": "No sales yet today",
     "viewReports": "View all reports"
@@ -297,6 +298,7 @@
     "submit": "Sign in",
     "submitting": "Signing in…",
     "toPin": "Sign in with a PIN on this device",
+    "unregisteredDevice": "This browser isn't registered as a POS. Sign in as an admin to register it.",
     "deviceSettings": "Device settings",
     "errors": {
       "emailRequired": "Enter your email",
@@ -329,7 +331,9 @@
     "kds": "Kitchen display",
     "submit": "Register device",
     "submitting": "Registering…",
-    "done": "Device registered with code {{code}}",
+    "doneTitle": "Device registered",
+    "codeHint": "This code appears in invoice numbers",
+    "nameHint": "Enter a device name to continue",
     "continue": "Continue to sign in",
     "alreadyTitle": "This device is registered",
     "alreadyBody": "This device is already registered. Continue to staff sign in.",
@@ -416,6 +420,29 @@
     "change": "Change image",
     "remove": "Remove",
     "hint": "JPEG, PNG or WebP, up to 2 MB"
+  },
+  "install": {
+    "banner": {
+      "label": "Install app",
+      "text": "Install Diyaf for quick access",
+      "body": "Opens full screen from your home screen, like any app.",
+      "action": "Install",
+      "dismiss": "Dismiss"
+    },
+    "menu": "Install app",
+    "howTo": {
+      "titleIos": "Install Diyaf",
+      "introIos": "Add Diyaf to your Home Screen so it opens full screen, like any app.",
+      "ios1": "Tap the Share button in Safari.",
+      "ios1Hint": "At the bottom on iPhone, at the top on iPad. Can't see it? Tap ⋯, then \"Share\".",
+      "ios2": "Scroll and choose \"Add to Home Screen\".",
+      "ios3": "Tap \"Add\".",
+      "titleManual": "Install Diyaf",
+      "introManual": "Install Diyaf from your browser menu so it opens full screen, like any app.",
+      "manual1": "Open the browser menu (⋮) or tap the install icon in the address bar.",
+      "manual2": "Choose \"Install app\" or \"Add to Home screen\".",
+      "done": "Got it"
+    }
   },
   "shell": {
     "collapse": "Collapse menu",
@@ -787,6 +814,7 @@
     "cart": {
       "title": "Order",
       "lines": "Order lines",
+      "emptyTitle": "The cart is empty",
       "empty": "Tap an item to start the order",
       "qty": "Quantity",
       "increase": "Increase",
@@ -889,6 +917,8 @@
       "pick": "Choose a table",
       "none": "No tables are set up yet.",
       "seats": "{{count}} seats",
+      "since": "{{min}} min",
+      "sinceHours": "{{h}} h {{min}} min",
       "free": "Free",
       "occupied": "Occupied",
       "awaiting_payment": "Awaiting payment"
@@ -948,7 +978,7 @@
     },
     "receipt": {
       "print": "Print",
-      "reprint": "Reprint",
+      "reprint": "Print copy",
       "newOrder": "New order",
       "back": "Back",
       "loading": "Loading receipt…",
@@ -961,6 +991,7 @@
       "search": "Search by invoice number",
       "empty": "No sales in this shift yet.",
       "noMatch": "No matching invoice.",
+      "clearSearch": "Clear search",
       "paid": "Paid",
       "refunded": "Refunded",
       "receipt": "Receipt",
@@ -1031,6 +1062,8 @@
       "ready": "Ready"
     },
     "empty": "No tickets",
+    "clearsIn": "Clears in {{min}} min",
+    "clearsWhenPaid": "Clears when paid",
     "start": "Start",
     "markReady": "Ready",
     "served": "Mark served",

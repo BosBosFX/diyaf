@@ -55,7 +55,7 @@ export function MoneyInput({
             setInvalid(parsed === null);
             onChange(parsed);
           }}
-          className={`${controlClass} pe-16 text-start ${shown ? 'border-danger' : 'border-line'}`}
+          className={`${controlClass} pe-16 text-start rtl:text-end ${shown ? 'border-danger' : 'border-line'}`}
           {...describedBy(id, shown, hint)}
         />
         <span

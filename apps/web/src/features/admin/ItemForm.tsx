@@ -143,7 +143,7 @@ export function ItemForm({
       title={t(item ? 'items.edit' : 'items.new')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}>
             {t('common.cancel')}
           </Button>
           <Button type="submit" form="item-form" disabled={busy}>
