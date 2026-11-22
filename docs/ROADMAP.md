@@ -215,7 +215,9 @@ Approved by the user 2026-11-22 (scope only; tasks to be written when the milest
 - [x] M14.6 Review (no critical; 2 major + 5 minor fixed: prod config/env, platform secret required outside dev, tokens rejected after password change (#170), idempotent clear, deleted tenant blocked, VAT excluded from opening balances (#171) + new 1106/2105 accounts (#173, user), deviations logged #166–#172) — `reviewer`
 - [x] M14.7 Checkpoint: approved by the user 2026-11-22; deployed to Railway `demo`
 
-## M15: UX polish 3 (back office) (approved and committed 2026-11-23; not deployed)
+## M15: UX polish 3 (back office) (deployed to Railway `demo` 2026-11-23, `f207df7`)
+
+Deployed to Railway `demo` on 2026-11-23 (web only, commit f207df7).
 Approved by the user 2026-11-22. Spec: `docs/features/backoffice-ux-polish-3.md` (from two `ux-designer` reviews of `/admin/settings` as a sample of the back office). Scope: all P1–P3 findings, plus the user menu, sidebar groups, live receipt preview, section icons and skeletons. Form pages are start-aligned. Web only: no DB/API/sync/money changes. Visual sign-off by the user (no screenshots).
 - [x] M15.0 (done: docs/ux/M15-SPEC.md + DESIGN-SPEC §2–§5.2 amended; no device form exists, so D20 skips it; the station form is NameSortDialog in shared.tsx) Design spec: exact tokens (strong input border, disabled style), sizes, icons, sidebar groups, user menu, save bar, drop zone, section card header, skeletons, receipt preview layout; update docs/ux/DESIGN-SPEC.md (§4, §5.1, §5.3) + file ownership split for M15.1/M15.2 — `ux-designer`
   - Decisions (user, 2026-11-22, after M15.0): a dirty sheet form asks on backdrop/Esc/× but its Cancel button closes without asking; switching branch with a dirty form asks first; the stronger input border and solid disabled style apply app-wide (POS, KDS, platform console too, through the shared components; no POS screen edited).
