@@ -196,3 +196,11 @@ Decisions (user, 2026-11-22): goal is closing the current client. Scope in PRD �
 - [x] M13.5 Guide: branches chapter (AR/EN) → M13.0 — `docs-writer`
 - [x] M13.6 Review (no critical/major; 3 minors fixed by frontend-dev, #154 logged for category hiding) → M13.4 — `reviewer`
 - [x] M13.7 Checkpoint: approved by the user 2026-11-22 (commit + deploy). Full pre-deploy e2e SKIPPED by the user (affected specs had passed in M13.4; offline specs not run). Deployed api + web, demo:reset:railway done (2 branches, next device P01), health OK
+
+## M14: Go-live (planned, not started)
+Approved by the user 2026-11-22 (scope only; tasks to be written when the milestone starts). Start it by sending the prompt in `docs/prompts/M14-go-live.md`.
+1. Tenant management console from day zero (platform super-admin, separate auth; create/list/edit/suspend tenants, owner password reset, usage, audit log) + separate Railway `demo` and `production` environments
+2. Opening balances screen per branch (balanced posting rule in shared)
+3. Backups (tested restore) and monitoring (health alert, readable error logs)
+4. Deactivating a branch blocks its staff logins and device tokens automatically
+- [ ] M14.0 Plan: architect contract + task list (from the prompt) — master
