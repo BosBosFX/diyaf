@@ -9,7 +9,7 @@ export function DemoRibbon({ env }: { env: DeployEnv | undefined }) {
     <div
       data-testid="demo-ribbon"
       role="note"
-      className="bg-sand px-4 py-2 text-center text-base font-bold text-ink"
+      className="bg-sand px-4 py-1 text-center text-sm font-bold text-ink md:py-2 md:text-base"
     >
       {t('platform.demoRibbon')}
     </div>

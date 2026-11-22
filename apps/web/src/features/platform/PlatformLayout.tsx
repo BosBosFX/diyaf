@@ -70,18 +70,18 @@ export function PlatformLayout() {
   };
 
   const link = ({ isActive }: { isActive: boolean }) =>
-    `inline-flex min-h-12 items-center rounded-2xl px-4 text-base font-medium whitespace-nowrap ${
+    `inline-flex min-h-11 items-center rounded-2xl px-4 text-base font-medium whitespace-nowrap md:min-h-12 ${
       isActive ? 'bg-primary text-white' : 'text-ink active:bg-primary-soft'
     }`;
 
   return (
-    <div
-      className="h-dvh overflow-y-auto overscroll-contain bg-ivory text-ink"
-      data-testid="platform-shell"
-    >
-      <DemoRibbon env={admin.deployEnv} />
-      <header className="border-b border-line bg-white">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2">
+    <div className="flex h-dvh flex-col bg-ivory text-ink" data-testid="platform-shell">
+      {/* Fixed top: ribbon + header never scroll; only <main> does (same as the app shell). */}
+      <div className="shrink-0">
+        <DemoRibbon env={admin.deployEnv} />
+      </div>
+      <header className="shrink-0 border-b border-line bg-white">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5 md:gap-y-2 md:py-2">
           <div className="flex items-center gap-2">
             <Logo size={36} />
             <span className="text-lg font-bold text-primary">{t('platform.title')}</span>
@@ -105,13 +105,15 @@ export function PlatformLayout() {
           </nav>
         </div>
       </header>
-      <main className="mx-auto max-w-5xl px-4 py-6">
-        {!online && (
-          <div className="mb-4">
-            <Alert tone="warn">{t('platform.offline')}</Alert>
-          </div>
-        )}
-        <Outlet />
+      <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <div className="mx-auto max-w-5xl px-4 py-4 md:py-6">
+          {!online && (
+            <div className="mb-4">
+              <Alert tone="warn">{t('platform.offline')}</Alert>
+            </div>
+          )}
+          <Outlet />
+        </div>
       </main>
       <Toaster />
     </div>
