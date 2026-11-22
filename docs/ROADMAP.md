@@ -185,7 +185,7 @@ Decision (user, 2026-11-22): on phones, each back-office page's primary "create"
 - [x] M12.1 FAB component + wiring on every back-office page with a primary create action; header button hidden on phones — `frontend-dev`
 - [x] M12.2 (closed in M13.4: m6-layout 12/12, m9-device 31 + 4 switcher tests) Affected e2e (m6-layout, m9-device, plus any spec that clicks these buttons at phone size) → M12.1 — master. SKIPPED by user 2026-11-22: the first run failed 3 logins (e2e DB seeded from the developer .env; fixed in e2e/prepare-db.ts by pinning the demo credentials); the re-run had only reached 2/41 after 10 min when stopped. Before the M12 deploy (user choice): m6-layout:193 (phone 390, AR+EN, every back-office screen + FAB) passed in 4.0 min; the rest of m6-layout + m9-device still to run
 
-## M13: Multi-branch (client demo)
+## M13: Multi-branch (client demo) (deployed to Railway 2026-11-22, `67887e9`)
 Decisions (user, 2026-11-22): goal is closing the current client. Scope in PRD §11: shared menu with per-branch availability (no per-branch prices); branch-scoped access for users with a branch, enforced server-side, owner sees all + consolidated; per-branch name/address/phone/CR on receipts, VAT number stays on the tenant; demo seed gets a 2nd branch with ~2 weeks of history. Tests: unit + affected e2e only.
 - [x] M13.0 Contract (§19, #144–#152; user 2026-11-22: Jeddah manager = admin bound to B02, receipt prints branch CR else company CR, B01 renamed «فرع الرياض»): branch CRUD API + DTOs, per-branch availability table and sync pull filter, branch-scope rule for every back-office route (incl. reports/dashboard/expenses/shifts), owner branch switcher state, receipt header fields, seed plan, ownership split, decision log — `architect`
 - [x] M13.0b Contract amendment (#153): drop the per-branch CR (user 2026-11-22: 2025 Saudi CR law = one CR per business; CR stays on the tenant) → then follow-ups: receipt rule revert (`accounting-zatca-specialist`), Branch CR field removal (`frontend-dev`), guide text (`docs-writer`) — `architect`
@@ -195,4 +195,4 @@ Decisions (user, 2026-11-22): goal is closing the current client. Scope in PRD �
 - [x] M13.4 Tests: branch-isolation API tests (manager of branch A cannot read/write branch B), availability in POS, affected e2e → M13.1–M13.3 — `qa-tester`
 - [x] M13.5 Guide: branches chapter (AR/EN) → M13.0 — `docs-writer`
 - [x] M13.6 Review (no critical/major; 3 minors fixed by frontend-dev, #154 logged for category hiding) → M13.4 — `reviewer`
-- [~] M13.7 Checkpoint: approved by the user 2026-11-22 (commit + deploy); full e2e before the Railway deploy
+- [x] M13.7 Checkpoint: approved by the user 2026-11-22 (commit + deploy). Full pre-deploy e2e SKIPPED by the user (affected specs had passed in M13.4; offline specs not run). Deployed api + web, demo:reset:railway done (2 branches, next device P01), health OK
