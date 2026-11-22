@@ -197,7 +197,7 @@ Decisions (user, 2026-11-22): goal is closing the current client. Scope in PRD �
 - [x] M13.6 Review (no critical/major; 3 minors fixed by frontend-dev, #154 logged for category hiding) → M13.4 — `reviewer`
 - [x] M13.7 Checkpoint: approved by the user 2026-11-22 (commit + deploy). Full pre-deploy e2e SKIPPED by the user (affected specs had passed in M13.4; offline specs not run). Deployed api + web, demo:reset:railway done (2 branches, next device P01), health OK
 
-## M14: Go-live
+## M14: Go-live (deployed to Railway `demo` 2026-11-22, `82e10c6`)
 Approved by the user 2026-11-22 (scope only; tasks to be written when the milestone starts). Start it by sending the prompt in `docs/prompts/M14-go-live.md`.
 1. Tenant management console from day zero (platform super-admin, separate auth; create/list/edit/suspend tenants, owner password reset, usage, audit log) + separate Railway `demo` and `production` environments
 2. Opening balances screen per branch (balanced posting rule in shared)
@@ -210,10 +210,10 @@ Approved by the user 2026-11-22 (scope only; tasks to be written when the milest
 - [x] M14.3a Web: platform console (login, tenants list/detail/create, usage, audit) → M14.0 — `frontend-dev`
 - [x] M14.3b Web: tenant side (blocked screens + gate, forced password change, opening-balances screen, branch deactivation UI) → M14.0 — `frontend-dev`
 - [x] M14.3c Device blocking in sync (403 access codes pause sync, keep outbox/binding, resume on reactivation) → M14.0 — `offline-sync-engineer`
-- [~] M14.4 (repo side done: compose/env, platform:bootstrap scripts, RAILWAY.md §8–§11, docs/PLATFORM.md, UptimeRobot steps; env renamed to `demo` by the user; Railway variables + deploy + bootstrap pending approval) Railway (user 2026-11-22: no `production` env yet, to save quota): rename the current env to `demo` + `DEPLOY_ENV=demo` + platform admin bootstrap, write the steps for creating `production` later, external uptime alert on /api/v1/health (free checker, devops picks; user creates the account), how to read logs; runbook in docs/RAILWAY.md → M14.0r — `devops` + user (login)
+- [x] M14.4 (done; Railway `demo`: platform variables set, api + web deployed, platform admin bootstrapped, demo:reset done, live platform login verified; UptimeRobot account to be created by the user per RAILWAY.md; repo side: compose/env, platform:bootstrap scripts, RAILWAY.md §8–§11, docs/PLATFORM.md, UptimeRobot steps; env renamed to `demo` by the user; Railway variables + deploy + bootstrap pending approval) Railway (user 2026-11-22: no `production` env yet, to save quota): rename the current env to `demo` + `DEPLOY_ENV=demo` + platform admin bootstrap, write the steps for creating `production` later, external uptime alert on /api/v1/health (free checker, devops picks; user creates the account), how to read logs; runbook in docs/RAILWAY.md → M14.0r — `devops` + user (login)
 - [x] M14.5 Guide AR/EN: opening balances, branch deactivation (ch. 11), suspended account → M14.0 — `docs-writer`
 - [x] M14.6 Review (no critical; 2 major + 5 minor fixed: prod config/env, platform secret required outside dev, tokens rejected after password change (#170), idempotent clear, deleted tenant blocked, VAT excluded from opening balances (#171) + new 1106/2105 accounts (#173, user), deviations logged #166–#172) — `reviewer`
-- [~] M14.7 Checkpoint: approved by the user 2026-11-22 (commit + deploy to Railway `demo`)
+- [x] M14.7 Checkpoint: approved by the user 2026-11-22; deployed to Railway `demo`
 
 ## Backlog
 - Railway `production` environment (own Postgres, volume, secrets, no `SEED_*`, platform admin bootstrap) per §20.7 / #164. Deferred by the user 2026-11-22 to save Railway quota; must exist before the first real client's data goes in — `devops` + user
