@@ -11,7 +11,7 @@ import {
   patchVersioned,
   softDeleteOne,
 } from '../../lib/crud';
-import { resolveBranchId } from '../../lib/scope';
+import { assertBranchActive, resolveBranchId } from '../../lib/scope';
 import type { UserAuth } from '../../plugins/auth';
 import { AppError } from '../../plugins/errors';
 
@@ -50,6 +50,7 @@ export async function createArea(db: Db, auth: UserAuth, body: CreateAreaBody) {
   return db.transaction(async (tx) => {
     const changeSeq = await nextChangeSeq(tx, auth.tenantId);
     const branchId = await resolveBranchId(tx, auth, body.branchId);
+    await assertBranchActive(tx, auth.tenantId, branchId);
     const [row] = await tx
       .insert(areas)
       .values({

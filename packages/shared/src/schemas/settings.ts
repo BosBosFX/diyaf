@@ -45,6 +45,7 @@ export const branchDtoSchema = z.object({
   postalCode: z.string().nullable(),
   additionalNo: z.string().nullable(),
   phone: z.string().nullable(),
+  // No branch CR (#153): one CR per business; receipts print TenantDto.crNumber on every branch.
   isActive: z.boolean(),
   version: z.number().int(),
 });
@@ -106,6 +107,7 @@ export const updateBranchSettingsSchema = z.object({
       .regex(/^\d{4}$/, 'Additional number must be 4 digits'),
   ).optional(),
   phone: nullableFormat(phoneSchema).optional(),
+  // No crNumber (#153): the CR is edited in the tenant section only. An unknown key is stripped.
 });
 export type UpdateBranchSettings = z.infer<typeof updateBranchSettingsSchema>;
 

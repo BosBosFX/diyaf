@@ -250,8 +250,9 @@ describe('admin lists', () => {
   it('branch scoping: ?branchId of a branch without orders is empty, a foreign branch is 404', async () => {
     const empty = json(await f.A.get(`/orders?branchId=${f2.tenant.branchId}`));
     expect((empty.items as { id: string }[]).map((o) => o.id)).toEqual([ids.other]);
-    const mine = json(await f.A.get('/orders?limit=200'));
-    expect((mine.items as { id: string }[]).map((o) => o.id)).not.toContain(ids.other);
+    // M13 (#146): a tenant-wide actor without branchId sees every branch.
+    const all = json(await f.A.get('/orders?limit=200'));
+    expect((all.items as { id: string }[]).map((o) => o.id)).toContain(ids.other);
     expect((await f.A.get(`/orders?branchId=${newId()}`)).statusCode).toBe(404);
   });
 

@@ -8,6 +8,7 @@ export type IconName =
   | 'tables'
   | 'staff'
   | 'devices'
+  | 'branches'
   | 'settings'
   | 'more'
   | 'sell'
@@ -42,6 +43,7 @@ const PATHS: Record<IconName, string[]> = {
   tables: ['M4 9h16', 'M6 9v10', 'M18 9v10', 'M3 9l2-4h14l2 4'],
   staff: ['M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M4 21a8 8 0 0 1 16 0'],
   devices: ['M6 3h12v18H6z', 'M11 18h2'],
+  branches: ['M5 21V9l7-5 7 5v12', 'M3 21h18', 'M9 21v-6h6v6'],
   settings: ['M4 8h10', 'M18 8h2', 'M4 16h2', 'M10 16h10', 'M16 6v4', 'M8 14v4'],
   more: [
     'M5 12m-1.4 0a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0 -2.8 0',

@@ -75,6 +75,7 @@ export const branches = pgTable(
     postalCode: text(),
     additionalNo: text(),
     phone: text(),
+    // No CR column (#153): one CR per business covers all branches; CR and VAT number live on the tenant.
     isActive: boolean().notNull().default(true),
   },
   (t) => [

@@ -8,13 +8,16 @@ import { ErrorText } from '../../components/ui/ErrorText';
 import { UnsyncedDataError, assertCanBindDevice } from '../../db/dexie';
 import { useUnsyncedCounts } from '../../db/repos/sales-hooks';
 import { api } from '../../lib/api-client';
+import { useActiveBranches, useBranchScope } from '../../lib/branch-scope';
 import type { DeviceType } from '../../lib/types';
+import { useAuthStore } from '../../stores/auth-store';
+import { Select } from '../../components/ui/Select';
 import { logout } from '../../lib/session';
 import { ResetDeviceCard } from './ResetDeviceCard';
 import { useDeviceStore } from '../../stores/device-store';
 
 export function RegisterDevice() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const registered = useDeviceStore((s) => s.info);
   const register = useDeviceStore((s) => s.register);
@@ -24,6 +27,14 @@ export function RegisterDevice() {
   const [error, setError] = useState<unknown>(null);
   const [doneCode, setDoneCode] = useState<string | null>(null);
   const unsynced = useUnsyncedCounts();
+  const scope = useBranchScope();
+  const branchBound = useAuthStore((s) => s.user?.branchId ?? null) !== null;
+  const active = useActiveBranches();
+  const [chosenBranch, setChosenBranch] = useState('');
+  // Default: the scope branch, else the first by code (= the API default), so one click still works.
+  const branchId =
+    chosenBranch || (scope.kind === 'branch' ? scope.branchId : '') || (active[0]?.id ?? '');
+  const showBranch = !branchBound && active.length > 1;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -32,7 +43,11 @@ export function RegisterDevice() {
     try {
       // Refuse before creating the server device if local sales would be orphaned.
       await assertCanBindDevice();
-      const res = await api.registerDevice({ name: name.trim(), type });
+      const res = await api.registerDevice({
+        name: name.trim(),
+        type,
+        ...(showBranch && branchId ? { branchId } : {}),
+      });
       await register(
         res.deviceToken,
         { id: res.device.id, code: res.device.code, name: res.device.name, type: res.device.type },
@@ -144,6 +159,21 @@ export function RegisterDevice() {
             ))}
           </div>
         </fieldset>
+        {showBranch && (
+          <Select
+            id="device-branch"
+            label={t('device.branch')}
+            hint={t('device.branchHint')}
+            value={branchId}
+            onChange={(e) => setChosenBranch(e.target.value)}
+          >
+            {active.map((b) => (
+              <option key={b.id} value={b.id}>
+                {i18n.language === 'ar' ? b.nameAr : b.nameEn}
+              </option>
+            ))}
+          </Select>
+        )}
         {error instanceof UnsyncedDataError ? (
           <p role="alert" className="rounded-xl bg-danger/10 px-4 py-3 text-base text-danger">
             {t('sync.unsyncedBlocksRegister')}

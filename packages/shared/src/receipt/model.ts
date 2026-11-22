@@ -72,6 +72,10 @@ export type ReceiptModel = {
     nameEn: string;
     /** invoice.sellerVatNumber (the snapshot, not the current tenant value). */
     vatNumber: string;
+    /**
+     * #153 (supersedes the CR part of #148): the tenant's CR (trimmed; blank → null), the same on
+     * every branch. Printed under the RECEIPT_LABELS.crNumber label. Not part of the QR or the hash.
+     */
     crNumber: string | null;
     logoUrl: string | null;
     branchNameAr: string;
@@ -124,6 +128,11 @@ export type ReceiptInput = {
     | 'receiptFooterEn'
     | 'timezone'
   >;
+  /**
+   * The device's branch (Dexie `branches`): name, address and phone only. No CR (#153): the CR is
+   * the tenant's. A Dexie row pulled during M13 development may still carry a stray `crNumber`; it
+   * is ignored.
+   */
   branch: Pick<
     BranchDto,
     'nameAr' | 'nameEn' | 'street' | 'buildingNo' | 'district' | 'city' | 'postalCode' | 'phone'
@@ -195,7 +204,8 @@ export function buildReceiptModel(input: ReceiptInput): ReceiptModel {
       nameAr: invoice.sellerName,
       nameEn: tenant.nameEn,
       vatNumber: invoice.sellerVatNumber,
-      crNumber: tenant.crNumber,
+      // #153: one CR per business (tenant), printed on every branch's receipt.
+      crNumber: trimmedOrNull(tenant.crNumber),
       logoUrl: tenant.logoUrl,
       branchNameAr: input.branch.nameAr,
       branchNameEn: input.branch.nameEn,
@@ -250,6 +260,12 @@ export function buildReceiptModel(input: ReceiptInput): ReceiptModel {
     qrPayload: invoice.qrBase64,
     footer: { ar: tenant.receiptFooterAr, en: tenant.receiptFooterEn },
   };
+}
+
+/** #153: the tenant CR, trimmed; blank or missing → null. Never part of the QR or the hash. */
+function trimmedOrNull(v: string | null | undefined): string | null {
+  const t = (v ?? '').trim();
+  return t === '' ? null : t;
 }
 
 function amount(h: Halalas): ReceiptAmount {

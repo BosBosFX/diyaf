@@ -667,6 +667,74 @@ const AREAS = [
   },
 ] as const;
 
+/** M13 (#151): the Jeddah branch's own floor. */
+export const AREAS_BRANCH2 = [
+  {
+    ar: 'الصالة',
+    en: 'Main Hall',
+    tables: [
+      ['J1', 4],
+      ['J2', 4],
+      ['J3', 4],
+      ['J4', 4],
+      ['J5', 4],
+      ['J6', 4],
+    ],
+  },
+  {
+    ar: 'قسم العائلات',
+    en: 'Family Section',
+    tables: [
+      ['J7', 6],
+      ['J8', 6],
+      ['J9', 6],
+      ['J10', 6],
+    ],
+  },
+] as const;
+
+/** Seeds one branch's areas and tables (idempotent, like the main branch's floor). */
+export async function seedBranchFloor(
+  tx: Tx,
+  tenantId: string,
+  branchId: string,
+  changeSeq: number,
+  floor: readonly {
+    ar: string;
+    en: string;
+    tables: readonly (readonly [string, number])[];
+  }[],
+): Promise<Record<string, number>> {
+  const ctx: Ctx = { tx, tenantId, changeSeq, counts: {} };
+  await seedFloor(ctx, branchId, floor);
+  return ctx.counts;
+}
+
+async function seedFloor(
+  ctx: Ctx,
+  branchId: string,
+  floor: readonly { ar: string; en: string; tables: readonly (readonly [string, number])[] }[],
+) {
+  for (const [i, a] of floor.entries()) {
+    const areaId = await upsert(
+      ctx,
+      areas,
+      and(eq(areas.branchId, branchId), eq(areas.nameEn, a.en)) as SQL,
+      { branchId, nameAr: a.ar, nameEn: a.en, sortOrder: i * 10 },
+      'areas',
+    );
+    for (const [j, [name, capacity]] of a.tables.entries()) {
+      await upsert(
+        ctx,
+        tables,
+        and(eq(tables.branchId, branchId), eq(tables.name, name)) as SQL,
+        { branchId, areaId, name, capacity, sortOrder: j * 10, isActive: true },
+        'tables',
+      );
+    }
+  }
+}
+
 // --------------------------------------------------------------------------------------------
 // Seeding
 // --------------------------------------------------------------------------------------------
@@ -853,24 +921,7 @@ export async function seedDemoMenu(
   }
 
   // Floor
-  for (const [i, a] of AREAS.entries()) {
-    const areaId = await upsert(
-      ctx,
-      areas,
-      and(eq(areas.branchId, branchId), eq(areas.nameEn, a.en)) as SQL,
-      { branchId, nameAr: a.ar, nameEn: a.en, sortOrder: i * 10 },
-      'areas',
-    );
-    for (const [j, [name, capacity]] of a.tables.entries()) {
-      await upsert(
-        ctx,
-        tables,
-        and(eq(tables.branchId, branchId), eq(tables.name, name)) as SQL,
-        { branchId, areaId, name, capacity, sortOrder: j * 10, isActive: true },
-        'tables',
-      );
-    }
-  }
+  await seedFloor(ctx, branchId, AREAS);
 
   const summary = Object.entries(ctx.counts)
     .map(([k, v]) => `${k}${v}`)

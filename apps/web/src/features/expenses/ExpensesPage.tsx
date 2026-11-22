@@ -15,9 +15,14 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { Select } from '../../components/ui/Select';
 import { Table, Td, Th, Tr } from '../../components/ui/Table';
 import { useBreakpoint } from '../../lib/breakpoints';
+import {
+  listBranchParam,
+  useBranchScope,
+  useBranches,
+  useShowBranchColumn,
+} from '../../lib/branch-scope';
 import { errorMessage } from '../../lib/errors';
 import { LoadState, DeleteDialog, useDeleteFlow } from '../admin/shared';
-import { BranchSelect, effectiveBranch } from '../reports/BranchSelect';
 import { defaultRange, rangeError } from '../reports/dates';
 import { useReportsMeta } from '../reports/data';
 import { ExpenseForm } from './ExpenseForm';
@@ -33,7 +38,9 @@ export function ExpensesPage() {
   const defaults = meta.data ? defaultRange(meta.data.today) : { from: '', to: '' };
   const from = params.get('from') ?? defaults.from;
   const to = params.get('to') ?? defaults.to;
-  const branch = params.get('branchId') ?? '';
+  const scope = useBranchScope();
+  const showBranch = useShowBranchColumn();
+  const branches = useBranches();
   const accountId = params.get('accountId') ?? '';
   const paidFrom = params.get('paidFrom') ?? '';
   const setRange = (r: { from: string; to: string }) =>
@@ -63,7 +70,7 @@ export function ExpensesPage() {
     {
       from: from || undefined,
       to: to || undefined,
-      branchId: meta.data ? effectiveBranch(meta.data, branch) : undefined,
+      branchId: listBranchParam(scope),
       accountId: accountId || undefined,
       paidFrom: paidFrom || undefined,
     },
@@ -72,11 +79,13 @@ export function ExpensesPage() {
   const del = useDeleteFlow<ExpenseDto>(useDeleteExpense(), 'expenses.deleted');
   const name = (x: { nameAr: string; nameEn: string }) =>
     i18n.language === 'ar' ? x.nameAr : x.nameEn;
+  const branchName = (id: string) => {
+    const b = branches.data?.find((x) => x.id === id);
+    return b ? name(b) : '—';
+  };
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
   const summary = q.data?.pages[0]?.summary;
-  const filtered = Boolean(
-    params.get('from') || params.get('to') || accountId || paidFrom || branch,
-  );
+  const filtered = Boolean(params.get('from') || params.get('to') || accountId || paidFrom);
 
   return (
     <div>
@@ -129,14 +138,6 @@ export function ExpensesPage() {
               </option>
             ))}
           </Select>
-          {meta.data && (
-            <BranchSelect
-              id="exp-f-branch"
-              meta={meta.data}
-              value={branch}
-              onChange={(v) => set('branchId', v)}
-            />
-          )}
         </div>
       </div>
 
@@ -203,6 +204,7 @@ export function ExpensesPage() {
                   subtitle={
                     <>
                       <DateTime date={e.expenseDate} kind="date" /> · {name(e.account)}
+                      {showBranch && ` · ${branchName(e.branchId)}`}
                       {(e.supplierName || e.reference) &&
                         ` · ${[e.supplierName, e.reference].filter(Boolean).join(' · ')}`}
                     </>
@@ -239,6 +241,7 @@ export function ExpensesPage() {
                 <tr>
                   <Th>{t('expenses.date')}</Th>
                   <Th>{t('expenses.category')}</Th>
+                  {showBranch && <Th>{t('expenses.branch')}</Th>}
                   <Th>{t('expenses.description')}</Th>
                   <Th>{t('expenses.paidFrom')}</Th>
                   <Th align="end">{t('expenses.vat')}</Th>
@@ -255,6 +258,7 @@ export function ExpensesPage() {
                       <DateTime date={e.expenseDate} kind="date" />
                     </Td>
                     <Td>{name(e.account)}</Td>
+                    {showBranch && <Td>{branchName(e.branchId)}</Td>}
                     <Td>
                       <div>{e.description}</div>
                       {(e.supplierName || e.reference) && (

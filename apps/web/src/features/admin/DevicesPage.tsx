@@ -12,6 +12,7 @@ import { DateTime } from '../../components/ui/DateTime';
 import { useBreakpoint } from '../../lib/breakpoints';
 import { formatDateTimeText } from '../../lib/format';
 import { isDemoHistoryDeviceCode } from '@diyaf/shared';
+import { useBranches, useShowBranchColumn } from '../../lib/branch-scope';
 import { errorMessage } from '../../lib/errors';
 import type { DeviceAdminDto } from '../../lib/types';
 import { toast } from '../../stores/toast-store';
@@ -56,6 +57,12 @@ export function DevicesPage() {
   const q = useDevices();
   const stations = useStations();
   const revoke = useRevokeDevice();
+  const showBranch = useShowBranchColumn();
+  const branches = useBranches();
+  const branchName = (id: string) => {
+    const b = branches.data?.find((x) => x.id === id);
+    return b ? nameOf(b) : '—';
+  };
   const [target, setTarget] = useState<DeviceAdminDto | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -112,7 +119,8 @@ export function DevicesPage() {
                   <bdi dir="ltr" className="font-bold text-primary">
                     {d.code}
                   </bdi>{' '}
-                  · {stationName(d.stationId)} ·{' '}
+                  · {showBranch && <>{branchName(d.branchId)} · </>}
+                  {stationName(d.stationId)} ·{' '}
                   {d.lastSeenAt ? <DateTime iso={d.lastSeenAt} /> : t('devices.never')}
                 </>
               }
@@ -152,6 +160,7 @@ export function DevicesPage() {
               <Th>{t('devices.code')}</Th>
               <Th>{t('fields.name')}</Th>
               <Th>{t('devices.type')}</Th>
+              {showBranch && <Th>{t('devices.branch')}</Th>}
               <Th>{t('devices.station')}</Th>
               <Th>{t('devices.lastSeen')}</Th>
               <Th>{t('devices.status')}</Th>
@@ -172,6 +181,7 @@ export function DevicesPage() {
                 <Td>
                   <Badge tone="sand">{t(`device.${d.type}`)}</Badge>
                 </Td>
+                {showBranch && <Td>{branchName(d.branchId)}</Td>}
                 <Td>{stationName(d.stationId)}</Td>
                 <Td className="text-sm text-ink-soft">
                   {d.lastSeenAt ? <DateTime iso={d.lastSeenAt} /> : t('devices.never')}

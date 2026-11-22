@@ -3,6 +3,7 @@ import {
   createDeviceBodySchema,
   createDeviceResponseSchema,
   deviceAdminDtoSchema,
+  branchFilterQuerySchema,
   deviceMeResponseSchema,
   deviceStaffResponseSchema,
   listSchema,
@@ -35,9 +36,14 @@ const devicesRoutes: FastifyPluginAsyncZod = async (app) => {
     '/devices',
     {
       preHandler: app.requireRole(...backOffice),
-      schema: { response: { 200: listSchema(deviceAdminDtoSchema) } },
+      schema: {
+        querystring: branchFilterQuerySchema,
+        response: { 200: listSchema(deviceAdminDtoSchema) },
+      },
     },
-    async (request) => ({ items: await listDevices(app.db, userAuth(request)) }),
+    async (request) => ({
+      items: await listDevices(app.db, userAuth(request), request.query.branchId),
+    }),
   );
 
   app.post(

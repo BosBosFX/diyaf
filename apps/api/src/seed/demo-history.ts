@@ -9,6 +9,7 @@ import {
   invoices,
   itemModifierGroups,
   items,
+  menuAvailability,
   modifierGroups,
   modifiers,
   orderLines,
@@ -24,7 +25,11 @@ import type { OpOutcome, PushCtx } from '../routes/sync/push-support';
 import { sha256Hex } from '../lib/tokens';
 import { randomBytes } from 'node:crypto';
 import { toTableDto } from '../routes/tables/service';
-import { buildDemoHistory, DEMO_HISTORY_DEVICE_CODE } from './demo-history-plan';
+import {
+  buildDemoHistory,
+  DEMO_HISTORY_DEVICE_CODE,
+  type DemoHistoryDeviceCode,
+} from './demo-history-plan';
 
 export interface DemoHistoryResult {
   days: number;
@@ -67,27 +72,39 @@ async function applyOp(tx: Tx, ctx: PushCtx, raw: SyncOp): Promise<void> {
     );
 }
 
+/** Per-branch knobs of the history (M13, #151); omitted = the Riyadh/H01 defaults. */
+export interface DemoHistoryOptions {
+  deviceCode?: DemoHistoryDeviceCode;
+  deviceName?: string;
+  days?: number;
+  prngSeed?: number;
+  volumeBp?: number;
+}
+
 /**
- * M6 X5 (decision #134, §15.6): three weeks of past sales through the REAL push handlers, on a
- * seed-only revoked POS device H01. Runs only on a tenant with no H01 device and no invoices
- * (fresh DB or demo:reset). Returns null when skipped. Throws (rolling back the seed) on any
- * non-applied outcome or warning.
+ * M6 X5 (decision #134, §15.6; per branch since M13): past sales through the REAL push handlers, on
+ * a seed-only revoked POS device (H01 for the first branch, H02 for the second). Runs only when
+ * the tenant has no device with that code and the branch has no invoices (fresh DB or demo:reset).
+ * Cashiers and the approver come from the branch's own staff; only items sellable in the branch
+ * (no availability override) are sold. Returns null when skipped. Throws (rolling back the seed)
+ * on any non-applied outcome or warning.
  */
 export async function seedDemoHistory(
   tx: Tx,
-  o: { tenantId: string; branchId: string; today: string },
+  o: { tenantId: string; branchId: string; today: string } & DemoHistoryOptions,
 ): Promise<DemoHistoryResult | null> {
   const { tenantId, branchId, today } = o;
-  const [h01] = await tx
+  const deviceCode = o.deviceCode ?? DEMO_HISTORY_DEVICE_CODE;
+  const [h0x] = await tx
     .select({ id: devices.id })
     .from(devices)
-    .where(and(eq(devices.tenantId, tenantId), eq(devices.code, DEMO_HISTORY_DEVICE_CODE)))
+    .where(and(eq(devices.tenantId, tenantId), eq(devices.code, deviceCode)))
     .limit(1);
-  if (h01) return null;
+  if (h0x) return null;
   const [anyInv] = await tx
     .select({ n: sql<number>`count(*)`.mapWith(Number) })
     .from(invoices)
-    .where(eq(invoices.tenantId, tenantId));
+    .where(and(eq(invoices.tenantId, tenantId), eq(invoices.branchId, branchId)));
   if ((anyInv?.n ?? 0) > 0) return null;
 
   const [tenant] = await tx.select().from(tenants).where(eq(tenants.id, tenantId)).limit(1);
@@ -101,17 +118,42 @@ export async function seedDemoHistory(
   const staff = await tx
     .select({ id: users.id, role: users.role, nameAr: users.nameAr, nameEn: users.nameEn })
     .from(users)
-    .where(and(eq(users.tenantId, tenantId), isNull(users.deletedAt), eq(users.isActive, true)))
+    .where(
+      and(
+        eq(users.tenantId, tenantId),
+        eq(users.branchId, branchId),
+        isNull(users.deletedAt),
+        eq(users.isActive, true),
+      ),
+    )
     .orderBy(asc(users.createdAt), asc(users.id));
-  const managerId = staff.find((u) => u.role === 'manager')?.id;
+  const managerId = (
+    staff.find((u) => u.role === 'manager') ?? staff.find((u) => u.role === 'admin')
+  )?.id;
   const cashierIds = staff.filter((u) => u.role === 'cashier').map((u) => u.id);
   if (!managerId || cashierIds.length === 0) throw new Error('demo history: staff missing');
 
-  const itemRows = await tx
-    .select()
-    .from(items)
-    .where(and(eq(items.tenantId, tenantId), isNull(items.deletedAt), eq(items.isActive, true)))
-    .orderBy(asc(items.sortOrder), asc(items.id));
+  // Menu availability of this branch: sell only what the branch can sell (#151).
+  const offRows = await tx
+    .select({ itemId: menuAvailability.itemId, categoryId: menuAvailability.categoryId })
+    .from(menuAvailability)
+    .where(
+      and(
+        eq(menuAvailability.tenantId, tenantId),
+        eq(menuAvailability.branchId, branchId),
+        isNull(menuAvailability.deletedAt),
+        eq(menuAvailability.isAvailable, false),
+      ),
+    );
+  const offItems = new Set(offRows.flatMap((r) => (r.itemId ? [r.itemId] : [])));
+  const offCategories = new Set(offRows.flatMap((r) => (r.categoryId ? [r.categoryId] : [])));
+  const itemRows = (
+    await tx
+      .select()
+      .from(items)
+      .where(and(eq(items.tenantId, tenantId), isNull(items.deletedAt), eq(items.isActive, true)))
+      .orderBy(asc(items.sortOrder), asc(items.id))
+  ).filter((i) => !offItems.has(i.id) && !offCategories.has(i.categoryId));
   const groupRows = await tx
     .select()
     .from(modifierGroups)
@@ -139,7 +181,7 @@ export async function seedDemoHistory(
     )
     .orderBy(asc(tables.sortOrder), asc(tables.id));
 
-  // Seed-only device H01 (same shape as POST /devices; token never shown).
+  // Seed-only device H0x (same shape as POST /devices; token never shown).
   const deviceId = newId();
   const changeSeq = await nextChangeSeq(tx, tenantId);
   await tx.insert(devices).values({
@@ -147,8 +189,8 @@ export async function seedDemoHistory(
     tenantId,
     changeSeq,
     branchId,
-    code: DEMO_HISTORY_DEVICE_CODE,
-    name: 'سجل المبيعات التجريبي',
+    code: deviceCode,
+    name: o.deviceName ?? 'سجل المبيعات التجريبي',
     type: 'pos',
     tokenHash: sha256Hex(randomBytes(32).toString('hex')),
     tokenIssuedAt: new Date(),
@@ -171,7 +213,10 @@ export async function seedDemoHistory(
       discountApprovalBp: tenant.discountApprovalBp,
     },
     branch: { id: branchId },
-    device: { id: deviceId, code: DEMO_HISTORY_DEVICE_CODE },
+    device: { id: deviceId, code: deviceCode },
+    ...(o.days === undefined ? {} : { days: o.days }),
+    ...(o.prngSeed === undefined ? {} : { prngSeed: o.prngSeed }),
+    ...(o.volumeBp === undefined ? {} : { volumeBp: o.volumeBp }),
     cashierIds,
     managerId,
     userNames: new Map(staff.map((u) => [u.id, { nameAr: u.nameAr, nameEn: u.nameEn }])),
@@ -216,7 +261,7 @@ export async function seedDemoHistory(
   if (!counter || counter.lastCounter !== plan.lastCounter || counter.lastHash !== plan.lastHash)
     throw new Error('demo history: invoice chain head differs from the plan');
 
-  // Revoke H01 (it only exists to own the history).
+  // Revoke the history device (it only exists to own the history).
   const revokeSeq = await nextChangeSeq(tx, tenantId);
   await tx
     .update(devices)

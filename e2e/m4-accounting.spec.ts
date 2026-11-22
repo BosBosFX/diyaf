@@ -211,8 +211,21 @@ test('owner: dashboard, VAT return, trial balance (balanced), P&L, expense with 
   const tbEnd = await api<TrialBalance>(request, token, `/reports/trial-balance?${range}`);
   expect(tbEnd.balanced).toBe(true);
 
-  // ── English: LTR, no raw keys, no overflow on the trial balance ──
+  // ── M13: consolidated books include Jeddah; the branch pick lives only in the header switcher ──
+  const bAll = await api<TrialBalance>(request, token, `/reports/trial-balance?${range}`);
+  const bRy = await api<{ items: { id: string; code: string }[] }>(request, token, '/branches');
+  expect(bRy.items.map((b) => b.code)).toEqual(['B01', 'B02']);
+  const perBranch = await Promise.all(
+    bRy.items.map((b) =>
+      api<TrialBalance>(request, token, `/reports/trial-balance?${range}&branchId=${b.id}`),
+    ),
+  );
+  expect(perBranch.every((t) => t.balanced)).toBe(true);
+  expect(bAll.totals.debit).toBe(perBranch.reduce((s, t) => s + t.totals.debit, 0));
   await page.goto(`/admin/reports/trial-balance?${range}`);
+  await expect(page.getByRole('combobox', { name: 'الفرع' })).toHaveCount(1); // header switcher only
+
+  // ── English: LTR, no raw keys, no overflow on the trial balance ──
   await page.getByRole('button', { name: 'اللغة' }).click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
   await expect(page.getByRole('heading', { name: 'Trial balance' })).toBeVisible();

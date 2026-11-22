@@ -14,6 +14,7 @@ import { errorMessage, serverFieldErrors } from '../../lib/errors';
 import { fieldErrors } from '../../lib/validation';
 import type { CategoryDto } from '../../lib/types';
 import { toast } from '../../stores/toast-store';
+import { AvailabilityToggle, PickBranchHint, useMenuAccess } from './availability';
 import { adminKeys, useCategories, useCategoryWrites } from './data';
 import {
   DeleteDialog,
@@ -45,6 +46,8 @@ export function CategoriesPanel() {
   const otherOf = useOtherName();
   const q = useCategories();
   const writes = useCategoryWrites();
+  const access = useMenuAccess();
+  const ro = access.readOnly;
   const [editing, setEditing] = useState<CategoryDto | 'new' | null>(null);
   const del = useDeleteFlow<CategoryDto>(writes.remove, 'categories.deleted');
 
@@ -58,19 +61,31 @@ export function CategoriesPanel() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex justify-end max-md:contents">
-        <PrimaryAction
-          label={t('categories.new')}
-          onClick={() => setEditing('new')}
-          hideOnPhone={q.data?.length === 0}
-        />
-      </div>
+      {!ro && (
+        <div className="flex justify-end max-md:contents">
+          <PrimaryAction
+            label={t('categories.new')}
+            onClick={() => setEditing('new')}
+            hideOnPhone={q.data?.length === 0}
+          />
+        </div>
+      )}
+      <PickBranchHint access={access} />
+      {ro && (
+        <p className="rounded-2xl bg-sand-soft px-4 py-3 text-base text-ink">
+          {t('menu.readOnlyHint')}
+        </p>
+      )}
       <LoadState isPending={q.isPending} error={q.error} onRetry={() => void q.refetch()} />
       {q.data && q.data.length === 0 && (
         <EmptyState
           title={t('categories.emptyTitle')}
           body={t('categories.emptyBody')}
-          action={<Button onClick={() => setEditing('new')}>{t('categories.new')}</Button>}
+          action={
+            ro ? undefined : (
+              <Button onClick={() => setEditing('new')}>{t('categories.new')}</Button>
+            )
+          }
         />
       )}
       {q.data && q.data.length > 0 && (
@@ -81,6 +96,9 @@ export function CategoriesPanel() {
               <Th>{t('categories.color')}</Th>
               <Th>{t('fields.sortOrder')}</Th>
               <Th>{t('common.active')}</Th>
+              {access.showToggles && (
+                <Th>{t('availability.column', { branch: access.branchName })}</Th>
+              )}
               <Th>
                 <span className="sr-only">{t('common.actions')}</span>
               </Th>
@@ -122,23 +140,31 @@ export function CategoriesPanel() {
                     hideLabel
                     label={`${t('common.active')}: ${nameOf(c)}`}
                     checked={c.isActive}
+                    disabled={ro}
                     onChange={(v) => void toggle(c, v)}
                   />
                 </Td>
+                {access.showToggles && (
+                  <Td>
+                    <AvailabilityToggle hideLabel access={access} categoryId={c.id} />
+                  </Td>
+                )}
                 <Td>
-                  <RowActions
-                    onEdit={() => setEditing(c)}
-                    onDelete={() => del.ask(c)}
-                    editLabel={`${t('common.edit')}: ${nameOf(c)}`}
-                    deleteLabel={`${t('common.delete')}: ${nameOf(c)}`}
-                  />
+                  {!ro && (
+                    <RowActions
+                      onEdit={() => setEditing(c)}
+                      onDelete={() => del.ask(c)}
+                      editLabel={`${t('common.edit')}: ${nameOf(c)}`}
+                      deleteLabel={`${t('common.delete')}: ${nameOf(c)}`}
+                    />
+                  )}
                 </Td>
               </Tr>
             ))}
           </tbody>
         </Table>
       )}
-      {editing && (
+      {!ro && editing && (
         <CategoryForm
           key={editing === 'new' ? 'new' : editing.id}
           category={editing === 'new' ? undefined : editing}

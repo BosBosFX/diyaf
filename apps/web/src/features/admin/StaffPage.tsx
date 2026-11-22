@@ -18,6 +18,13 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { Select } from '../../components/ui/Select';
 import { Switch } from '../../components/ui/Switch';
 import { Table, Td, Th, Tr } from '../../components/ui/Table';
+import {
+  useActiveBranches,
+  useBranchScope,
+  useBranches,
+  useIsTenantWide,
+  useShowBranchColumn,
+} from '../../lib/branch-scope';
 import { errorMessage, serverFieldErrors } from '../../lib/errors';
 import { ListCard, ListCards } from '../../components/ui/ListCard';
 import { DateTime } from '../../components/ui/DateTime';
@@ -54,6 +61,13 @@ export function StaffPage() {
   const me = useAuthStore((s) => s.user);
   const q = useStaff();
   const writes = useStaffWrites();
+  const showBranch = useShowBranchColumn();
+  const branches = useBranches();
+  const branchLabel = (id: string | null) => {
+    if (id === null) return t('branchScope.all');
+    const b = branches.data?.find((x) => x.id === id);
+    return b ? nameOf(b) : '—';
+  };
   const [editing, setEditing] = useState<StaffAdminDto | 'new' | null>(null);
   const del = useDeleteFlow<StaffAdminDto>(writes.remove, 'staff.deleted');
 
@@ -112,6 +126,7 @@ export function StaffPage() {
                 badges={
                   <>
                     <Badge tone={ROLE_TONE[u.role]}>{t(`roles.${u.role}`)}</Badge>
+                    {showBranch && <Badge tone="sand">{branchLabel(u.branchId)}</Badge>}
                     {u.hasPassword && <Badge>{t('staff.password')}</Badge>}
                     {u.hasPin && <Badge>{t('staff.pin')}</Badge>}
                   </>
@@ -147,6 +162,7 @@ export function StaffPage() {
             <tr>
               <Th>{t('fields.name')}</Th>
               <Th>{t('staff.role')}</Th>
+              {showBranch && <Th>{t('staff.branch')}</Th>}
               <Th>{t('staff.signIn')}</Th>
               <Th>{t('staff.lastLogin')}</Th>
               <Th>{t('common.active')}</Th>
@@ -174,6 +190,7 @@ export function StaffPage() {
                   <Td>
                     <Badge tone={ROLE_TONE[u.role]}>{t(`roles.${u.role}`)}</Badge>
                   </Td>
+                  {showBranch && <Td>{branchLabel(u.branchId)}</Td>}
                   <Td>
                     <div className="flex flex-wrap gap-1">
                       {u.hasPassword && <Badge>{t('staff.password')}</Badge>}
@@ -230,7 +247,15 @@ function StaffForm({ user, onClose }: { user?: StaffAdminDto; onClose: () => voi
   const me = useAuthStore((s) => s.user);
   const writes = useStaffWrites();
   const self = !!user && user.id === me?.id;
+  const scope = useBranchScope();
+  const allBranches = useBranches().data ?? [];
+  const activeBranches = useActiveBranches();
+  const tenantWide = useIsTenantWide();
+  const nameOf = useName();
 
+  const [branchId, setBranchId] = useState(
+    user ? (user.branchId ?? '') : scope.kind === 'all' ? '' : scope.branchId,
+  );
   const [nameAr, setNameAr] = useState(user?.nameAr ?? '');
   const [nameEn, setNameEn] = useState(user?.nameEn ?? '');
   const [role, setRole] = useState<Role>(user?.role ?? 'cashier');
@@ -250,6 +275,15 @@ function StaffForm({ user, onClose }: { user?: StaffAdminDto; onClose: () => voi
     (r) => me?.role === 'owner' || !isPrivileged(r) || r === user?.role,
   );
 
+  // Tenant-wide actors with 2+ branches choose where the user works; an owner is always tenant-wide.
+  const showBranchSelect = tenantWide && activeBranches.length >= 2 && role !== 'owner';
+  const effectiveBranch =
+    role === 'owner' ? null : showBranchSelect ? branchId || null : (user?.branchId ?? null);
+  const branchOptions = [
+    ...activeBranches,
+    ...allBranches.filter((b) => !b.isActive && b.id === user?.branchId),
+  ];
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setSaveError(null);
@@ -257,7 +291,7 @@ function StaffForm({ user, onClose }: { user?: StaffAdminDto; onClose: () => voi
     const passV = showLogin ? password : '';
     const merged = staffRuleIssues({
       role,
-      branchId: role === 'owner' ? null : (user?.branchId ?? null),
+      branchId: effectiveBranch,
       hasEmail: emailV !== '',
       hasPassword: passV !== '' || (showLogin && emailV !== '' && !!user?.hasPassword),
       hasPin: pin !== '' || (!!user?.hasPin && !removePin),
@@ -272,6 +306,8 @@ function StaffForm({ user, onClose }: { user?: StaffAdminDto; onClose: () => voi
         if (nameEn !== user.nameEn) body.nameEn = nameEn;
         if (!self && role !== user.role) body.role = role;
         if (!self && isActive !== user.isActive) body.isActive = isActive;
+        if (!self && effectiveBranch !== user.branchId && (showBranchSelect || role === 'owner'))
+          body.branchId = effectiveBranch;
         // A role that forbids login is cleared by the server itself; don't send email/password with it.
         if (showLogin) {
           if (emailV !== (user.email ?? '')) body.email = emailV === '' ? null : emailV;
@@ -295,6 +331,7 @@ function StaffForm({ user, onClose }: { user?: StaffAdminDto; onClose: () => voi
           password: passV || undefined,
           pin: pin || undefined,
           isActive,
+          ...(showBranchSelect ? { branchId: branchId || null } : {}),
         });
         if (!p.success) {
           setErrors(fieldErrors(t, p.error.issues));
@@ -370,6 +407,25 @@ function StaffForm({ user, onClose }: { user?: StaffAdminDto; onClose: () => voi
           ))}
         </Select>
 
+        {showBranchSelect && (
+          <Select
+            id="u-branch"
+            label={t('staff.branch')}
+            hint={t('staff.branchHint')}
+            value={branchId}
+            disabled={self}
+            error={errors.branchId}
+            onChange={(e) => setBranchId(e.target.value)}
+          >
+            <option value="">{t('branchScope.all')}</option>
+            {branchOptions.map((b) => (
+              <option key={b.id} value={b.id}>
+                {nameOf(b)}
+              </option>
+            ))}
+          </Select>
+        )}
+
         {showLogin && (
           <div className="flex flex-col gap-4 rounded-2xl border border-line bg-white p-4">
             <p className="text-sm text-ink-soft">
@@ -422,7 +478,9 @@ function StaffForm({ user, onClose }: { user?: StaffAdminDto; onClose: () => voi
             <Switch checked={removePin} onChange={setRemovePin} label={t('staff.removePin')} />
           )}
         </div>
-        {errors.branchId && <p className="text-sm text-danger">{errors.branchId}</p>}
+        {!showBranchSelect && errors.branchId && (
+          <p className="text-sm text-danger">{errors.branchId}</p>
+        )}
 
         <Switch
           checked={isActive}

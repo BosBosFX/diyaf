@@ -398,7 +398,6 @@ function trialBalance(r: TrialBalanceReport, { t, lang, linkJournal }: ModelCtx)
                   from: r.header.from,
                   to: r.header.to,
                   accountId: a.accountId,
-                  ...(r.header.branchId ? { branchId: r.header.branchId } : {}),
                 }).toString()}`
               : undefined,
           },

@@ -16,13 +16,12 @@ import {
   type PaymentDto,
 } from './sales';
 import {
-  categoryDtoSchema,
-  itemDtoSchema,
   itemModifierGroupDtoSchema,
   modifierDtoSchema,
   modifierGroupDtoSchema,
   stationDtoSchema,
 } from './catalog';
+import { pullCategoryDtoSchema, pullItemDtoSchema } from './branches';
 import { deviceDtoSchema } from './devices';
 import { areaDtoSchema, tableDtoSchema } from './floor';
 import { branchDtoSchema, tenantDtoSchema } from './settings';
@@ -65,8 +64,10 @@ export const pullEntitiesSchema = z.object({
   /** branchId null or = device branch. Clients show PIN tiles for isActive && pinHash !== null. */
   users: z.array(staffDtoSchema),
   stations: z.array(stationDtoSchema),
-  categories: z.array(categoryDtoSchema),
-  items: z.array(itemDtoSchema),
+  /** M13 (#147): + `availableInBranch` for the device's branch (see pullCategoryDtoSchema). */
+  categories: z.array(pullCategoryDtoSchema),
+  /** M13 (#147): + `availableInBranch` for the device's branch (see pullItemDtoSchema). */
+  items: z.array(pullItemDtoSchema),
   modifierGroups: z.array(modifierGroupDtoSchema),
   modifiers: z.array(modifierDtoSchema),
   itemModifierGroups: z.array(itemModifierGroupDtoSchema),

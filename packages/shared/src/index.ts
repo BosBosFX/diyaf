@@ -10,3 +10,4 @@ export * from './zatca';
 export * from './receipt';
 export * from './posting';
 export * from './reports';
+export * from './menu/availability';

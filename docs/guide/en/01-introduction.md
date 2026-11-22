@@ -79,8 +79,9 @@ Each device is registered once:
 2. Sign in with email and password.
 3. On **Set up this device** type the **Device name** (e.g. Main floor cashier).
 4. Choose the **Device type**: **POS terminal** or **Kitchen display**.
-5. Tap **Register device**.
-6. You see **Device registered with code P01**. Tap **Continue to sign in**.
+5. If your restaurant has more than one branch, choose the **Branch** the device will work in. (A branch manager doesn't see this choice: the device is registered to their branch.)
+6. Tap **Register device**.
+7. You see **Device registered with code P01**. Tap **Continue to sign in**.
 
 > After registering, the device needs the internet at least once to download the menu and the staff list. After that it works offline.
 
@@ -152,7 +153,7 @@ The installed app opens even without internet.
 - No inventory, recipes or item costing.
 - No delivery-app integration and no loyalty programme.
 - It prints from the browser only (an 80 mm receipt printer added to the device).
-- The screens cover one branch.
+- No different prices per branch: the menu and its prices are the same in every branch. See [chapter 11](11-branches.md).
 
 ## Tips
 
@@ -166,7 +167,7 @@ The installed app opens even without internet.
 
 ## If something goes wrong
 
-- **My name is not on Who is working?**: you have no PIN, or your role does not fit this device. Ask the owner to check the **Staff** page.
+- **My name is not on Who is working?**: you have no PIN, your role does not fit this device, or you belong to a different branch from this device. Ask the owner to check the **Staff** page. See [chapter 11](11-branches.md).
 - **"No staff on this device yet"**: connect to the internet once so the device can download the staff.
 - **"This device was deactivated" or "Register it again"**: the device's registration was removed. Ask the owner to register it again, and do not clear the browser data if unsynced sales are shown. See [chapter 10](10-faq-troubleshooting.md).
 - **Too many attempts, wait a moment**: wait a minute, then try again.

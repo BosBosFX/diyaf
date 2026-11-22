@@ -1,4 +1,5 @@
 import {
+  branchFilterQuerySchema,
   createUserBodySchema,
   idParamsSchema,
   listSchema,
@@ -15,8 +16,15 @@ const usersRoutes: FastifyPluginAsyncZod = async (app) => {
 
   app.get(
     '/users',
-    { schema: { response: { 200: listSchema(staffAdminDtoSchema) } } },
-    async (request) => ({ items: await listUsers(app.db, userAuth(request)) }),
+    {
+      schema: {
+        querystring: branchFilterQuerySchema,
+        response: { 200: listSchema(staffAdminDtoSchema) },
+      },
+    },
+    async (request) => ({
+      items: await listUsers(app.db, userAuth(request), request.query.branchId),
+    }),
   );
   app.get(
     '/users/:id',

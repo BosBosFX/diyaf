@@ -123,6 +123,16 @@ export function RequireOwnerAdmin() {
   return <Outlet />;
 }
 
+/**
+ * Tenant-level back-office routes (modifiers, stations, tenant settings): a branch-bound admin is
+ * sent back to the dashboard (ARCHITECTURE §19.7). The server rejects their writes anyway.
+ */
+export function RequireTenantWide() {
+  const branchId = useAuthStore((s) => s.user?.branchId ?? null);
+  if (branchId !== null) return <Navigate to="/admin" replace />;
+  return <Outlet />;
+}
+
 /** Wait for boot before rendering a public auth screen. */
 export function BootGate() {
   return useBooted() ? <Outlet /> : <Splash />;

@@ -58,18 +58,24 @@ export const CONFLICT_REASONS = [
   'id_exists', // POST with a client id that already exists
   'last_owner', // would leave the tenant without an active owner
   'order_cancelled', // M3: kitchen status change on a cancelled order
+  'last_branch', // M13: deactivating the tenant's last active branch
 ] as const;
 export type ConflictReason = (typeof CONFLICT_REASONS)[number];
 export type ConflictDetails =
   | {
       reason: 'has_dependants';
-      /** `orders` (M2): live open|held|billed orders on a table being deleted. */
-      dependants: Partial<Record<'items' | 'devices' | 'tables' | 'orders', number>>;
+      /**
+       * `orders` (M2): live open|held|billed orders on a table being deleted.
+       * M13 branch deactivation: `devices` = live, non-revoked devices of the branch; `shifts` =
+       * its open shifts.
+       */
+      dependants: Partial<Record<'items' | 'devices' | 'tables' | 'orders' | 'shifts', number>>;
     }
   | { reason: 'duplicate'; field: string }
   | { reason: 'id_exists' }
   | { reason: 'last_owner' }
-  | { reason: 'order_cancelled' };
+  | { reason: 'order_cancelled' }
+  | { reason: 'last_branch' };
 
 export const FORBIDDEN_REASONS = [
   'self_change', // delete/deactivate yourself, or change your own role/branch
@@ -77,6 +83,7 @@ export const FORBIDDEN_REASONS = [
   'branch_scope', // a branch-bound user addressing another branch
   'tenant_settings', // a branch-bound admin editing the tenant section of /settings
   'user_not_allowed', // M3: body userId not a live, active KDS_ROLES user of the device's branch
+  'tenant_scope', // M13 (#144): a branch-bound user writing a tenant-level resource (menu, stations, uploads, branches)
 ] as const;
 export type ForbiddenReason = (typeof FORBIDDEN_REASONS)[number];
 export type ForbiddenDetails = { reason: ForbiddenReason };

@@ -165,7 +165,7 @@ export const api = {
     request<TokenResponse>('/auth/login', { method: 'POST', body: { email, password } }),
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
   me: () => request<Me>('/auth/me', { auth: 'user' }),
-  registerDevice: (body: { name: string; type: DeviceType }) =>
+  registerDevice: (body: { name: string; type: DeviceType; branchId?: string }) =>
     request<RegisterDeviceResponse>('/devices', { method: 'POST', body, auth: 'user' }),
   deviceStaff: () => request<{ items: StaffTile[] }>('/device/staff', { auth: 'device' }),
   pinLogin: (userId: string, pin: string) =>

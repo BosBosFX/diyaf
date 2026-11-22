@@ -75,19 +75,61 @@ const DEMO_EXPENSES: DemoExpense[] = [
   })),
 ];
 
+/** M13 (#151, §19.8): Jeddah's four expenses; same shape and posting path. */
+export const DEMO_EXPENSES_BRANCH2: DemoExpense[] = [
+  {
+    key: 'exp_rent',
+    description: 'إيجار المحل',
+    total: 600_000,
+    vatIncluded: true,
+    paidFrom: 'bank',
+  },
+  {
+    key: 'exp_salaries',
+    description: 'رواتب الموظفين',
+    total: 900_000,
+    vatIncluded: false,
+    paidFrom: 'bank',
+  },
+  {
+    key: 'exp_food_purchases',
+    description: 'مشتريات مواد غذائية',
+    total: 210_000,
+    vatIncluded: true,
+    paidFrom: 'cash',
+    supplierName: 'مؤسسة الخير للمواد الغذائية',
+    supplierVatNumber: '310000000000003',
+  },
+  {
+    key: 'exp_utilities',
+    description: 'فاتورة الكهرباء',
+    total: 80_000,
+    vatIncluded: true,
+    paidFrom: 'bank',
+  },
+];
+
 /**
- * Nine demo expenses (§13.4, decision #108), only when the tenant has NO expense rows at all
- * (live or deleted). Goes through the same amounts and posting path as the API. The chart of
- * accounts must already be seeded. Returns how many were created.
+ * Demo expenses (§13.4, decision #108; per branch since M13): the main branch gets nine, Jeddah
+ * four (`list`), each only when that BRANCH has no expense rows at all (live or deleted). Goes
+ * through the same amounts and posting path as the API. The chart of accounts must already be
+ * seeded. Returns how many were created.
  */
 export async function seedDemoExpenses(
   tx: Tx,
-  o: { tenantId: string; branchId: string; createdBy: string; today: string },
+  o: {
+    tenantId: string;
+    branchId: string;
+    createdBy: string;
+    today: string;
+    list?: DemoExpense[];
+  },
 ): Promise<number> {
+  const list = o.list ?? DEMO_EXPENSES;
   const [any] = await tx
     .select({ n: sql<number>`count(*)`.mapWith(Number) })
     .from(expenses)
-    .where(eq(expenses.tenantId, o.tenantId));
+    .where(and(eq(expenses.tenantId, o.tenantId), eq(expenses.branchId, o.branchId)));
   if ((any?.n ?? 0) > 0) return 0;
 
   const rows = await tx
@@ -99,14 +141,14 @@ export async function seedDemoExpenses(
         isNull(accounts.deletedAt),
         inArray(
           accounts.systemKey,
-          DEMO_EXPENSES.map((d) => d.key),
+          list.map((d) => d.key),
         ),
       ),
     );
   const idByKey = new Map(rows.map((r) => [r.systemKey, r.id]));
   const monthStart = `${o.today.slice(0, 8)}01`;
 
-  for (const [i, d] of DEMO_EXPENSES.entries()) {
+  for (const [i, d] of list.entries()) {
     const accountId = idByKey.get(d.key);
     if (!accountId) throw new Error(`demo expenses: account ${d.key} missing`);
     const dated = addDaysToBusinessDate(o.today, d.daysAgo ? -d.daysAgo : -i);
@@ -134,5 +176,5 @@ export async function seedDemoExpenses(
     );
     if (out.status !== 'posted') throw new Error(`demo expense ${d.key} posting: ${out.status}`);
   }
-  return DEMO_EXPENSES.length;
+  return list.length;
 }

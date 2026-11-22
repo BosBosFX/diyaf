@@ -28,6 +28,7 @@ const REF_TABLES = [
   'item_modifier_groups',
   'areas',
   'tables',
+  'menu_availability',
 ];
 const dbName = `${new URL(TEST_DATABASE_URL).pathname.slice(1).replace(/_test$/, '')}_seed_test`;
 const seedUrl = (() => {
@@ -104,7 +105,8 @@ describe('db:seed', () => {
     expect(c.items).toBe(34);
     expect(c.categories).toBe(7);
     expect(c.modifier_groups).toBe(7);
-    expect(c.tables).toBe(14);
+    expect(c.tables).toBe(24); // M13: 14 Riyadh + 10 Jeddah
+    expect(c.branches).toBe(2);
     expect(c.tenants).toBe(1);
   });
 

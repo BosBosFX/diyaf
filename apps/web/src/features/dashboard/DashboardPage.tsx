@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import type { DashboardSummary } from '@diyaf/shared';
@@ -9,9 +8,8 @@ import { KpiTile } from '../../components/ui/KpiTile';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { useBreakpoint } from '../../lib/breakpoints';
 import { formatBusinessDate } from '../../lib/format';
+import { useBranchScope } from '../../lib/branch-scope';
 import { LoadState } from '../admin/shared';
-import { BranchSelect, effectiveBranch } from '../reports/BranchSelect';
-import { useReportsMeta } from '../reports/data';
 import { useDashboardSummary } from './data';
 
 const Num = ({ n }: { n: number }) => (
@@ -97,11 +95,43 @@ function Trend({ trend }: { trend: DashboardSummary['trend'] }) {
   );
 }
 
+/** Today per branch (consolidated view only, #152): one card per live branch. */
+function ByBranch({ rows }: { rows: NonNullable<DashboardSummary['byBranch']> }) {
+  const { t, i18n } = useTranslation();
+  const name = (x: { nameAr: string; nameEn: string }) =>
+    i18n.language === 'ar' ? x.nameAr : x.nameEn;
+  return (
+    <section
+      data-testid="by-branch"
+      className="min-w-0 rounded-3xl border border-line bg-white p-4 sm:p-5"
+    >
+      <h2 className="mb-4 text-xl font-bold text-ink">{t('dashboard.byBranch')}</h2>
+      <ul className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2 lg:grid-cols-3">
+        {rows.map((b) => (
+          <li key={b.id} className="min-w-0 rounded-2xl bg-ivory p-4">
+            <div className="truncate text-lg font-bold text-primary">{name(b)}</div>
+            <div className="mt-1 text-2xl font-bold text-ink">
+              <Amount halalas={b.netSales} />
+            </div>
+            <div className="mt-1 flex flex-wrap gap-x-4 text-sm text-ink-soft">
+              <span>
+                {t('dashboard.orders')}: <Num n={b.orders} />
+              </span>
+              <span>
+                {t('dashboard.openShifts')}: <Num n={b.openShifts} />
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function DashboardPage() {
   const { t, i18n } = useTranslation();
-  const meta = useReportsMeta();
-  const [branch, setBranch] = useState('');
-  const q = useDashboardSummary(meta.data ? effectiveBranch(meta.data, branch) : undefined);
+  const scope = useBranchScope();
+  const q = useDashboardSummary(scope);
   const name = (x: { nameAr: string; nameEn: string }) =>
     i18n.language === 'ar' ? x.nameAr : x.nameEn;
 
@@ -117,13 +147,6 @@ export function DashboardPage() {
                 branch: q.data.branch ? name(q.data.branch) : t('reports.allBranches'),
               })
             : undefined
-        }
-        actions={
-          meta.data && (
-            <div className="min-w-0 w-full sm:w-auto sm:min-w-56">
-              <BranchSelect id="dash-branch" meta={meta.data} value={branch} onChange={setBranch} />
-            </div>
-          )
         }
       />
       <LoadState
@@ -162,6 +185,10 @@ export function DashboardPage() {
               <Num n={q.data.openShifts} />
             </KpiTile>
           </div>
+
+          {scope.kind === 'all' && (q.data.byBranch?.length ?? 0) >= 2 && (
+            <ByBranch rows={q.data.byBranch ?? []} />
+          )}
 
           <div className="grid gap-6 lg:grid-cols-5">
             <section className="min-w-0 rounded-3xl border border-line bg-white p-4 sm:p-5 lg:col-span-3">

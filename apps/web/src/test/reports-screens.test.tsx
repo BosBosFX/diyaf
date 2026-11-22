@@ -35,6 +35,18 @@ const branch = (id: string, code: string) => ({
   nameAr: `فرع ${code}`,
   nameEn: `Branch ${code}`,
 });
+const branchRow = (id: string, code: string) => ({
+  ...branch(id, code),
+  street: null,
+  buildingNo: null,
+  district: null,
+  city: null,
+  postalCode: null,
+  additionalNo: null,
+  phone: null,
+  isActive: true,
+  version: 1,
+});
 const meta = (over: object = {}) => ({
   branches: [branch(B1, 'B01')],
   canSelectAll: true,
@@ -116,7 +128,7 @@ describe('role access', () => {
     signIn('owner');
     mockApi([]);
     renderAt('/admin/reports');
-    expect(within(screen.getByRole('navigation')).getAllByRole('link')).toHaveLength(11);
+    expect(within(screen.getByRole('navigation')).getAllByRole('link')).toHaveLength(12);
   });
 
   it('manager list hides the three accounting reports', () => {
@@ -296,19 +308,22 @@ describe('report page', () => {
     expect(screen.getAllByText(i18n.t('reports.balanced')).length).toBeGreaterThan(0);
   });
 
-  it('locks the branch filter for a branch-bound actor and shows it for several branches', async () => {
-    signIn('manager');
-    mockApi([
-      get(
-        '/reports/meta',
-        meta({ branches: [branch(B1, 'B01'), branch(B2, 'B02')], lockedBranchId: B2 }),
-      ),
+  it('a branch-bound actor sees a branch chip (no filter) and the request carries no branchId', async () => {
+    useAuthStore.setState({ user: { ...ME, role: 'manager', branchId: B2 }, ready: true });
+    const calls = mockApi([
+      get('/branches', { items: [branchRow(B2, 'B02')] }),
+      get('/reports/meta', meta({ branches: [branch(B2, 'B02')], lockedBranchId: B2 })),
       get('/reports/vat-return', vat),
     ]);
     renderAt('/admin/reports/vat-return');
-    const sel = await screen.findByLabelText(i18n.t('reports.branch'));
-    expect(sel).toBeDisabled();
-    expect(sel).toHaveValue(B2);
+    expect(await screen.findByTestId('branch-chip')).toHaveTextContent('فرع B02');
+    expect(screen.queryByLabelText(i18n.t('reports.branch'))).toBeNull();
+    await waitFor(() =>
+      expect(calls.some((c) => c.path.startsWith('/reports/vat-return'))).toBe(true),
+    );
+    expect(calls.find((c) => c.path.startsWith('/reports/vat-return'))!.path).not.toContain(
+      'branchId',
+    );
   });
 });
 

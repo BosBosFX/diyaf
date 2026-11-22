@@ -476,3 +476,89 @@ describe('receipt order-type wording (M10.1, P3-21)', () => {
     });
   });
 });
+
+describe('M13 (#153): receipt CR = the tenant CR on every branch', () => {
+  const s = sale();
+  const jeddah: ReceiptInput['branch'] = {
+    ...branch,
+    nameAr: 'فرع جدة',
+    nameEn: 'Jeddah Branch',
+    city: 'جدة',
+  };
+  const build = (b: ReceiptInput['branch'], t: ReceiptInput['tenant'] = tenant) =>
+    buildReceiptModel({
+      tenant: t,
+      branch: b,
+      deviceCode: 'H02',
+      invoice: s.invoice,
+      originalInvoice: null,
+      aggregate: s.aggregate,
+      payments: s.payments,
+      tableName: null,
+      cashier: null,
+      isCopy: false,
+    });
+
+  it.each<[string, string | null, string | null]>([
+    ['tenant CR set → printed', '1010000000', '1010000000'],
+    ['tenant CR padded → trimmed', '  7001234567 ', '7001234567'],
+    ['tenant CR empty → null', '', null],
+    ['tenant CR blank → null', '   ', null],
+    ['tenant CR null → null', null, null],
+  ])('%s', (_label, tenantCr, expected) => {
+    expect(build(branch, { ...tenant, crNumber: tenantCr }).seller.crNumber).toBe(expected);
+    expect(build(jeddah, { ...tenant, crNumber: tenantCr }).seller.crNumber).toBe(expected);
+  });
+
+  it('a stray crNumber on a branch row (Dexie row from M13 development) is ignored', () => {
+    const stray = { ...jeddah, crNumber: '4030000000' } as ReceiptInput['branch'];
+    expect(build(stray).seller.crNumber).toBe('1010000000');
+  });
+
+  it('another branch changes only the branch lines: CR, name, VAT number, QR and totals stay tenant/invoice-level', () => {
+    const main = build(branch);
+    const other = build(jeddah);
+    expect(other.seller.branchNameAr).toBe('فرع جدة');
+    expect(other.seller.address).not.toBe(main.seller.address);
+    expect(other.seller.crNumber).toBe('1010000000');
+    expect(other.seller.crNumber).toBe(main.seller.crNumber);
+    expect(other.seller.nameAr).toBe(main.seller.nameAr);
+    expect(other.seller.nameAr).toBe('مطعم ضياف');
+    expect(other.seller.vatNumber).toBe(main.seller.vatNumber);
+    expect(other.qrPayload).toBe(main.qrPayload);
+    expect(other.qrPayload).toBe(PINNED_SALE_QR);
+    expect(other.totals).toEqual(main.totals);
+    // The CR is nowhere in the QR TLV: tags 1–5 only, tag 1 = tenant legal name, tag 2 = tenant VAT.
+    const tlv = parseQrTlv(other.qrPayload);
+    expect(JSON.stringify(tlv)).not.toContain('1010000000');
+  });
+
+  it('an invoice issued in another branch has a byte-identical QR and the same hash', () => {
+    const { aggregate, payments } = sale();
+    const issueIn = (branchId: string) =>
+      issueInvoice(
+        { lastCounter: 6, lastHash: WORKED.hash },
+        {
+          id: WORKED.invoiceId,
+          type: 'simplified',
+          device: { id: IDS.device, code: 'P01' },
+          branchId,
+          shiftId: IDS.shift,
+          businessDate: '2026-11-19',
+          issuedAt: '2026-11-19T21:04:05.000Z',
+          seller: { name: tenant.nameAr, vatNumber: WORKED.sellerVatNumber },
+          aggregate,
+          payments,
+          receivedBy: IDS.user,
+          credit: null,
+        },
+      ).invoice;
+    const b1 = issueIn(IDS.branch);
+    const b2 = issueIn(uid(0xb2));
+    expect(b2.branchId).not.toBe(b1.branchId);
+    expect(b2.qrBase64).toBe(b1.qrBase64);
+    expect(b2.qrBase64).toBe(PINNED_SALE_QR);
+    expect(b2.hash).toBe(b1.hash);
+    expect(b2.hash).toBe(PINNED_SALE_HASH);
+  });
+});

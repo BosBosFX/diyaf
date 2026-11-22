@@ -13,7 +13,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, sql } from 'drizzle-
 import type { Db, DbOrTx } from '../../db/client';
 import { cashMovements, devices, invoices, orders, payments, shifts, users } from '../../db/schema';
 import { makeIdCursor, parseIdCursor } from '../../lib/cursor';
-import { resolveBranchId } from '../../lib/scope';
+import { resolveReportBranch } from '../../lib/scope';
 import type { UserAuth } from '../../plugins/auth';
 import { AppError } from '../../plugins/errors';
 import { toInvoiceDto, toOrderDto, toPaymentDto } from '../../services/sales-dto';
@@ -172,9 +172,9 @@ async function toListItems(
   }));
 }
 
-/** GET /shifts (§12.5): BO, branch via resolveBranchId, keyset on id DESC. */
+/** GET /shifts (§12.5): BO, branch via resolveReportBranch (all branches for a tenant-wide actor without branchId), keyset on id DESC. */
 export async function listShifts(db: Db, auth: UserAuth, q: ShiftsQuery): Promise<ShiftsPage> {
-  const branchId = await resolveBranchId(db, auth, q.branchId);
+  const branchId = await resolveReportBranch(db, auth, q.branchId);
   const after = parseIdCursor(q.cursor);
   const rows = await db
     .select()
@@ -182,7 +182,7 @@ export async function listShifts(db: Db, auth: UserAuth, q: ShiftsQuery): Promis
     .where(
       and(
         eq(shifts.tenantId, auth.tenantId),
-        eq(shifts.branchId, branchId),
+        branchId ? eq(shifts.branchId, branchId) : undefined,
         isNull(shifts.deletedAt),
         q.from ? gte(shifts.businessDate, q.from) : undefined,
         q.to ? lte(shifts.businessDate, q.to) : undefined,

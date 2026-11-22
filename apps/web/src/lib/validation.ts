@@ -23,6 +23,7 @@ const FIELD_KEYS: Record<string, string> = {
   discountApprovalBp: 'validation.percent',
   capacity: 'validation.capacity',
   maxSelect: 'validation.maxSelect',
+  branchId: 'validation.branch',
 };
 
 const SELECTION_ISSUES = new Set(['max_lt_1', 'min_gt_max', 'single_max_must_be_1']);

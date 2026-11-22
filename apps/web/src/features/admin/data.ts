@@ -1,7 +1,21 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import type { z } from 'zod';
-import type { createDeviceBodySchema } from '@diyaf/shared';
+import {
+  branchAdminDtoSchema,
+  branchAvailabilitySchema,
+  type BranchAdminDto,
+  type BranchAvailability,
+  type CreateBranchBody,
+  type UpdateBranchBody,
+  type createDeviceBodySchema,
+} from '@diyaf/shared';
 import { request } from '../../lib/api-client';
+import {
+  listBranchParam,
+  scopeKey,
+  singleBranchParam,
+  useBranchScope,
+} from '../../lib/branch-scope';
 import type {
   AreaDto,
   CategoryDto,
@@ -57,9 +71,10 @@ interface List<T> {
   items: T[];
 }
 
-function useList<T>(key: QueryKey, path: string) {
+function useList<T>(key: QueryKey, path: string, enabled = true) {
   return useQuery({
     queryKey: key,
+    enabled,
     queryFn: async () => (await request<List<T>>(path, { auth: 'user' })).items,
   });
 }
@@ -191,22 +206,54 @@ export function useModifierWrites() {
 
 // ───────────── Floor ─────────────
 
-export const useAreas = () => useList<AreaDto>(adminKeys.areas, '/areas');
+/** Areas and tables of ONE branch: disabled while the scope is "all" (the page asks to pick one). */
+export function useAreas() {
+  const scope = useBranchScope();
+  const branch = singleBranchParam(scope);
+  return useList<AreaDto>(
+    [...adminKeys.areas, scopeKey(scope)],
+    `/areas?branchId=${branch ?? ''}`,
+    branch !== null,
+  );
+}
 export const useAreaWrites = () =>
   useWrites<AreaDto, CreateAreaBody, UpdateAreaBody>('/areas', adminKeys.areas, [adminKeys.tables]);
-export const useTables = () => useList<TableDto>(adminKeys.tables, '/tables');
+export function useTables() {
+  const scope = useBranchScope();
+  const branch = singleBranchParam(scope);
+  return useList<TableDto>(
+    [...adminKeys.tables, scopeKey(scope)],
+    `/tables?branchId=${branch ?? ''}`,
+    branch !== null,
+  );
+}
 export const useTableWrites = () =>
   useWrites<TableDto, CreateTableBody, UpdateTableBody>('/tables', adminKeys.tables);
 
 // ───────────── Staff ─────────────
 
-export const useStaff = () => useList<StaffAdminDto>(adminKeys.users, '/users');
+/** `?branchId=` only when one branch is chosen; "all" lists every user (tenant-wide ones too). */
+export function useStaff() {
+  const scope = useBranchScope();
+  const branch = listBranchParam(scope);
+  return useList<StaffAdminDto>(
+    [...adminKeys.users, scopeKey(scope)],
+    `/users${branch ? `?branchId=${branch}` : ''}`,
+  );
+}
 export const useStaffWrites = () =>
   useWrites<StaffAdminDto, CreateUserBody, UpdateUserBody>('/users', adminKeys.users);
 
 // ───────────── Devices ─────────────
 
-export const useDevices = () => useList<DeviceAdminDto>(adminKeys.devices, '/devices');
+export function useDevices() {
+  const scope = useBranchScope();
+  const branch = listBranchParam(scope);
+  return useList<DeviceAdminDto>(
+    [...adminKeys.devices, scopeKey(scope)],
+    `/devices${branch ? `?branchId=${branch}` : ''}`,
+  );
+}
 export type CreateDeviceBody = z.infer<typeof createDeviceBodySchema>;
 
 export function useRevokeDevice() {
@@ -215,5 +262,73 @@ export function useRevokeDevice() {
     mutationFn: (id: string) =>
       request<DeviceDto>(`/devices/${id}/revoke`, { method: 'POST', auth: 'user' }),
     onSuccess: () => qc.invalidateQueries({ queryKey: adminKeys.devices }),
+  });
+}
+
+// ───────────── Branches (M13) ─────────────
+
+const BRANCHES_KEY = ['branches'] as const;
+
+/** Create / edit / (de)activate. Every branch write refreshes the list and the settings snapshot. */
+export function useBranchWrites() {
+  const qc = useQueryClient();
+  const refresh = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: BRANCHES_KEY }),
+      qc.invalidateQueries({ queryKey: adminKeys.settings }),
+    ]);
+  return {
+    create: useMutation({
+      mutationFn: async (body: CreateBranchBody): Promise<BranchAdminDto> =>
+        branchAdminDtoSchema.parse(
+          await request<unknown>('/branches', { method: 'POST', body, auth: 'user' }),
+        ),
+      onSuccess: refresh,
+    }),
+    update: useMutation({
+      mutationFn: async ({
+        id,
+        body,
+      }: {
+        id: string;
+        body: UpdateBranchBody;
+      }): Promise<BranchAdminDto> =>
+        branchAdminDtoSchema.parse(
+          await request<unknown>(`/branches/${id}`, { method: 'PATCH', body, auth: 'user' }),
+        ),
+      onSuccess: refresh,
+    }),
+  };
+}
+
+// ───────────── Menu availability per branch (M13, #147) ─────────────
+
+export const availabilityKey = (branchId: string) => [ROOT, 'availability', branchId] as const;
+
+/** Unavailable categories / items of one branch. Disabled while no single branch is chosen. */
+export function useAvailability(branchId: string | null) {
+  return useQuery({
+    queryKey: availabilityKey(branchId ?? 'none'),
+    enabled: branchId !== null,
+    queryFn: async (): Promise<BranchAvailability> =>
+      branchAvailabilitySchema.parse(
+        await request<unknown>(`/menu-availability?branchId=${branchId}`, { auth: 'user' }),
+      ),
+  });
+}
+
+/** Flip one item or category in a branch (last write wins; the response is the full snapshot). */
+export function useSetAvailability(branchId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (c: { itemId?: string; categoryId?: string; isAvailable: boolean }) =>
+      branchAvailabilitySchema.parse(
+        await request<unknown>(`/menu-availability?branchId=${branchId}`, {
+          method: 'PUT',
+          body: { changes: [c] },
+          auth: 'user',
+        }),
+      ),
+    onSuccess: (data) => qc.setQueryData(availabilityKey(data.branchId), data),
   });
 }

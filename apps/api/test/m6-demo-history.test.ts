@@ -9,7 +9,7 @@ import {
   trialBalanceReportSchema,
   vatReturnReportSchema,
 } from '@diyaf/shared';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app';
@@ -99,9 +99,13 @@ afterAll(async () => {
 describe('X5 seeded history', () => {
   it('H01 is a revoked pos device; invoices are 21 days on an intact chain equal to the counter', async () => {
     const devs = await db.select().from(devices).where(eq(devices.tenantId, tenantId));
-    expect(devs.map((d) => d.code)).toEqual(['H01']);
-    expect(devs[0]?.revokedAt).not.toBeNull();
-    const inv = await db.select().from(invoices).where(eq(invoices.tenantId, tenantId));
+    expect(devs.map((d) => d.code).sort()).toEqual(['H01', 'H02']);
+    expect(devs.every((d) => d.revokedAt !== null)).toBe(true);
+    // M13: H01 belongs to B01 (Riyadh); Jeddah's H02 history is covered in m13-seed.test.ts.
+    const inv = await db
+      .select()
+      .from(invoices)
+      .where(and(eq(invoices.tenantId, tenantId), eq(invoices.branchId, seeded.branchId)));
     expect(inv.length).toBeGreaterThan(400);
     expect(inv.every((i) => i.chainOk)).toBe(true);
     expect(inv.every((i) => i.invoiceNumber.startsWith('H01-'))).toBe(true);
@@ -110,7 +114,12 @@ describe('X5 seeded history', () => {
     const [ctr] = await db
       .select()
       .from(invoiceCounters)
-      .where(eq(invoiceCounters.tenantId, tenantId));
+      .where(
+        and(
+          eq(invoiceCounters.tenantId, tenantId),
+          eq(invoiceCounters.deviceId, devs.find((d) => d.code === 'H01')!.id),
+        ),
+      );
     expect(ctr?.lastCounter).toBe(Math.max(...inv.map((i) => i.counter)));
     expect(ctr?.lastCounter).toBe(inv.length);
     expect(seedMs).toBeLessThan(120_000); // ~14 s alone; budget 15 s measured on an idle machine;
@@ -131,7 +140,9 @@ describe('X5 seeded history', () => {
     expect(tb.balanced).toBe(true);
     for (const r of tb.rows.filter((r) => r.type === 'asset'))
       expect(r.closingBalance, `asset ${r.code}`).toBeGreaterThanOrEqual(0);
-    const shifts = shiftsPageSchema.parse(await get(`/shifts?limit=200&status=closed`));
+    const shifts = shiftsPageSchema.parse(
+      await get(`/shifts?limit=200&status=closed&branchId=${seeded.branchId}`),
+    );
     expect(shifts.items).toHaveLength(21);
     const monthStart = `${today.slice(0, 8)}01`;
     const pl = profitLossReportSchema.parse(
@@ -145,7 +156,9 @@ describe('X5 seeded history', () => {
   });
 
   it('dashboard 7-day trend: 6 populated past days, today empty', async () => {
-    const d = dashboardSummarySchema.parse(await get('/dashboard/summary'));
+    const d = dashboardSummarySchema.parse(
+      await get(`/dashboard/summary?branchId=${seeded.branchId}`),
+    );
     expect(d.trend).toHaveLength(7);
     expect(d.trend.slice(0, 6).every((t) => t.netSales > 0 && t.orders > 0)).toBe(true);
     expect(d.trend[6]?.netSales).toBe(0);

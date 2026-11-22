@@ -21,6 +21,7 @@ import {
   type SyncOp,
   type SyncOpOf,
 } from '@diyaf/shared';
+import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DEMO_HISTORY_DAYS,
@@ -338,6 +339,13 @@ describe('buildDemoHistory: shape and validity', () => {
         (o) => o.payload.order.total,
       );
     expect(total(later, '2026-11-10')).toEqual(total(plan, '2026-11-10'));
+  });
+
+  it('M13: the H01 output is byte-identical to M6 (pinned SHA-256 of the whole plan)', () => {
+    // Pinned on the M6 planner before the M13 params (days, prngSeed, volumeBp) existed. Omitting
+    // them must keep Riyadh's history exactly as before; a change here is a seed data change.
+    const digest = createHash('sha256').update(JSON.stringify(plan)).digest('hex');
+    expect(digest).toBe('b6884a26dbcd3359bdabe3b09d24750e2d433049cb3c030828aecb9181a86447');
   });
 
   it('is fast (≪ the 15 s seed budget)', () => {

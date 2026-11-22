@@ -15,6 +15,7 @@ import { errorMessage } from '../../lib/errors';
 import type { ItemAdminDto } from '../../lib/types';
 import { toast } from '../../stores/toast-store';
 import { useCategories, useItemWrites, useItems, useModifierGroups, useStations } from './data';
+import { AvailabilityToggle, PickBranchHint, useMenuAccess } from './availability';
 import { ItemForm } from './ItemForm';
 import {
   DeleteDialog,
@@ -61,6 +62,8 @@ export function ItemsPanel() {
   const groups = useModifierGroups();
   const items = useItems(categoryId);
   const writes = useItemWrites();
+  const access = useMenuAccess();
+  const ro = access.readOnly;
   const del = useDeleteFlow<ItemAdminDto>(writes.remove, 'items.deleted');
 
   const catName = (id: string) => {
@@ -112,13 +115,21 @@ export function ItemsPanel() {
             ))}
           </div>
         )}
-        <PrimaryAction
-          label={t('items.new')}
-          onClick={() => setEditing('new')}
-          disabled={!!noCategories}
-          hideOnPhone={!noCategories && items.data?.length === 0}
-        />
+        {!ro && (
+          <PrimaryAction
+            label={t('items.new')}
+            onClick={() => setEditing('new')}
+            disabled={!!noCategories}
+            hideOnPhone={!noCategories && items.data?.length === 0}
+          />
+        )}
       </div>
+      <PickBranchHint access={access} />
+      {ro && (
+        <p className="rounded-2xl bg-sand-soft px-4 py-3 text-base text-ink">
+          {t('menu.readOnlyHint')}
+        </p>
+      )}
 
       <LoadState
         isPending={items.isPending || cats.isPending}
@@ -136,7 +147,9 @@ export function ItemsPanel() {
         <EmptyState
           title={t('items.emptyTitle')}
           body={t('items.emptyBody')}
-          action={<Button onClick={() => setEditing('new')}>{t('items.new')}</Button>}
+          action={
+            ro ? undefined : <Button onClick={() => setEditing('new')}>{t('items.new')}</Button>
+          }
         />
       )}
 
@@ -152,8 +165,9 @@ export function ItemsPanel() {
               <button
                 type="button"
                 onClick={() => setEditing(it)}
-                aria-label={`${t('common.edit')}: ${nameOf(it)}`}
-                className="flex items-center gap-4 p-4 text-start active:bg-primary-soft"
+                disabled={ro}
+                aria-label={ro ? nameOf(it) : `${t('common.edit')}: ${nameOf(it)}`}
+                className="flex items-center gap-4 p-4 text-start enabled:active:bg-primary-soft"
               >
                 <Thumb url={it.imageUrl} className="size-20 rounded-2xl" />
                 <span className="min-w-0 flex-1">
@@ -171,9 +185,19 @@ export function ItemsPanel() {
                   hideLabel
                   label={`${t('common.active')}: ${nameOf(it)}`}
                   checked={it.isActive}
+                  disabled={ro}
                   onChange={(v) => void toggle(it, v)}
                 />
               </div>
+              {access.showToggles && (
+                <div className="border-t border-line/70 px-4 py-1">
+                  <AvailabilityToggle
+                    access={access}
+                    itemId={it.id}
+                    categoryOff={!access.categoryOn(it.categoryId)}
+                  />
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -195,15 +219,27 @@ export function ItemsPanel() {
                     hideLabel
                     label={`${t('common.active')}: ${nameOf(it)}`}
                     checked={it.isActive}
+                    disabled={ro}
                     onChange={(v) => void toggle(it, v)}
                   />
                   <div className="flex-1" />
-                  <RowActions
-                    onEdit={() => setEditing(it)}
-                    onDelete={() => del.ask(it)}
-                    editLabel={`${t('common.edit')}: ${nameOf(it)}`}
-                    deleteLabel={`${t('common.delete')}: ${nameOf(it)}`}
-                  />
+                  {!ro && (
+                    <RowActions
+                      onEdit={() => setEditing(it)}
+                      onDelete={() => del.ask(it)}
+                      editLabel={`${t('common.edit')}: ${nameOf(it)}`}
+                      deleteLabel={`${t('common.delete')}: ${nameOf(it)}`}
+                    />
+                  )}
+                  {access.showToggles && (
+                    <div className="w-full">
+                      <AvailabilityToggle
+                        access={access}
+                        itemId={it.id}
+                        categoryOff={!access.categoryOn(it.categoryId)}
+                      />
+                    </div>
+                  )}
                 </>
               }
             />
@@ -219,6 +255,9 @@ export function ItemsPanel() {
               <Th>{t('items.category')}</Th>
               <Th align="end">{t('items.price')}</Th>
               <Th>{t('common.active')}</Th>
+              {access.showToggles && (
+                <Th>{t('availability.column', { branch: access.branchName })}</Th>
+              )}
               <Th>
                 <span className="sr-only">{t('common.actions')}</span>
               </Th>
@@ -245,16 +284,29 @@ export function ItemsPanel() {
                     hideLabel
                     label={`${t('common.active')}: ${nameOf(it)}`}
                     checked={it.isActive}
+                    disabled={ro}
                     onChange={(v) => void toggle(it, v)}
                   />
                 </Td>
+                {access.showToggles && (
+                  <Td>
+                    <AvailabilityToggle
+                      hideLabel
+                      access={access}
+                      itemId={it.id}
+                      categoryOff={!access.categoryOn(it.categoryId)}
+                    />
+                  </Td>
+                )}
                 <Td>
-                  <RowActions
-                    onEdit={() => setEditing(it)}
-                    onDelete={() => del.ask(it)}
-                    editLabel={`${t('common.edit')}: ${nameOf(it)}`}
-                    deleteLabel={`${t('common.delete')}: ${nameOf(it)}`}
-                  />
+                  {!ro && (
+                    <RowActions
+                      onEdit={() => setEditing(it)}
+                      onDelete={() => del.ask(it)}
+                      editLabel={`${t('common.edit')}: ${nameOf(it)}`}
+                      deleteLabel={`${t('common.delete')}: ${nameOf(it)}`}
+                    />
+                  )}
                 </Td>
               </Tr>
             ))}
@@ -262,7 +314,7 @@ export function ItemsPanel() {
         </Table>
       )}
 
-      {editing && cats.data && (
+      {!ro && editing && cats.data && (
         <ItemForm
           key={editing === 'new' ? 'new' : editing.id}
           item={editing === 'new' ? undefined : editing}

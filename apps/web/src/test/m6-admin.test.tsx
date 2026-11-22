@@ -223,7 +223,7 @@ describe('settings save bar (P2-17)', () => {
     expect(bar.className).toContain('bottom-0');
     expect(within(bar).queryByText(T('settings.unsaved'))).toBeNull();
     expect(within(bar).getByRole('button', { name: T('common.save') })).toBeDisabled();
-    fireEvent.change(screen.getByLabelText(T('settings.city')), { target: { value: 'جدة' } });
+    fireEvent.change(screen.getByLabelText(T('fields.nameEn')), { target: { value: 'Diyaf Co' } });
     expect(within(bar).getByText(T('settings.unsaved'))).toBeInTheDocument();
     expect(within(bar).getByRole('button', { name: T('common.save') })).toBeEnabled();
   });
@@ -240,7 +240,7 @@ describe('settings save bar (P2-17)', () => {
     ]);
     renderAdmin(<SettingsPage />);
     const bar = await screen.findByTestId('save-bar');
-    fireEvent.change(screen.getByLabelText(T('settings.city')), { target: { value: 'جدة' } });
+    fireEvent.change(screen.getByLabelText(T('fields.nameEn')), { target: { value: 'Diyaf Co' } });
     fireEvent.click(within(bar).getByRole('button', { name: T('common.save') }));
     const retry = await within(bar).findByRole('button', { name: T('common.retry') });
     expect(within(bar).getByRole('alert')).toBeInTheDocument();

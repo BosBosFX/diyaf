@@ -10,9 +10,6 @@ import {
 } from './support/m2';
 import { uiLogin, api, monthRange } from './support/m4';
 import { overflowProblem } from './support/m9';
-// UNFINISHED (M11.3 was skipped by the user on 2026-11-22). Never run; it registers a device, opens a shift
-// and adds expenses. Finish and run it on its own before removing the skip: npx playwright test e2e/m11-ux.spec.ts
-test.skip(true, 'M11.3 unfinished: see header');
 
 /**
  * M11.3: phone tab bar, KPI tiles, install prompt (#142/#143), /pin banner placement, expenses order

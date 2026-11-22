@@ -77,36 +77,37 @@ describe('Settings page', () => {
     expect(screen.queryByText(i18n.t('validation.cr'))).toBeNull();
   });
 
-  it('sends only the changed section with its own version', async () => {
+  it('sends only the tenant section with its version (the branch section moved to Branches)', async () => {
     const calls = mockApi([
       (c) => (c.method === 'PATCH' ? { json: settings } : undefined),
       getSettings,
     ]);
     renderAdmin(<SettingsPage />);
-    const city = await screen.findByLabelText(i18n.t('settings.city'));
-    fireEvent.change(city, { target: { value: 'الرياض' } });
+    const nameEn = await screen.findByLabelText(i18n.t('fields.nameEn'));
+    fireEvent.change(nameEn, { target: { value: 'Diyaf Co' } });
     fireEvent.click(screen.getByRole('button', { name: i18n.t('common.save') }));
     await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
     const patch = calls.find((c) => c.method === 'PATCH')!;
-    expect(patch.body).toMatchObject({ branch: { version: 2, city: 'الرياض' } });
-    expect((patch.body as Record<string, unknown>).tenant).toBeUndefined();
+    expect(patch.body).toMatchObject({ tenant: { version: 3, nameEn: 'Diyaf Co' } });
+    expect((patch.body as Record<string, unknown>).branch).toBeUndefined();
+    expect(screen.queryByLabelText(i18n.t('settings.city'))).toBeNull();
   });
 
   it('shows the translated two-section conflict message with a reload action', async () => {
     mockApi([
       (c) =>
         c.method === 'PATCH'
-          ? apiError(409, 'VERSION_CONFLICT', { currentVersion: 9, section: 'branch' })
+          ? apiError(409, 'VERSION_CONFLICT', { currentVersion: 9, section: 'tenant' })
           : undefined,
       getSettings,
     ]);
     renderAdmin(<SettingsPage />);
-    fireEvent.change(await screen.findByLabelText(i18n.t('settings.city')), {
-      target: { value: 'جدة' },
+    fireEvent.change(await screen.findByLabelText(i18n.t('fields.nameEn')), {
+      target: { value: 'Diyaf Co' },
     });
     fireEvent.click(screen.getByRole('button', { name: i18n.t('common.save') }));
     const msg = i18n.t('adminErrors.versionConflictSection', {
-      section: i18n.t('adminErrors.section.branch'),
+      section: i18n.t('adminErrors.section.tenant'),
     });
     expect(await screen.findByText(msg)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: i18n.t('common.reload') })).toBeInTheDocument();

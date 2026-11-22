@@ -206,13 +206,15 @@ The original entry is not wiped. The system posts a reversing entry with the sou
 
 ### Opening balances
 
-Every restaurant starts with some money in the cash box and the bank. The demo data has one opening entry:
+Every restaurant starts with some money in the cash box and the bank. In the demo data, Riyadh Branch has this opening entry:
 
 | Account | Debit | Credit |
 |---|---|---|
 | 1102 Main cash box | 10,000.00 | |
 | 1104 Bank | 50,000.00 | |
 | 3101 Capital and opening balances | | 60,000.00 |
+
+Jeddah Branch has its own opening entry (cash box 5,000.00, bank 30,000.00, capital 35,000.00). Each branch keeps its own books; see "The books per branch" in [chapter 11](11-branches.md).
 
 This version has no screen for entering opening balances.
 

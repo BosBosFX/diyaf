@@ -19,7 +19,7 @@ import {
   tables,
 } from '../../db/schema';
 import { makeIdCursor, parseIdCursor } from '../../lib/cursor';
-import { resolveBranchId } from '../../lib/scope';
+import { resolveReportBranch } from '../../lib/scope';
 import type { DeviceAuth, UserAuth } from '../../plugins/auth';
 import { AppError } from '../../plugins/errors';
 import { toInvoiceListItem, toLineDto, toOrderDto, toPaymentDto } from '../../services/sales-dto';
@@ -103,7 +103,7 @@ const lineCountSql =
   );
 
 export async function listOrders(db: Db, auth: UserAuth, q: OrdersQuery): Promise<OrdersPage> {
-  const branchId = await resolveBranchId(db, auth, q.branchId);
+  const branchId = await resolveReportBranch(db, auth, q.branchId);
   const after = parseIdCursor(q.cursor);
   const rows = await db
     .select({
@@ -127,7 +127,7 @@ export async function listOrders(db: Db, auth: UserAuth, q: OrdersQuery): Promis
     .where(
       and(
         eq(orders.tenantId, auth.tenantId),
-        eq(orders.branchId, branchId),
+        branchId ? eq(orders.branchId, branchId) : undefined,
         isNull(orders.deletedAt),
         q.from ? gte(orders.businessDate, q.from) : undefined,
         q.to ? lte(orders.businessDate, q.to) : undefined,

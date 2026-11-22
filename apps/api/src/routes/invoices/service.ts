@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gte, isNull, lt, lte } from 'drizzle-orm';
 import type { Db } from '../../db/client';
 import { devices, invoices, orders, payments } from '../../db/schema';
 import { makeIdCursor, parseIdCursor } from '../../lib/cursor';
-import { resolveBranchId } from '../../lib/scope';
+import { resolveReportBranch } from '../../lib/scope';
 import type { UserAuth } from '../../plugins/auth';
 import { AppError } from '../../plugins/errors';
 import { toInvoiceListItem, toPaymentDto } from '../../services/sales-dto';
@@ -21,7 +21,7 @@ export async function listInvoices(
   auth: UserAuth,
   q: InvoicesQuery,
 ): Promise<InvoicesPage> {
-  const branchId = await resolveBranchId(db, auth, q.branchId);
+  const branchId = await resolveReportBranch(db, auth, q.branchId);
   const after = parseIdCursor(q.cursor);
   const rows = await db
     .select(selection)
@@ -31,7 +31,7 @@ export async function listInvoices(
     .where(
       and(
         eq(invoices.tenantId, auth.tenantId),
-        eq(invoices.branchId, branchId),
+        branchId ? eq(invoices.branchId, branchId) : undefined,
         isNull(invoices.deletedAt),
         q.from ? gte(invoices.businessDate, q.from) : undefined,
         q.to ? lte(invoices.businessDate, q.to) : undefined,

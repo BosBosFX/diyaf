@@ -29,7 +29,8 @@
     "moveUp": "Move up",
     "moveDown": "Move down",
     "clearFilters": "Clear filters",
-    "approve": "Approve"
+    "approve": "Approve",
+    "listSeparator": ", "
   },
   "roles": {
     "owner": "Owner",
@@ -61,7 +62,8 @@
     "stations": "Stations",
     "reports": "Reports",
     "expenses": "Expenses",
-    "help": "Help"
+    "help": "Help",
+    "branches": "Branches"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -75,7 +77,8 @@
     "trendUnit": "Net sales",
     "topItems": "Top items today",
     "noSales": "No sales yet today",
-    "viewReports": "View all reports"
+    "viewReports": "View all reports",
+    "byBranch": "By branch"
   },
   "reports": {
     "title": "Reports",
@@ -256,7 +259,10 @@
     "previewNote": "Preview only. The final figures are calculated when you save.",
     "paidFrom": "Paid from",
     "allPaid": "Cash and bank",
-    "paid": { "cash": "Cash", "bank": "Bank" },
+    "paid": {
+      "cash": "Cash",
+      "bank": "Bank"
+    },
     "supplier": "Supplier name (optional)",
     "supplierVat": "Supplier VAT number (optional)",
     "reference": "Receipt or invoice number (optional)",
@@ -268,13 +274,19 @@
     "emptyBody": "Add rent, supplies or bills to see them in the reports.",
     "emptyFilteredTitle": "No expenses match",
     "emptyFilteredBody": "Change or clear the filters.",
-    "summary": { "count": "Expenses", "net": "Net", "vat": "VAT", "total": "Total" },
+    "summary": {
+      "count": "Expenses",
+      "net": "Net",
+      "vat": "VAT",
+      "total": "Total"
+    },
     "errors": {
       "total": "Enter an amount greater than zero",
       "date": "Choose a date that is not in the future",
       "not_expense_category": "Choose an expense category",
       "future_date": "The date cannot be in the future"
-    }
+    },
+    "branch": "Branch"
   },
   "pages": {
     "dashboard": "Dashboard",
@@ -361,7 +373,9 @@
         "failed": "Something went wrong. Try again."
       }
     },
-    "needLogin": "Sign in as an admin first to set up this device."
+    "needLogin": "Sign in as an admin first to set up this device.",
+    "branch": "Branch",
+    "branchHint": "The device belongs to this branch and its receipts carry its details"
   },
   "pin": {
     "title": "Who is working?",
@@ -482,7 +496,8 @@
     "percent": "Enter a percentage between 0 and 100",
     "capacity": "Capacity must be 1 to 100",
     "maxSelect": "Invalid maximum",
-    "money": "Enter a valid amount with up to 2 decimals (e.g. 35.50)"
+    "money": "Enter a valid amount with up to 2 decimals (e.g. 35.50)",
+    "branch": "Choose a branch"
   },
   "adminErrors": {
     "versionConflict": "Someone changed this record. Reload and try again.",
@@ -496,7 +511,8 @@
     "dependants": {
       "items": "{{n}} item(s)",
       "devices": "{{n}} device(s)",
-      "tables": "{{n}} table(s)"
+      "tables": "{{n}} table(s)",
+      "shifts": "{{n}} open shift(s)"
     },
     "duplicate": "{{field}} is already in use",
     "field": {
@@ -509,7 +525,8 @@
       "self_change": "You cannot delete or deactivate yourself, or change your own role",
       "role_hierarchy": "You do not have permission over this role",
       "branch_scope": "This is outside your branch",
-      "tenant_settings": "Only a tenant-wide admin can edit business details"
+      "tenant_settings": "Only a tenant-wide admin can edit business details",
+      "tenant_scope": "This action is only available to the business admin across all branches"
     },
     "upload": {
       "too_large": "The image is larger than {{mb}} MB",
@@ -527,8 +544,11 @@
       "max_lt_1": "Maximum must be at least 1",
       "min_gt_max": "Minimum is greater than maximum",
       "single_max_must_be_1": "Single choice means a maximum of 1",
-      "area_other_branch": "That area belongs to another branch"
-    }
+      "area_other_branch": "That area belongs to another branch",
+      "branch_inactive": "This branch is inactive"
+    },
+    "lastBranch": "You cannot deactivate the last active branch",
+    "branchHasDependants": "The branch cannot be deactivated until this is cleared: {{list}}. Revoke its devices and close open shifts, then try again."
   },
   "settings": {
     "title": "Business settings",
@@ -554,12 +574,16 @@
     "buildingNo": "Building number",
     "postalCode": "Postal code",
     "additionalNo": "Additional number",
-    "phone": "Phone"
+    "phone": "Phone",
+    "branchesTitle": "Branches",
+    "branchMoved": "A branch's name, address and phone now live on the Branches page. The CR number stays here, for the whole business.",
+    "branchLink": "Open Branches"
   },
   "menu": {
     "subtitle": "Your restaurant items and their categories",
     "itemsTab": "Items",
-    "categoriesTab": "Categories"
+    "categoriesTab": "Categories",
+    "readOnlyHint": "The menu is shared by all branches and edited by the business admin. Here you only set what is available in your branch."
   },
   "categories": {
     "new": "New category",
@@ -716,7 +740,9 @@
     "pinLabel": "PIN",
     "newPin": "New PIN",
     "pinHint": "4 to 6 digits",
-    "removePin": "Remove PIN"
+    "removePin": "Remove PIN",
+    "branch": "Branch",
+    "branchHint": "\"All branches\" means the person can work in any branch"
   },
   "devices": {
     "subtitle": "Registered POS terminals and kitchen displays",
@@ -739,7 +765,8 @@
     "revokeAnyway": "Revoke anyway",
     "pendingWarning": "Warning: this device reported {{count}} unsynced operation(s) at {{at}}. Revoking it may lose those sales.",
     "neverReported": "Warning: this device never reported its sync state, so it may have unsynced sales.",
-    "staleReport": "Warning: this device last reported its sync state {{minutes}} minutes ago; it may have unsynced sales."
+    "staleReport": "Warning: this device last reported its sync state {{minutes}} minutes ago; it may have unsynced sales.",
+    "branch": "Branch"
   },
   "pos": {
     "all": "All",
@@ -1199,5 +1226,40 @@
       "approvedByMove": "approved by",
       "notFiscal": "Internal report, not a tax document"
     }
+  },
+  "branches": {
+    "title": "Branches",
+    "subtitle": "Your branches: name, address and phone for each",
+    "ownTitle": "Branch details",
+    "ownSubtitle": "Your branch as it appears on invoices and receipts",
+    "new": "New branch",
+    "edit": "Edit branch",
+    "code": "Branch code",
+    "active": "Active",
+    "inactive": "Inactive",
+    "deactivate": "Deactivate branch",
+    "reactivate": "Reactivate branch",
+    "deactivateTitle": "Deactivate branch",
+    "deactivateBody": "\"{{name}}\" will be hidden from the branch switcher and cannot get new devices or staff. Its reports and records stay as they are.",
+    "created": "Branch added",
+    "updated": "Branch saved",
+    "deactivated": "Branch deactivated",
+    "reactivated": "Branch reactivated",
+    "emptyTitle": "No branches",
+    "emptyBody": "Add your first branch"
+  },
+  "branchScope": {
+    "all": "All branches",
+    "choose": "Choose a branch",
+    "label": "Branch",
+    "chooseHint": "This screen is for one branch. Pick the branch you want to manage.",
+    "locked": "You work in this branch only"
+  },
+  "availability": {
+    "availableIn": "Available in {{branch}}",
+    "unavailable": "Unavailable",
+    "column": "Available in {{branch}}",
+    "categoryOff": "Its category is off",
+    "pickBranch": "Pick a branch at the top of the screen to set which items and categories are available there. The menu itself is shared by all branches."
   }
 }

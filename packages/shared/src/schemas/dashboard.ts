@@ -68,5 +68,20 @@ export const dashboardSummarySchema = z.object({
     .length(DASHBOARD_TREND_DAYS),
   /** Shifts with status 'open' in scope (server's view; devices may be offline). */
   openShifts: count,
+  /**
+   * M13 (#152): today per branch, only for the consolidated view (branchId null). One row per live
+   * branch (active or not), ordered by code, zero-filled; figures as `today` (netSales = sales −
+   * refunds, orders = simplified invoices). Σ rows = `today`. Omitted (or []) when scoped to one
+   * branch. Optional so pre-M13 servers stay valid.
+   */
+  byBranch: z
+    .array(
+      reportBranchSchema.extend({
+        netSales: signedHalalasSchema,
+        orders: count,
+        openShifts: count,
+      }),
+    )
+    .optional(),
 });
 export type DashboardSummary = z.infer<typeof dashboardSummarySchema>;

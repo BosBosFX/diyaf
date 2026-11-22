@@ -169,6 +169,69 @@ test.describe('A. back office on phones', () => {
       expect(fails, `${lang}:\n${fails.join('\n')}`).toEqual([]);
     });
 
+  // M13: the header branch switcher (owner: button + bottom sheet; Jeddah admin: read-only chip)
+  for (const [w, h] of [
+    [360, 740],
+    [390, 844],
+  ] as const)
+    for (const lang of ['ar', 'en'] as const)
+      test(`M13 header branch switcher at ${w}x${h} ${lang}: fits the header, sheet fits, no sideways scroll`, async ({
+        browser,
+      }) => {
+        const fails: string[] = [];
+        const inHeader = async (p: Page, id: string, what: string) => {
+          const el = p.getByTestId(id);
+          await expect(el, `${what}: ${id}`).toBeVisible();
+          const r = await el.evaluate((e) => {
+            const b = e.getBoundingClientRect();
+            return { l: b.left, r: b.right, h: b.height, vw: innerWidth };
+          });
+          if (r.l < -1 || r.r > r.vw + 1)
+            fails.push(`${what}: ${id} outside viewport (${r.l}..${r.r})`);
+          // only the owner's switcher is a tap target; the Jeddah chip is a read-only label
+          if (id === 'branch-switcher' && r.h < 44) fails.push(`${what}: ${id} only ${r.h}px high`);
+        };
+        // owner: switcher button
+        const o = boOwner;
+        await o.setViewportSize({ width: w, height: h });
+        await setLang(o, lang);
+        for (const route of ['/admin', '/admin/reports', '/admin/menu']) {
+          await o.goto(route);
+          await settle(o);
+          await inHeader(o, 'branch-switcher', `owner ${route}`);
+          const ov = await overflowProblem(o);
+          if (ov) fails.push(`owner ${route}: ${ov}`);
+        }
+        await o.getByTestId('branch-switcher').click();
+        const d = o.getByRole('dialog').last();
+        await expect(d).toBeVisible();
+        await o.waitForTimeout(400);
+        const m = await d.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
+        if (m.sw > m.cw + 1) fails.push(`switcher sheet scrollWidth ${m.sw} > ${m.cw}`);
+        await expect(d.getByRole('radio')).toHaveCount(3); // all + Riyadh + Jeddah
+        await o.keyboard.press('Escape');
+        await expect(o.getByRole('dialog')).toHaveCount(0);
+
+        // Jeddah admin: chip instead of the switcher
+        const c = await mobileCtx(browser, w, h);
+        try {
+          const j = await c.newPage();
+          await uiLogin(j, 'jeddah@diyaf.demo', MANAGER_PASSWORD);
+          await setLang(j, lang);
+          for (const route of ['/admin', '/admin/staff', '/admin/menu']) {
+            await j.goto(route);
+            await settle(j);
+            await inHeader(j, 'branch-chip', `jeddah ${route}`);
+            await expect(j.getByTestId('branch-switcher')).toHaveCount(0);
+            const jv = await overflowProblem(j);
+            if (jv) fails.push(`jeddah ${route}: ${jv}`);
+          }
+        } finally {
+          await c.close();
+        }
+        expect(fails, `${w}x${h} ${lang}:\n${fails.join('\n')}`).toEqual([]);
+      });
+
   test('touch targets (>=44px) and input font (>=16px) at 360, AR and EN', () => {
     expect(touchIssues, `touch/font issues:\n${touchIssues.join('\n')}`).toEqual([]);
   });

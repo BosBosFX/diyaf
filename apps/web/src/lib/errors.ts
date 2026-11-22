@@ -47,6 +47,28 @@ export function serverFieldErrors(t: TFunction, err: unknown): Record<string, st
   return out;
 }
 
+/**
+ * Branch deactivation refused (#149): 409 has_dependants { devices, shifts } reads as "close the
+ * open shifts / revoke the devices first"; every other error uses `errorMessage`.
+ */
+export function branchErrorMessage(t: TFunction, err: unknown): string {
+  if (
+    err instanceof ApiError &&
+    err.code === 'CONFLICT' &&
+    reasonOf(err.details) === 'has_dependants'
+  ) {
+    const deps = (err.details as { dependants?: Record<string, number> }).dependants ?? {};
+    const parts = Object.entries(deps)
+      .filter(([, n]) => n > 0)
+      .map(([k, n]) => t(`adminErrors.dependants.${k}`, { n, defaultValue: k }));
+    if (parts.length > 0) {
+      const list = parts.join(t('common.listSeparator'));
+      return t('adminErrors.branchHasDependants', { list });
+    }
+  }
+  return errorMessage(t, err);
+}
+
 /** One translated sentence for any failed request. */
 export function errorMessage(t: TFunction, err: unknown): string {
   if (!(err instanceof ApiError)) return t('errors.UNKNOWN');
@@ -84,6 +106,7 @@ export function errorMessage(t: TFunction, err: unknown): string {
         });
       }
       if (reason === 'last_owner') return t('adminErrors.lastOwner');
+      if (reason === 'last_branch') return t('adminErrors.lastBranch');
       if (reason === 'id_exists') return t('adminErrors.idExists');
       return t('errors.CONFLICT');
     }

@@ -10,10 +10,12 @@ import { Input } from '../../components/ui/Input';
 import { Card, PageHeader } from '../../components/ui/PageHeader';
 import { Select } from '../../components/ui/Select';
 import { Switch } from '../../components/ui/Switch';
+import { singleBranchParam, useBranchScope } from '../../lib/branch-scope';
 import { errorMessage, serverFieldErrors } from '../../lib/errors';
 import { fieldErrors } from '../../lib/validation';
 import type { AreaDto, TableDto } from '../../lib/types';
 import { toast } from '../../stores/toast-store';
+import { ChooseBranch } from './ChooseBranch';
 import { adminKeys, useAreaWrites, useAreas, useTableWrites, useTables } from './data';
 import {
   DeleteDialog,
@@ -32,6 +34,7 @@ export function FloorPage() {
   const nameOf = useName();
   const otherOf = useOtherName();
   const qc = useQueryClient();
+  const branchId = singleBranchParam(useBranchScope());
   const areas = useAreas();
   const tables = useTables();
   const areaWrites = useAreaWrites();
@@ -48,6 +51,16 @@ export function FloorPage() {
       toast.error((t) => errorMessage(t, err));
     }
   };
+
+  // The floor is per branch: with "all branches" selected ask which one (no silent default).
+  if (branchId === null) {
+    return (
+      <div>
+        <PageHeader title={t('pages.tables')} subtitle={t('floor.subtitle')} />
+        <ChooseBranch />
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -155,7 +168,7 @@ export function FloorPage() {
           onClose={() => setEditArea(null)}
           onReload={() => void qc.invalidateQueries({ queryKey: adminKeys.areas })}
           onSave={async (v) => {
-            if (editArea === 'new') await areaWrites.create.mutateAsync(v);
+            if (editArea === 'new') await areaWrites.create.mutateAsync({ ...v, branchId });
             else
               await areaWrites.update.mutateAsync({
                 id: editArea.id,

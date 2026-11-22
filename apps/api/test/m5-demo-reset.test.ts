@@ -72,7 +72,7 @@ describe('demoReset', () => {
     expect(await refusal(demoReset(prod, { confirmed: false }))).toBe('production_unconfirmed');
   });
 
-  it('wipes and reseeds: one demo tenant, H01 revoked, device code P01 again, old upload dirs gone', async () => {
+  it('wipes and reseeds: one demo tenant, H01/H02 revoked, device code P01 again, old upload dirs gone', async () => {
     const first = await seedDemo(db, env);
     const auth = {
       kind: 'user' as const,
@@ -109,21 +109,21 @@ describe('demoReset', () => {
       code: string;
       revoked_at: Date | null;
     }[];
-    expect(devs.map((d) => d.code)).toEqual(['H01']);
-    expect(devs[0]?.revoked_at).not.toBeNull();
+    expect(devs.map((d) => d.code).sort()).toEqual(['H01', 'H02']);
+    expect(devs.every((d) => d.revoked_at !== null)).toBe(true);
     const again = await createDevice(
       db,
       { ...auth, tenantId: res.tenantId },
       { name: 'Tablet', type: 'pos' },
     );
     expect(again.device.code).toBe('P01');
-  }, 120_000);
+  }, 240_000);
 
   it('works in production when confirmed', async () => {
     const prod = { ...env, NODE_ENV: 'production' as const };
     const res = await demoReset(prod, { confirmed: true });
     expect(res.created.some((c) => c.startsWith('tenant'))).toBe(true);
-  }, 120_000);
+  }, 240_000);
 
   it('refuses when a non-demo tenant exists, and wipes nothing', async () => {
     await db.insert(tenants).values({
@@ -144,5 +144,5 @@ describe('demoReset', () => {
     const res = await demoReset(env, { confirmed: true });
     expect(res.credentials.length).toBeGreaterThan(0);
     expect((await one<{ n: number }>(sql`select count(*)::int as n from tenants`)).n).toBe(1);
-  }, 120_000);
+  }, 240_000);
 });

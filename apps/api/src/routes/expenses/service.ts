@@ -13,7 +13,12 @@ import { and, desc, eq, gte, isNull, lte, sql, type SQL } from 'drizzle-orm';
 import type { Db, DbOrTx } from '../../db/client';
 import { accounts, expenses, journalEntries, tenants, users } from '../../db/schema';
 import { makeIdCursor, parseIdCursor } from '../../lib/cursor';
-import { assertOwned, resolveBranchId, resolveReportBranch } from '../../lib/scope';
+import {
+  assertBranchActive,
+  assertOwned,
+  resolveBranchId,
+  resolveReportBranch,
+} from '../../lib/scope';
 import type { UserAuth } from '../../plugins/auth';
 import { AppError } from '../../plugins/errors';
 import { postEvent } from '../../services/posting';
@@ -207,6 +212,7 @@ export async function createExpense(
 
     const [taken] = await tx.select({ id: expenses.id }).from(expenses).where(eq(expenses.id, id));
     if (taken) return replay();
+    await assertBranchActive(tx, auth.tenantId, branchId);
 
     const inserted = await tx
       .insert(expenses)

@@ -4,6 +4,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { userAuth } from '../../plugins/auth';
 import { AppError } from '../../plugins/errors';
 import { sniffImage, storeUpload } from './service';
+import { tenantLevelWriteGuard } from '../../lib/scope';
 
 interface Opts {
   uploadDir: string;
@@ -18,6 +19,7 @@ const uploadsRoutes: FastifyPluginAsyncZod<Opts> = async (app, opts) => {
   });
   // Authenticate before the body is read.
   app.addHook('onRequest', app.requireRole('owner', 'admin'));
+  app.addHook('onRequest', tenantLevelWriteGuard);
 
   app.post(
     '/uploads',

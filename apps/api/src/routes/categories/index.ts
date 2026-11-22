@@ -15,9 +15,11 @@ import {
   listCategories,
   updateCategory,
 } from './service';
+import { tenantLevelWriteGuard } from '../../lib/scope';
 
 const categoriesRoutes: FastifyPluginAsyncZod = async (app) => {
   app.addHook('onRequest', app.requireRole('owner', 'admin'));
+  app.addHook('onRequest', tenantLevelWriteGuard);
   const tid = (r: Parameters<typeof userAuth>[0]) => userAuth(r).tenantId;
 
   app.get(

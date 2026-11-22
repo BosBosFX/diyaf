@@ -2,6 +2,15 @@
 
 This chapter is for the owner and managers. It explains each report in plain words: what it shows and when to use it. Reports and the dashboard need an internet connection.
 
+## Which branch do the figures show?
+
+If your restaurant has more than one branch, the dashboard and every report follow the choice at the top of the screen:
+
+- **All branches**: the whole business's figures combined. This is what you use for the VAT return.
+- One branch, such as **Jeddah Branch**: that branch's figures only.
+
+The owner chooses the branch at the top of the screen. A branch manager, and a manager tied to a branch, see their own branch's figures only. Details in [chapter 11](11-branches.md).
+
 ## Dashboard
 
 The dashboard opens as soon as you enter the back office and refreshes itself every 30 seconds.
@@ -14,6 +23,7 @@ The dashboard opens as soon as you enter the back office and refreshes itself ev
 | Open shifts | How many devices have an open shift right now |
 | Last 7 days | A chart of net sales per day |
 | Top items today | The five best-selling items by quantity |
+| By branch | Only with **All branches**: today's net sales, orders and open shifts for each branch |
 
 Tap **View all reports** to go to the reports.
 
@@ -79,7 +89,7 @@ Full explanation with examples in [chapter 7](07-accounting.md).
 
 ## Printing and exporting
 
-- **Print A4**: prints the report on A4 with the period, branch and generation date.
+- **Print A4**: prints the report on A4 with the period, the branch (or **All branches**) and the generation date.
 - **Export CSV**: a file that opens in Excel. Amounts are plain numbers with 2 decimals and no currency sign.
 
 ## Who sees which report
@@ -91,16 +101,19 @@ Full explanation with examples in [chapter 7](07-accounting.md).
 | VAT return | Yes | Yes |
 | General journal, trial balance, profit and loss | Yes | No |
 
+Anyone tied to one branch sees these reports for their branch only. So the Jeddah branch manager (role **Admin**) sees every report, including the accounting ones, but for Jeddah Branch only. Each branch's trial balance is balanced on its own. See [chapter 11](11-branches.md).
+
 ## Tips
 
 - Look at the dashboard twice a day: after lunch and after closing.
 - Check **Payment methods** against the bank statement every week.
 - Don't worry when sales from before and after midnight sit on the same day: they follow the shift's day.
 - Reports only include what has reached the server. If a device is offline, its sales show once it reconnects.
+- If your restaurant has more than one branch, compare the branches on the dashboard's **By branch** card, and always prepare the VAT return from **All branches**.
 
 ## If something goes wrong
 
 - **No data for this period**: change the period.
 - **The start date must not be after the end date** or **The period cannot exceed 366 days**: correct the dates.
-- **Figures lower than expected**: make sure every POS is online and its **Pending** counter is zero.
+- **Figures lower than expected**: look at the choice at the top of the screen; you may have one branch chosen instead of **All branches**. Also make sure every POS is online and its **Pending** counter is zero.
 - **Trial balance not balanced**: this should never happen. Tell support at once.

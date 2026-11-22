@@ -78,9 +78,15 @@ branch switching come after the MVP.
 - The POS (including PIN sign-in and device setup) and the KDS run only on tablets and desktops. On a phone (the device screen's short side is under 600 px, decision #141) they show a clear "needs a tablet or a computer" screen. A window narrower than 768 px (a small tablet held upright, split screen, or a narrowed desktop window) is asked to turn to landscape or widen the window.
 - Details: `docs/features/device-policy-phone-backoffice.md`.
 
+### 11. Multi-branch (added 2026-11-22, user-approved for M13)
+- The owner manages branches (create, edit, deactivate). Each branch has its own name (AR/EN), address and phone, shown on that branch's receipts. The CR number and the VAT number stay on the company and print on every branch's receipts (one CR per business covers all branches under the 2025 Saudi CR law).
+- One shared menu for all branches; an item or category can be marked unavailable in a given branch, and the POS in that branch hides it.
+- Floor (areas, tables), devices, staff, shifts and sales belong to a branch. Users with a branch see and edit only that branch, enforced on the server; the owner (no branch) sees every branch, switches between them, and sees consolidated reports and dashboard.
+- The demo seed has a second branch with its own tables, staff, device and about two weeks of sales history, so per-branch and consolidated reports both look real.
+
 ## Out of scope (post-MVP)
-Subscriptions/billing, signup, multi-branch UI, inventory/recipes/COGS, payment terminal integration,
-delivery-app integrations, loyalty, ZATCA Phase 2 API, native apps, hardware printers via ESC/POS (browser printing only).
+Subscriptions/billing, signup, inventory/recipes/COGS, payment terminal integration,
+delivery-app integrations, loyalty, per-branch prices, ZATCA Phase 2 API, native apps, hardware printers via ESC/POS (browser printing only).
 
 ## Demo acceptance (the "client demo script")
 1. Admin logs in, shows the branded Arabic back office, edits a menu item and switches to English.

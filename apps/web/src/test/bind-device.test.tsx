@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router';
 import i18n from '../i18n';
@@ -137,11 +138,15 @@ describe('RegisterDevice screen', () => {
 
   const renderScreen = () =>
     render(
-      <I18nextProvider i18n={i18n}>
-        <MemoryRouter>
-          <RegisterDevice />
-        </MemoryRouter>
-      </I18nextProvider>,
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <I18nextProvider i18n={i18n}>
+          <MemoryRouter>
+            <RegisterDevice />
+          </MemoryRouter>
+        </I18nextProvider>
+      </QueryClientProvider>,
     );
 
   it('shows the unsynced-data message and does not create a server device', async () => {

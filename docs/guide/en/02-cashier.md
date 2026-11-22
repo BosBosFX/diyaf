@@ -259,3 +259,4 @@ When the connection returns, the device sends what it saved automatically; the *
 - **Set the VAT number in settings first**: no invoice can be issued without the restaurant's VAT number. Ask the owner to add it.
 - **Sync failed: 1**: tap the indicator to see why, then **Retry**. If it keeps failing, tell the manager.
 - **The receipt doesn't print, or prints at the wrong width**: check the printer settings (80 mm roll, no margins, 100%).
+- **I can't find an item or category on the screen**: it may be hidden in your branch because it isn't available there, or stopped in the whole restaurant. Ask the manager. See [chapter 11](11-branches.md).

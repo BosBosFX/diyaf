@@ -52,6 +52,20 @@ Nothing is lost: orders and the open shift stay saved. See "Supported devices" i
 
 That's the auto-lock after 15 minutes without use. Enter your PIN and you return to the same screen; the order you were on is saved.
 
+## Branches
+
+### Why can't my branch manager edit the menu?
+
+Because the menu and its prices are shared by all branches, so any change they made would change the other branches too. Only the owner edits it. A branch manager can hide an item or category in their branch by turning off **Available in** the branch. See [chapter 11](11-branches.md).
+
+### A cashier can't sign in on this tablet.
+
+**Who is working?** lists only the staff of the device's branch, plus staff set to **All branches**. Check the **Branch** column in **Devices** and **Staff**: are the device and the cashier in the same branch? If the owner just changed the cashier's branch, get the device online and wait a minute. See [chapter 11](11-branches.md).
+
+### How do I close a branch?
+
+A branch isn't deleted, it is deactivated. Close its devices' shifts, revoke its devices, turn off **Active** for its staff, then deactivate it in **Branches**. Its history stays in the reports. Full steps in [chapter 11](11-branches.md).
+
 ## Orders and payment
 
 ### I made a mistake on an item already sent to the kitchen.

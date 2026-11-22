@@ -13,6 +13,7 @@ import {
   RequireOpenShift,
   RequireOwnerAdmin,
   RequireSession,
+  RequireTenantWide,
 } from './app/guards';
 import { AdminLogin } from './features/auth/AdminLogin';
 import { DeviceRevoked } from './features/auth/DeviceRevoked';
@@ -84,12 +85,21 @@ export const router = createBrowserRouter([
             children: [
               { path: 'menu', lazy: lazy(() => import('./features/admin/MenuPage'), 'MenuPage') },
               {
-                path: 'modifiers',
-                lazy: lazy(() => import('./features/admin/ModifiersPage'), 'ModifiersPage'),
-              },
-              {
-                path: 'stations',
-                lazy: lazy(() => import('./features/admin/StationsPage'), 'StationsPage'),
+                element: <RequireTenantWide />,
+                children: [
+                  {
+                    path: 'modifiers',
+                    lazy: lazy(() => import('./features/admin/ModifiersPage'), 'ModifiersPage'),
+                  },
+                  {
+                    path: 'stations',
+                    lazy: lazy(() => import('./features/admin/StationsPage'), 'StationsPage'),
+                  },
+                  {
+                    path: 'settings',
+                    lazy: lazy(() => import('./features/admin/SettingsPage'), 'SettingsPage'),
+                  },
+                ],
               },
               {
                 path: 'tables',
@@ -104,8 +114,8 @@ export const router = createBrowserRouter([
                 lazy: lazy(() => import('./features/admin/DevicesPage'), 'DevicesPage'),
               },
               {
-                path: 'settings',
-                lazy: lazy(() => import('./features/admin/SettingsPage'), 'SettingsPage'),
+                path: 'branches',
+                lazy: lazy(() => import('./features/admin/BranchesPage'), 'BranchesPage'),
               },
             ],
           },

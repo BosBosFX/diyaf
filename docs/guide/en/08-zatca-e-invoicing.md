@@ -12,7 +12,7 @@ The invoice is issued the moment you tap **Confirm payment**, even without inter
 
 The receipt **always prints in both languages**, whatever the screen language, and contains:
 
-- The restaurant's name and logo, **VAT No.**, **CR No.**, **Phone** and address.
+- The restaurant's name and logo, **VAT No.**, **CR No.**, and the branch name, **Phone** and address. The CR and VAT number belong to the business and are the same for every branch. See [chapter 11](11-branches.md).
 - **Invoice No.** (on a credit note: **Credit note No.**), **Date** and **Time** (e.g. 3:04 م / PM).
 - **Order No.**, **Order type** (Dine-in, Takeaway, Delivery), **Table** and **Guests** or **Customer**, and **Cashier**.
 - The items: **Item**, **Qty**, **Price**, **Amount**, with options and discounts.
@@ -36,6 +36,8 @@ The QR code on the receipt carries five pieces of information in the format ZATC
 
 Anyone can scan it with ZATCA's invoice reader app to check these details.
 
+The seller's name and VAT number in the QR code are the business's name and VAT number, the same in every branch.
+
 ## Invoice numbers per device
 
 An invoice number is the device code followed by a six-digit sequence: `P01-000001`, `P01-000002`, and so on.
@@ -44,7 +46,8 @@ Why a separate sequence per device? Because devices issue invoices without inter
 
 - A credit note takes the next number in the same device's sequence.
 - If a device is reset or registered again, it gets a new code (e.g. `P02`) and a new sequence. The old invoices stay safe on the server.
-- The demo's historical invoices carry the code `H01`, e.g. `H01-000123`.
+- Device codes never repeat across branches, so an invoice number never repeats anywhere in the business.
+- The demo's historical invoices carry the code `H01` in Riyadh Branch, e.g. `H01-000123`, and `H02` in Jeddah Branch, e.g. `H02-000045`.
 
 ## The order number is not the invoice number
 

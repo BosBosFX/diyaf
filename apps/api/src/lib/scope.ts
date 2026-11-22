@@ -1,8 +1,10 @@
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import type { DbOrTx } from '../db/client';
+import { BRANCH_INACTIVE_ISSUE } from '@diyaf/shared';
 import { branches } from '../db/schema';
-import type { UserAuth } from '../plugins/auth';
+import type { FastifyRequest } from 'fastify';
+import { userAuth, type UserAuth } from '../plugins/auth';
 import { AppError } from '../plugins/errors';
 
 type Scoped = PgTable & { id: PgColumn; tenantId: PgColumn; deletedAt?: PgColumn };
@@ -85,3 +87,46 @@ export async function resolveReportBranch(
   await assertOwned(tx, branches, [requested], auth.tenantId);
   return requested;
 }
+
+/** Tenant-level writes (menu, stations, uploads, branch create/deactivate) need a tenant-wide actor (#144). */
+export function assertTenantWide(auth: UserAuth): void {
+  if (auth.branchId)
+    throw new AppError('FORBIDDEN', 'A tenant-wide account is required', {
+      reason: 'tenant_scope',
+    });
+}
+
+/**
+ * 400 VALIDATION_FAILED { path: ['branchId'], message: 'branch_inactive' } when the branch is
+ * deactivated. Used on writes that create a record in a branch (devices, users, areas, expenses).
+ */
+export async function assertBranchActive(
+  tx: DbOrTx,
+  tenantId: string,
+  branchId: string,
+): Promise<void> {
+  const [b] = await tx
+    .select({ isActive: branches.isActive })
+    .from(branches)
+    .where(
+      and(eq(branches.id, branchId), eq(branches.tenantId, tenantId), isNull(branches.deletedAt)),
+    )
+    .limit(1);
+  if (!b) throw new AppError('NOT_FOUND', 'Branch not found');
+  if (!b.isActive)
+    throw new AppError('VALIDATION_FAILED', 'Request validation failed', [
+      { path: ['branchId'], message: BRANCH_INACTIVE_ISSUE },
+    ]);
+}
+
+/** Alias kept for readability on all-capable lists (ARCHITECTURE §19.3). */
+export const resolveBranchFilter = resolveReportBranch;
+
+/**
+ * onRequest hook for tenant-level resource plugins (menu, stations, uploads): reads stay open to
+ * the BO roles, every non-GET needs a tenant-wide actor. Register it AFTER the role guard.
+ */
+export const tenantLevelWriteGuard = async (request: FastifyRequest): Promise<void> => {
+  if (request.method === 'GET' || request.method === 'HEAD') return;
+  assertTenantWide(userAuth(request));
+};

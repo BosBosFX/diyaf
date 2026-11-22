@@ -16,6 +16,7 @@ Welcome to the guide for **Diyaf**, your restaurant's point of sale. It is writt
 8. [E-invoicing (ZATCA)](08-zatca-e-invoicing.md)
 9. [Glossary](09-glossary.md)
 10. [FAQ and troubleshooting](10-faq-troubleshooting.md)
+11. [Branches: running more than one](11-branches.md)
 
 ## What should I read for my role?
 
@@ -26,7 +27,10 @@ Start with chapter 1, then chapter 2 (orders and payments), then chapter 4 (open
 Read chapter 1 (signing in with a PIN), then chapter 3 (the kitchen display).
 
 ### Manager
-Read chapters 1, 2 and 4: the manager approves large discounts, refunds, cash out and closing a shift with a variance with their PIN. Then chapter 6 for reports, and the Expenses section of chapter 5.
+Read chapters 1, 2 and 4: the manager approves large discounts, refunds, cash out and closing a shift with a variance with their PIN. Then chapter 6 for reports, and the Expenses section of chapter 5. If you are tied to a branch, read "Who can do what" in chapter 11.
+
+### Branch manager
+Read chapter 11 first to see what you run in your branch and what stays with the owner, then chapter 5 for tables, staff, devices and expenses, then chapters 6 and 7 for your branch's reports and books.
 
 ### Owner
-Read chapter 1, then chapter 5 to set up the restaurant, then chapters 6, 7 and 8 to understand the numbers, VAT and e-invoicing.
+Read chapter 1, then chapter 5 to set up the restaurant, then chapters 6, 7 and 8 to understand the numbers, VAT and e-invoicing. If your restaurant has more than one branch, read chapter 11.

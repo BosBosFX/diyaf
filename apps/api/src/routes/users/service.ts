@@ -13,7 +13,7 @@ import type { Db, DbOrTx } from '../../db/client';
 import { refreshTokens, users } from '../../db/schema';
 import { countLive, defined, findLive, patchVersioned, softDeleteOne } from '../../lib/crud';
 import { hashPassword, hashPin } from '../../lib/passwords';
-import { assertOwned } from '../../lib/scope';
+import { assertBranchActive, assertOwned, resolveReportBranch } from '../../lib/scope';
 import { branches } from '../../db/schema';
 import type { UserAuth } from '../../plugins/auth';
 import { AppError } from '../../plugins/errors';
@@ -76,11 +76,19 @@ async function assertOtherOwner(tx: DbOrTx, tenantId: string, excludingId: strin
     });
 }
 
-export async function listUsers(db: Db, auth: UserAuth) {
+export async function listUsers(db: Db, auth: UserAuth, branchId?: string) {
+  // Tenant-wide: absent -> every user, given -> users bound to that branch. Branch-bound: own branch only.
+  const branch = await resolveReportBranch(db, auth, branchId);
   const rows = await db
     .select()
     .from(users)
-    .where(and(eq(users.tenantId, auth.tenantId), isNull(users.deletedAt), scopeOf(auth)))
+    .where(
+      and(
+        eq(users.tenantId, auth.tenantId),
+        isNull(users.deletedAt),
+        branch ? eq(users.branchId, branch) : undefined,
+      ),
+    )
     .orderBy(asc(users.id));
   return rows.map(toStaffAdminDto);
 }
@@ -112,6 +120,7 @@ export async function createUser(db: Db, auth: UserAuth, body: CreateUserBody) {
       branchId = body.branchId ?? null;
       if (branchId) await assertOwned(tx, branches, [branchId], auth.tenantId);
     }
+    if (branchId) await assertBranchActive(tx, auth.tenantId, branchId);
     const issues = staffRuleIssues({
       role: body.role,
       branchId,
@@ -171,7 +180,11 @@ export async function updateUser(db: Db, auth: UserAuth, id: string, body: Updat
     }
     if (auth.branchId && body.branchId !== undefined && body.branchId !== auth.branchId)
       throw forbidden('branch_scope', 'Branch not permitted');
-    if (body.branchId) await assertOwned(tx, branches, [body.branchId], auth.tenantId);
+    if (body.branchId) {
+      await assertOwned(tx, branches, [body.branchId], auth.tenantId);
+      if (body.branchId !== target.branchId)
+        await assertBranchActive(tx, auth.tenantId, body.branchId);
+    }
     if (body.version !== target.version)
       throw new AppError('VERSION_CONFLICT', 'Version conflict', {
         currentVersion: target.version,

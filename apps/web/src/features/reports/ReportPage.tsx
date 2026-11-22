@@ -14,10 +14,10 @@ import { Icon } from '../../components/ui/icons';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Select } from '../../components/ui/Select';
 import { errorMessage } from '../../lib/errors';
+import { listBranchParam, useBranchScope } from '../../lib/branch-scope';
 import { useAuthStore } from '../../stores/auth-store';
 import { useA4PrintStyle } from '../../print/a4';
 import { LoadSkeleton, LoadState } from '../admin/shared';
-import { BranchSelect, effectiveBranch } from './BranchSelect';
 import { buildReportModel } from './columns';
 import { defaultRange, rangeError } from './dates';
 import {
@@ -35,7 +35,7 @@ const isKind = (v: string | undefined): v is ReportKind =>
   (REPORT_KINDS as readonly string[]).includes(v ?? '');
 
 /**
- * /admin/reports/:report?from&to&branchId[&sourceType&accountId]. Unknown kinds, and kinds the
+ * /admin/reports/:report?from&to[&sourceType&accountId]. The branch comes from the header switcher. Unknown kinds, and kinds the
  * role may not read (a manager never sees journal / trial balance / P&L, decision #110), go
  * back to the report list.
  */
@@ -84,7 +84,7 @@ function ReportFilters({ kind, meta }: { kind: ReportKind; meta: ReportsMeta }) 
   const defaults = defaultRange(meta.today);
   const from = params.get('from') ?? defaults.from;
   const to = params.get('to') ?? defaults.to;
-  const branchParam = params.get('branchId') ?? '';
+  const scope = useBranchScope();
   const sourceType = params.get('sourceType') ?? '';
   const accountId = params.get('accountId') ?? '';
   const set = (key: string, value: string) =>
@@ -113,7 +113,7 @@ function ReportFilters({ kind, meta }: { kind: ReportKind; meta: ReportsMeta }) 
   const query: JournalFilters = {
     from,
     to,
-    branchId: effectiveBranch(meta, branchParam),
+    branchId: listBranchParam(scope),
     ...(kind === 'journal'
       ? { sourceType: sourceType || undefined, accountId: accountId || undefined }
       : {}),
@@ -134,14 +134,8 @@ function ReportFilters({ kind, meta }: { kind: ReportKind; meta: ReportsMeta }) 
           toLabel={t('reports.to')}
         />
         {rangeIssue && <Alert>{t(`reports.errors.${rangeIssue}`)}</Alert>}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <BranchSelect
-            id="rep-branch"
-            meta={meta}
-            value={branchParam}
-            onChange={(v) => set('branchId', v)}
-          />
-          {kind === 'journal' && (
+        {kind === 'journal' && (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <>
               <Select
                 id="rep-source"
@@ -173,8 +167,8 @@ function ReportFilters({ kind, meta }: { kind: ReportKind; meta: ReportsMeta }) 
                 ))}
               </Select>
             </>
-          )}
-        </div>
+          </div>
+        )}
       </div>
       {rangeIssue ? null : kind === 'journal' ? (
         <JournalBody query={query} />

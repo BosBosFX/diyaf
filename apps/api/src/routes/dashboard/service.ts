@@ -6,9 +6,9 @@ import {
   DASHBOARD_TREND_DAYS,
   type DashboardSummary,
 } from '@diyaf/shared';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { DbOrTx } from '../../db/client';
-import { shifts } from '../../db/schema';
+import { branches, shifts } from '../../db/schema';
 import type { UserAuth } from '../../plugins/auth';
 import { AppError } from '../../plugins/errors';
 import { itemAggregates, resolveScope, salesAggregates, tenantToday } from '../reports/service';
@@ -56,6 +56,46 @@ export async function dashboardSummary(
       total: i.total,
     }));
 
+  // M13 (#152): per-branch card for the consolidated view; every live branch, zero-filled.
+  let byBranch: NonNullable<DashboardSummary['byBranch']> | undefined;
+  if (!scope.branchId) {
+    const bRows = await db
+      .select({
+        id: branches.id,
+        code: branches.code,
+        nameAr: branches.nameAr,
+        nameEn: branches.nameEn,
+      })
+      .from(branches)
+      .where(and(eq(branches.tenantId, scope.tenantId), isNull(branches.deletedAt)))
+      .orderBy(asc(branches.code), asc(branches.id));
+    byBranch = [];
+    for (const b of bRows) {
+      const bScope = { tenantId: scope.tenantId, branchId: b.id, branch: b };
+      const [bAgg, [bOpen]] = await Promise.all([
+        salesAggregates(db, bScope, { from: today, to: today }),
+        db
+          .select({ n: sql<number>`count(*)`.mapWith(Number) })
+          .from(shifts)
+          .where(
+            and(
+              eq(shifts.tenantId, scope.tenantId),
+              eq(shifts.branchId, b.id),
+              eq(shifts.status, 'open'),
+              isNull(shifts.deletedAt),
+            ),
+          ),
+      ]);
+      const d = buildSalesSummary({ from: today, to: today }, bAgg).days.at(-1);
+      byBranch.push({
+        ...b,
+        netSales: d?.netSales ?? 0,
+        orders: d?.invoiceCount ?? 0,
+        openShifts: bOpen?.n ?? 0,
+      });
+    }
+  }
+
   return {
     businessDate: today,
     branchId: scope.branchId,
@@ -78,5 +118,6 @@ export async function dashboardSummary(
       orders: d.invoiceCount,
     })),
     openShifts: open[0]?.n ?? 0,
+    ...(byBranch ? { byBranch } : {}),
   };
 }

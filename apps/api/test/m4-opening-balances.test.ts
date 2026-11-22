@@ -48,7 +48,11 @@ const openings = () =>
     .select()
     .from(journalEntries)
     .where(
-      and(eq(journalEntries.tenantId, tenantId), eq(journalEntries.sourceType, 'opening_balance')),
+      and(
+        eq(journalEntries.tenantId, tenantId),
+        eq(journalEntries.sourceType, 'opening_balance'),
+        eq(journalEntries.sourceId, branchId), // M13: one per branch; this file checks Riyadh (B01)
+      ),
     );
 
 async function get(url: string) {
@@ -144,12 +148,13 @@ describe('seed opening balances (#112)', () => {
     for (const r of tb.rows.filter((r) => r.closingBalance < 0 && r.type === 'asset'))
       throw new Error(`asset ${r.code} negative`);
     if (bank) expect(bank.closingBalance).toBeGreaterThanOrEqual(0);
-    expect(tb.rows.find((r) => r.type === 'equity')!.closingCredit).toBe(6_000_000);
+    // consolidated: Riyadh 60,000 + Jeddah 35,000 (M13, #151)
+    expect(tb.rows.find((r) => r.type === 'equity')!.closingCredit).toBe(9_500_000);
   });
 
   it('journal report filtered by sourceType=opening_balance returns it', async () => {
     const j = journalReportSchema.parse(
-      await get(`/reports/journal?${RANGE}&sourceType=opening_balance`),
+      await get(`/reports/journal?${RANGE}&sourceType=opening_balance&branchId=${branchId}`),
     );
     expect(j.items).toHaveLength(1);
     expect(j.items[0]!.sourceType).toBe('opening_balance');

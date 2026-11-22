@@ -16,7 +16,12 @@ import {
   tenants,
   users,
 } from '../../db/schema';
-import { assertOwned, resolveBranchId } from '../../lib/scope';
+import {
+  assertBranchActive,
+  assertOwned,
+  resolveBranchId,
+  resolveReportBranch,
+} from '../../lib/scope';
 import { newDeviceToken, sha256Hex } from '../../lib/tokens';
 import type { DeviceAuth, UserAuth } from '../../plugins/auth';
 import { AppError } from '../../plugins/errors';
@@ -60,6 +65,7 @@ export async function createDevice(
     const changeSeq = await nextChangeSeq(tx, auth.tenantId);
 
     const branchId = await resolveBranchId(tx, auth, body.branchId);
+    await assertBranchActive(tx, auth.tenantId, branchId);
     if (body.stationId) await assertOwned(tx, kitchenStations, [body.stationId], auth.tenantId);
 
     // Next free code per tenant and type. Revoked and deleted devices still hold their code (never reused).
@@ -101,11 +107,22 @@ export async function createDevice(
   return { device: toDeviceDto(row), deviceToken };
 }
 
-export async function listDevices(db: Db, auth: UserAuth): Promise<DeviceAdminDto[]> {
+export async function listDevices(
+  db: Db,
+  auth: UserAuth,
+  branchId?: string,
+): Promise<DeviceAdminDto[]> {
+  const branch = await resolveReportBranch(db, auth, branchId);
   const rows = await db
     .select()
     .from(devices)
-    .where(and(eq(devices.tenantId, auth.tenantId), isNull(devices.deletedAt), branchScope(auth)))
+    .where(
+      and(
+        eq(devices.tenantId, auth.tenantId),
+        isNull(devices.deletedAt),
+        branch ? eq(devices.branchId, branch) : undefined,
+      ),
+    )
     .orderBy(asc(devices.code));
   return rows.map(toDeviceAdminDto);
 }

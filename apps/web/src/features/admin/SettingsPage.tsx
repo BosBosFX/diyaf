@@ -1,11 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  updateBranchSettingsSchema,
-  updateTenantSettingsSchema,
-  vatNumberSchema,
-  crNumberSchema,
-} from '@diyaf/shared';
+import { Link } from 'react-router';
+import { updateTenantSettingsSchema, vatNumberSchema, crNumberSchema } from '@diyaf/shared';
 import { Button } from '../../components/ui/Button';
 import { StickyActionBar } from '../../components/ui/StickyActionBar';
 import { ImageUpload } from '../../components/ui/ImageUpload';
@@ -28,16 +24,6 @@ interface FormState {
   receiptFooterAr: string;
   receiptFooterEn: string;
   discountPct: string;
-  // branch
-  bNameAr: string;
-  bNameEn: string;
-  street: string;
-  buildingNo: string;
-  district: string;
-  city: string;
-  postalCode: string;
-  additionalNo: string;
-  phone: string;
 }
 
 const TENANT_FIELDS = [
@@ -50,20 +36,8 @@ const TENANT_FIELDS = [
   'receiptFooterEn',
   'discountPct',
 ] as const;
-const BRANCH_FIELDS = [
-  'bNameAr',
-  'bNameEn',
-  'street',
-  'buildingNo',
-  'district',
-  'city',
-  'postalCode',
-  'additionalNo',
-  'phone',
-] as const;
-
 function toForm(d: SettingsDto): FormState {
-  const { tenant: te, branch: b } = d;
+  const { tenant: te } = d;
   return {
     nameAr: te.nameAr,
     nameEn: te.nameEn,
@@ -73,15 +47,6 @@ function toForm(d: SettingsDto): FormState {
     receiptFooterAr: te.receiptFooterAr ?? '',
     receiptFooterEn: te.receiptFooterEn ?? '',
     discountPct: bpToPercentInput(te.discountApprovalBp),
-    bNameAr: b.nameAr,
-    bNameEn: b.nameEn,
-    street: b.street ?? '',
-    buildingNo: b.buildingNo ?? '',
-    district: b.district ?? '',
-    city: b.city ?? '',
-    postalCode: b.postalCode ?? '',
-    additionalNo: b.additionalNo ?? '',
-    phone: b.phone ?? '',
   };
 }
 
@@ -96,21 +61,6 @@ function tenantPayload(f: FormState, version: number) {
     receiptFooterAr: f.receiptFooterAr,
     receiptFooterEn: f.receiptFooterEn,
     discountApprovalBp: parsePercentToBp(f.discountPct) ?? Number.NaN,
-  };
-}
-
-function branchPayload(f: FormState, version: number) {
-  return {
-    version,
-    nameAr: f.bNameAr,
-    nameEn: f.bNameEn,
-    street: f.street,
-    buildingNo: f.buildingNo,
-    district: f.district,
-    city: f.city,
-    postalCode: f.postalCode,
-    additionalNo: f.additionalNo,
-    phone: f.phone,
   };
 }
 
@@ -130,7 +80,7 @@ export function SettingsPage() {
       <LoadState isPending={q.isPending} error={q.error} onRetry={() => void q.refetch()} />
       {q.data && (
         <SettingsForm
-          key={`${q.data.tenant.version}-${q.data.branch.version}-${epoch}`}
+          key={`${q.data.tenant.version}-${epoch}`}
           data={q.data}
           onReload={async () => {
             await q.refetch();
@@ -154,7 +104,6 @@ function SettingsForm({ data, onReload }: { data: SettingsDto; onReload: () => P
   const touch = (k: string) => setTouched((s) => new Set(s).add(k));
 
   const tenantDirty = differs(f, initial, TENANT_FIELDS);
-  const branchDirty = differs(f, initial, BRANCH_FIELDS);
 
   // Run both section schemas on every render so VAT/CR errors appear while typing.
   const allErrors = useMemo(() => {
@@ -163,19 +112,9 @@ function SettingsForm({ data, onReload }: { data: SettingsDto; onReload: () => P
       ? updateTenantSettingsSchema.safeParse(tenantPayload(f, data.tenant.version))
       : null;
     if (te && !te.success) Object.assign(out, fieldErrors(t, te.error.issues));
-    const br = branchDirty
-      ? updateBranchSettingsSchema.safeParse(branchPayload(f, data.branch.version))
-      : null;
-    if (br && !br.success) {
-      const e = fieldErrors(t, br.error.issues);
-      // branch names live under b* keys in the form
-      if (e.nameAr) out.bNameAr = e.nameAr;
-      if (e.nameEn) out.bNameEn = e.nameEn;
-      for (const [k, v] of Object.entries(e)) if (k !== 'nameAr' && k !== 'nameEn') out[k] = v;
-    }
     if (out.discountApprovalBp) out.discountPct = out.discountApprovalBp;
     return out;
-  }, [f, data, t, tenantDirty, branchDirty]);
+  }, [f, data, t, tenantDirty]);
 
   const err = (field: string, live = false) =>
     submitted || touched.has(field) || (live && f[field as keyof FormState] !== '')
@@ -193,15 +132,9 @@ function SettingsForm({ data, onReload }: { data: SettingsDto; onReload: () => P
   const doSave = async () => {
     setSubmitted(true);
     if (Object.keys(allErrors).length > 0) return;
-    const body: {
-      tenant?: ReturnType<typeof tenantPayload>;
-      branch?: ReturnType<typeof branchPayload>;
-    } = {};
-    if (tenantDirty) body.tenant = tenantPayload(f, data.tenant.version);
-    if (branchDirty) body.branch = branchPayload(f, data.branch.version);
-    if (!body.tenant && !body.branch) return;
+    if (!tenantDirty) return;
     try {
-      await save.mutateAsync(body);
+      await save.mutateAsync({ tenant: tenantPayload(f, data.tenant.version) });
       toast.success({ key: 'settings.saved' });
     } catch {
       /* shown by the Alert inside the save bar */
@@ -212,7 +145,7 @@ function SettingsForm({ data, onReload }: { data: SettingsDto; onReload: () => P
     void doSave();
   };
 
-  const dirty = tenantDirty || branchDirty;
+  const dirty = tenantDirty;
 
   return (
     <form onSubmit={submit} noValidate>
@@ -308,89 +241,14 @@ function SettingsForm({ data, onReload }: { data: SettingsDto; onReload: () => P
           </div>
         </Card>
 
-        <Card title={t('settings.address')}>
-          <div className="grid gap-4 md:grid-cols-2">
-            <Input
-              id="b-nameAr"
-              label={t('settings.branchNameAr')}
-              dir="rtl"
-              lang="ar"
-              value={f.bNameAr}
-              error={err('bNameAr')}
-              onChange={(e) => set('bNameAr', e.target.value)}
-              onBlur={() => touch('bNameAr')}
-            />
-            <Input
-              id="b-nameEn"
-              label={t('settings.branchNameEn')}
-              dir="ltr"
-              lang="en"
-              value={f.bNameEn}
-              error={err('bNameEn')}
-              onChange={(e) => set('bNameEn', e.target.value)}
-              onBlur={() => touch('bNameEn')}
-            />
-            <Input
-              id="b-street"
-              label={t('settings.street')}
-              value={f.street}
-              error={err('street')}
-              onChange={(e) => set('street', e.target.value)}
-            />
-            <Input
-              id="b-district"
-              label={t('settings.district')}
-              value={f.district}
-              error={err('district')}
-              onChange={(e) => set('district', e.target.value)}
-            />
-            <Input
-              id="b-city"
-              label={t('settings.city')}
-              value={f.city}
-              error={err('city')}
-              onChange={(e) => set('city', e.target.value)}
-            />
-            <Input
-              id="b-building"
-              label={t('settings.buildingNo')}
-              dir="ltr"
-              inputMode="numeric"
-              maxLength={4}
-              value={f.buildingNo}
-              error={err('buildingNo', true)}
-              onChange={(e) => set('buildingNo', e.target.value)}
-            />
-            <Input
-              id="b-postal"
-              label={t('settings.postalCode')}
-              dir="ltr"
-              inputMode="numeric"
-              maxLength={5}
-              value={f.postalCode}
-              error={err('postalCode', true)}
-              onChange={(e) => set('postalCode', e.target.value)}
-            />
-            <Input
-              id="b-additional"
-              label={t('settings.additionalNo')}
-              dir="ltr"
-              inputMode="numeric"
-              maxLength={4}
-              value={f.additionalNo}
-              error={err('additionalNo', true)}
-              onChange={(e) => set('additionalNo', e.target.value)}
-            />
-            <Input
-              id="b-phone"
-              label={t('settings.phone')}
-              dir="ltr"
-              inputMode="tel"
-              value={f.phone}
-              error={err('phone', true)}
-              onChange={(e) => set('phone', e.target.value)}
-            />
-          </div>
+        <Card title={t('settings.branchesTitle')}>
+          <p className="mb-3 text-ink-soft">{t('settings.branchMoved')}</p>
+          <Link
+            to="/admin/branches"
+            className="inline-flex min-h-12 items-center rounded-2xl px-2 font-medium text-primary active:bg-primary-soft"
+          >
+            {t('settings.branchLink')}
+          </Link>
         </Card>
       </div>
 

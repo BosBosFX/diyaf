@@ -1,9 +1,11 @@
-import type {
-  CategoryDto,
-  ItemDto,
-  ModifierDto,
-  ModifierGroupDto,
-  StationDto,
+import {
+  isCategorySellable,
+  isItemSellable,
+  type CategoryDto,
+  type ItemDto,
+  type ModifierDto,
+  type ModifierGroupDto,
+  type StationDto,
 } from '@diyaf/shared';
 import { db } from '../dexie';
 import { bySortOrder } from './sort';
@@ -16,23 +18,44 @@ export interface ItemModifierGroup extends ModifierGroupDto {
 }
 
 export const catalogRepo = {
-  /** Categories shown on the POS (active), in display order. */
+  /**
+   * Categories shown on the POS, in display order. Hidden: inactive, unavailable in this branch
+   * (#147), and categories that have items but none sellable here (rule: hidden, not empty).
+   * A category with no items at all stays visible. `includeInactive` returns everything.
+   */
   async listCategories(opts: { includeInactive?: boolean } = {}): Promise<CategoryDto[]> {
     const rows = await db.categories.toArray();
-    return rows.filter((c) => opts.includeInactive || c.isActive).sort(bySortOrder);
+    if (opts.includeInactive) return rows.sort(bySortOrder);
+    const items = await db.items.toArray();
+    const byId = new Map(rows.map((c) => [c.id, c]));
+    const hasItems = new Set<string>();
+    const hasSellable = new Set<string>();
+    for (const i of items) {
+      hasItems.add(i.categoryId);
+      if (isItemSellable(i, byId.get(i.categoryId))) hasSellable.add(i.categoryId);
+    }
+    return rows
+      .filter((c) => isCategorySellable(c) && (!hasItems.has(c.id) || hasSellable.has(c.id)))
+      .sort(bySortOrder);
   },
 
-  /** Active items of a category, in display order. */
+  /** Sellable items of a category, in display order. */
   async listItemsByCategory(categoryId: string): Promise<ItemDto[]> {
-    const rows = await db.items.where('categoryId').equals(categoryId).toArray();
-    return rows.filter((i) => i.isActive).sort(bySortOrder);
+    const [cat, rows] = await Promise.all([
+      db.categories.get(categoryId),
+      db.items.where('categoryId').equals(categoryId).toArray(),
+    ]);
+    return rows.filter((i) => isItemSellable(i, cat)).sort(bySortOrder);
   },
 
   async listItems(opts: { includeInactive?: boolean } = {}): Promise<ItemDto[]> {
     const rows = await db.items.toArray();
-    return rows.filter((i) => opts.includeInactive || i.isActive).sort(bySortOrder);
+    if (opts.includeInactive) return rows.sort(bySortOrder);
+    const cats = new Map((await db.categories.toArray()).map((c) => [c.id, c]));
+    return rows.filter((i) => isItemSellable(i, cats.get(i.categoryId))).sort(bySortOrder);
   },
 
+  /** Unfiltered on purpose: open/held orders must still resolve and pay for unavailable items. */
   getItem(id: string): Promise<ItemDto | undefined> {
     return db.items.get(id);
   },

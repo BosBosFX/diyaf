@@ -4,9 +4,13 @@ What the words used in Diyaf and in this guide mean, in alphabetical order.
 
 | Term | Meaning |
 |---|---|
+| All branches | The whole business's figures combined: the sum of every branch |
+| Available in (a branch) | A switch next to an item or category that hides it from the POS in one branch only |
 | Average ticket | Net sales ÷ number of invoices |
 | Awaiting payment | An order whose **Bill** was tapped and is waiting to be paid |
 | Blind count | Counting the drawer without seeing the expected amount first |
+| Branch | One of the restaurant's locations, with its own address, tables, devices, staff and sales, e.g. "Jeddah Branch". The menu, the VAT number and the CR are shared by all branches |
+| Branch manager | A staff member with the "Admin" role tied to one branch; runs their branch but can't change what the branches share |
 | Business day (business date) | The day the shift was opened; all its sales count on it, even after midnight |
 | Card settlements receivable | Card sales the bank has not yet paid into your account |
 | Cash in | Putting cash into the drawer for something other than a sale, e.g. change |
@@ -14,7 +18,7 @@ What the words used in Diyaf and in this guide mean, in alphabetical order.
 | Credit | One side of an entry: revenue and what you owe go up, or what you own goes down |
 | Credit note | The document issued on a refund; it cancels the effect of an earlier invoice. Its own number prints under "Credit note No.", the cancelled invoice's number under "Original invoice" |
 | Debit | One side of an entry: what you own and your expenses go up |
-| Demo history (H01) | A pretend device in the demo data; the source of the past weeks' sales |
+| Demo history (H01, H02) | Two pretend devices in the demo data; the source of the past weeks' sales in Riyadh and Jeddah branches |
 | Device code | Like P01 for a POS and K01 for a kitchen display; invoice numbers start with it |
 | Expected cash | Float + cash sales − cash refunds + cash in − cash out |
 | General journal | The list of every accounting entry with its debit and credit lines |

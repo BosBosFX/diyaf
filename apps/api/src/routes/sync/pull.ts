@@ -17,6 +17,7 @@ import {
   itemModifierGroups,
   items,
   kitchenStations,
+  menuAvailability,
   modifierGroups,
   modifiers,
   tables,
@@ -135,14 +136,36 @@ export async function pull(
       const areasR = await fetch(areas, eq(areas.branchId, dev.branchId));
       const tablesR = await fetch(tables, eq(tables.branchId, dev.branchId));
 
+      // M13 (#147): the device branch's availability, in the same snapshot. Unavailable = a live
+      // override row with is_available = false.
+      const offRows = await tx
+        .select({ itemId: menuAvailability.itemId, categoryId: menuAvailability.categoryId })
+        .from(menuAvailability)
+        .where(
+          and(
+            eq(menuAvailability.tenantId, dev.tenantId),
+            eq(menuAvailability.branchId, dev.branchId),
+            isNull(menuAvailability.deletedAt),
+            eq(menuAvailability.isAvailable, false),
+          ),
+        );
+      const offItems = new Set(offRows.flatMap((r) => (r.itemId ? [r.itemId] : [])));
+      const offCategories = new Set(offRows.flatMap((r) => (r.categoryId ? [r.categoryId] : [])));
+
       const entities: PullEntities = {
         tenant: tenantRow ? [toTenantDto(tenantRow)] : [],
         branches: branchesR.rows.map(toBranchDto),
         devices: devicesR.rows.map(toDeviceDto),
         users: usersR.rows.map(toPullStaff),
         stations: stationsR.rows.map(toStationDto),
-        categories: categoriesR.rows.map(toCategoryDto),
-        items: itemsR.rows.map(toItemDto),
+        categories: categoriesR.rows.map((r) => ({
+          ...toCategoryDto(r),
+          availableInBranch: !offCategories.has(r.id),
+        })),
+        items: itemsR.rows.map((r) => ({
+          ...toItemDto(r),
+          availableInBranch: !offItems.has(r.id),
+        })),
         modifierGroups: groupsR.rows.map(toModifierGroupDto),
         modifiers: modsR.rows.map(toModifierDto),
         itemModifierGroups: linksR.rows.map(toLinkDto),

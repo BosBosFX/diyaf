@@ -13,6 +13,7 @@ import { logout } from '../../lib/session';
 import type { Role } from '../../lib/types';
 import { AppShell } from './AppShell';
 import { BottomTabBar } from './BottomTabBar';
+import { BranchSwitcher } from './BranchSwitcher';
 import { Sidebar, type NavItem } from './Sidebar';
 
 const ALL: readonly Role[] = ['owner', 'admin', 'manager'];
@@ -28,6 +29,8 @@ const NAV: readonly {
   tab?: boolean;
   /** Short label key under `nav.` for the phone tab bar. */
   tabKey?: string;
+  /** Hidden from branch-bound users (tenant-level resources, ARCHITECTURE §19.7). */
+  tenantOnly?: boolean;
 }[] = [
   { to: '/admin', key: 'dashboard', icon: 'dashboard', end: true, roles: ALL, tab: true },
   { to: '/admin/reports', key: 'reports', icon: 'reports', roles: ALL, tab: true },
@@ -40,12 +43,31 @@ const NAV: readonly {
     tab: true,
     tabKey: 'tabMenu',
   },
-  { to: '/admin/modifiers', key: 'modifiers', icon: 'modifiers', roles: OWNER_ADMIN },
-  { to: '/admin/stations', key: 'stations', icon: 'stations', roles: OWNER_ADMIN },
+  {
+    to: '/admin/modifiers',
+    key: 'modifiers',
+    icon: 'modifiers',
+    roles: OWNER_ADMIN,
+    tenantOnly: true,
+  },
+  {
+    to: '/admin/stations',
+    key: 'stations',
+    icon: 'stations',
+    roles: OWNER_ADMIN,
+    tenantOnly: true,
+  },
   { to: '/admin/tables', key: 'tables', icon: 'tables', roles: OWNER_ADMIN },
   { to: '/admin/staff', key: 'staff', icon: 'staff', roles: OWNER_ADMIN },
   { to: '/admin/devices', key: 'devices', icon: 'devices', roles: OWNER_ADMIN },
-  { to: '/admin/settings', key: 'settings', icon: 'settings', roles: OWNER_ADMIN },
+  { to: '/admin/branches', key: 'branches', icon: 'branches', roles: OWNER_ADMIN },
+  {
+    to: '/admin/settings',
+    key: 'settings',
+    icon: 'settings',
+    roles: OWNER_ADMIN,
+    tenantOnly: true,
+  },
   { to: '/help', key: 'help', icon: 'help', roles: ALL },
 ];
 
@@ -58,7 +80,9 @@ export function AdminLayout() {
 
   const items = useMemo(
     () =>
-      NAV.filter((n) => user && n.roles.includes(user.role)).map((n) => ({
+      NAV.filter(
+        (n) => user && n.roles.includes(user.role) && !(n.tenantOnly && user.branchId),
+      ).map((n) => ({
         ...n,
         label: t(`nav.${n.key}`),
         tabLabel: t(`nav.${n.tabKey ?? n.key}`),
@@ -83,12 +107,14 @@ export function AdminLayout() {
       <>
         <Logo size={32} />
         <div className="min-w-0 flex-1 truncate text-lg font-bold text-ink">{active?.label}</div>
+        <BranchSwitcher />
         <LangToggle />
       </>
     ) : (
       <>
         <span className="text-2xl font-bold text-primary">{t('app.name')}</span>
         <div className="flex-1" />
+        <BranchSwitcher />
         <LangToggle />
         <div className="flex items-center gap-3" aria-label={t('common.userMenu')}>
           <InstallMenuItem variant="header" />

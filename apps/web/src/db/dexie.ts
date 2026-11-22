@@ -3,10 +3,8 @@ import type {
   AreaDto,
   BranchDto,
   CashMovementDto,
-  CategoryDto,
   DeviceDto,
   DeviceType,
-  ItemDto,
   ItemModifierGroupDto,
   ModifierDto,
   ModifierGroupDto,
@@ -14,7 +12,9 @@ import type {
   OrderDto,
   OrderLineWithModifiers,
   PaymentDto,
+  PullCategoryDto,
   PullEntities,
+  PullItemDto,
   PullEntityKey,
   ShiftDto,
   StaffDto,
@@ -181,8 +181,8 @@ export class DiyafDb extends Dexie {
   devices!: EntityTable<DeviceDto, 'id'>;
   users!: EntityTable<StaffDto, 'id'>;
   stations!: EntityTable<StationDto, 'id'>;
-  categories!: EntityTable<CategoryDto, 'id'>;
-  items!: EntityTable<ItemDto, 'id'>;
+  categories!: EntityTable<PullCategoryDto, 'id'>;
+  items!: EntityTable<PullItemDto, 'id'>;
   modifierGroups!: EntityTable<ModifierGroupDto, 'id'>;
   modifiers!: EntityTable<ModifierDto, 'id'>;
   itemModifierGroups!: EntityTable<ItemModifierGroupDto, 'id'>;

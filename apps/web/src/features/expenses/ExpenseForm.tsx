@@ -22,6 +22,7 @@ import { MoneyInput } from '../../components/ui/MoneyInput';
 import { Select } from '../../components/ui/Select';
 import { Switch } from '../../components/ui/Switch';
 import { ApiError } from '../../lib/api-client';
+import { useActiveBranches, useBranchScope } from '../../lib/branch-scope';
 import { errorMessage } from '../../lib/errors';
 import { toast } from '../../stores/toast-store';
 import { useExpenseCategories, useCreateExpense } from './data';
@@ -76,11 +77,16 @@ export function ExpenseForm({
   const [supplierName, setSupplierName] = useState('');
   const [supplierVat, setSupplierVat] = useState('');
   const [reference, setReference] = useState('');
-  const [branchId, setBranchId] = useState('');
+  const scope = useBranchScope();
+  const activeBranches = useActiveBranches();
+  // Default: the scope branch, else the first by code (= the API default branch).
+  const [branchId, setBranchId] = useState(
+    scope.kind === 'branch' ? scope.branchId : (activeBranches[0]?.id ?? ''),
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState<string | null>(null);
 
-  const chooseBranch = meta.branches.length > 1 && meta.lockedBranchId === null;
+  const chooseBranch = scope.kind !== 'locked' && activeBranches.length > 1;
   // Live preview only: the server recomputes the real figures (computeExpenseAmounts).
   const preview =
     total !== null && total > 0
@@ -184,10 +190,10 @@ export function ExpenseForm({
             id="exp-branch"
             label={t('reports.branch')}
             value={branchId}
+            error={errors.branchId}
             onChange={(e) => setBranchId(e.target.value)}
           >
-            <option value="">{t('expenses.defaultBranch')}</option>
-            {meta.branches.map((b) => (
+            {activeBranches.map((b) => (
               <option key={b.id} value={b.id}>
                 {name(b)}
               </option>
