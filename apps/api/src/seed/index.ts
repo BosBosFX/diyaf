@@ -6,6 +6,7 @@ import { createDb, type Db } from '../db/client';
 import { branches, categories, items, tenants, users } from '../db/schema';
 import { parseEnv, type Env } from '../env';
 import { hashPassword, hashPin } from '../lib/passwords';
+import { bootstrapPlatformAdmin } from '../scripts/platform-bootstrap';
 import { backfillPostings } from '../scripts/backfill-postings';
 import { seedChartOfAccounts } from './chart-of-accounts';
 import { applyAvailabilityChanges, loadAvailability } from '../routes/menu-availability/service';
@@ -436,9 +437,15 @@ async function ensureTenant(tx: Tx, created: string[]): Promise<string> {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const env = parseEnv();
+  if (env.DEPLOY_ENV === 'production') {
+    console.error('seed refused: DEPLOY_ENV=production never contains the demo tenant');
+    process.exit(1);
+  }
   const { db, pool } = createDb(env.DATABASE_URL);
   try {
     const res = await seedDemo(db, env);
+    const admin = await bootstrapPlatformAdmin(db, env);
+    if (admin !== 'skipped') console.log(`platform admin: ${admin}`);
     console.log(
       res.created.length
         ? `Created: ${res.created.join(', ')}`

@@ -44,6 +44,10 @@ export const tenants = pgTable(
     timezone: text().notNull().default('Asia/Riyadh'),
     currency: text().notNull().default('SAR'),
     discountApprovalBp: integer().notNull().default(1000),
+    /** M14 (#158): set iff status = 'suspended' (CHECK). */
+    suspendedAt: ts(),
+    /** M14: internal platform note, never shown to the tenant. */
+    suspendedReason: text(),
     syncSeq: bigint({ mode: 'number' }).notNull().default(0),
     changeSeq: bigint({ mode: 'number' }).notNull().default(0),
     createdAt: createdAt(),
@@ -56,6 +60,10 @@ export const tenants = pgTable(
     check(
       'tenants_vat_number_check',
       sql`${t.vatNumber} IS NULL OR ${t.vatNumber} ~ '^3[0-9]{13}3$'`,
+    ),
+    check(
+      'tenants_suspended_check',
+      sql`(${t.status} = 'suspended') = (${t.suspendedAt} IS NOT NULL)`,
     ),
   ],
 );
@@ -98,9 +106,19 @@ export const users = pgTable(
     role: text().notNull(),
     isActive: boolean().notNull().default(true),
     lastLoginAt: ts(),
+    /** M14 (#165): signing in with a console-issued temporary password; cleared by change-password. */
+    mustChangePassword: boolean().notNull().default(false),
+    /** M14: expiry of that temporary password; set iff must_change_password (CHECK). */
+    tempPasswordExpiresAt: ts(),
+    /** M14 (#170): access JWTs with iat before this are refused; set by every password write; never pulled. */
+    passwordChangedAt: ts().notNull().defaultNow(),
   },
   (t) => [
     inCheck('users_role_check', t.role, ROLES),
+    check(
+      'users_temp_password_check',
+      sql`${t.mustChangePassword} = (${t.tempPasswordExpiresAt} IS NOT NULL)`,
+    ),
     uniqueIndex('users_email_uq')
       .on(t.email)
       .where(sql`${t.email} IS NOT NULL AND ${t.deletedAt} IS NULL`),

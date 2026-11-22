@@ -1,5 +1,7 @@
+import { createHmac } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { DEPLOY_ENVS } from '@diyaf/shared';
 import { z } from 'zod';
 
 const duration = z.string().regex(/^\d+[smhd]$/, 'use e.g. 15m, 12h');
@@ -33,6 +35,26 @@ const schema = z.object({
   API_HOST: z.string().default('0.0.0.0'),
   API_PORT: z.coerce.number().int().positive().default(3000),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  /**
+   * M14 (#155): signs the PLATFORM realm's access tokens. Required (>= 32 chars, different from
+   * JWT_SECRET) whenever NODE_ENV=production or DEPLOY_ENV is not `development`; in plain
+   * development it is derived from JWT_SECRET (HMAC), never a fixed string.
+   */
+  PLATFORM_JWT_SECRET: z
+    .string()
+    .min(32, 'PLATFORM_JWT_SECRET must be at least 32 characters')
+    .optional(),
+  PLATFORM_ACCESS_TOKEN_TTL: duration.default('10m'),
+  /** `POST /platform/auth/login` requests per minute per client IP. */
+  PLATFORM_LOGIN_RATE_LIMIT: z.coerce.number().int().min(1).max(100000).default(5),
+  /** When set, /platform routes answer 404 on any other Host (#163). Unset = same host. */
+  PLATFORM_HOST: z.string().optional(),
+  PLATFORM_ADMIN_EMAIL: z.string().optional(),
+  PLATFORM_ADMIN_PASSWORD: z.string().optional(),
+  /** `yes` = the bootstrap CLI resets the admin's password to PLATFORM_ADMIN_PASSWORD. */
+  PLATFORM_ADMIN_RESET_PASSWORD: z.string().optional(),
+  /** Which deployment this is (#164). Required when NODE_ENV=production. */
+  DEPLOY_ENV: z.enum(DEPLOY_ENVS).default('development'),
   ACCESS_TOKEN_TTL: duration.default('15m'),
   PIN_TOKEN_TTL: duration.default('12h'),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
@@ -71,7 +93,9 @@ const schema = z.object({
     .default('5678'),
 });
 
-export type Env = z.infer<typeof schema>;
+export type Env = Omit<z.infer<typeof schema>, 'PLATFORM_JWT_SECRET'> & {
+  PLATFORM_JWT_SECRET: string;
+};
 
 export function parseEnv(source: NodeJS.ProcessEnv = process.env): Env {
   // Treat empty strings as unset so `CORS_ORIGIN=` and friends fall back to defaults.
@@ -82,6 +106,16 @@ export function parseEnv(source: NodeJS.ProcessEnv = process.env): Env {
     throw new Error(`Invalid environment: ${msg}`);
   }
   const env = result.data;
+  const mustSet = env.NODE_ENV === 'production' || env.DEPLOY_ENV !== 'development';
+  if (!env.PLATFORM_JWT_SECRET) {
+    if (mustSet)
+      throw new Error('Invalid environment: PLATFORM_JWT_SECRET must be set in production');
+    env.PLATFORM_JWT_SECRET = createHmac('sha256', env.JWT_SECRET)
+      .update('diyaf:platform')
+      .digest('hex');
+  } else if (mustSet && env.PLATFORM_JWT_SECRET === env.JWT_SECRET) {
+    throw new Error('Invalid environment: PLATFORM_JWT_SECRET must differ from JWT_SECRET');
+  }
   if (env.NODE_ENV === 'production') {
     if (env.JWT_SECRET.includes('dev-only'))
       throw new Error('Invalid environment: JWT_SECRET is a dev placeholder');
@@ -89,10 +123,12 @@ export function parseEnv(source: NodeJS.ProcessEnv = process.env): Env {
       throw new Error('Invalid environment: COOKIE_SECURE must be true in production');
     if (!path.isAbsolute(env.UPLOAD_DIR))
       throw new Error('Invalid environment: UPLOAD_DIR must be absolute in production');
+    if (!cleaned.DEPLOY_ENV)
+      throw new Error('Invalid environment: DEPLOY_ENV is required in production');
   }
   if (!path.isAbsolute(env.UPLOAD_DIR))
     env.UPLOAD_DIR = path.resolve(findRepoRoot(), env.UPLOAD_DIR);
-  return env;
+  return env as Env;
 }
 
 /** Seconds for a duration like `15m`, `12h`, `30d`. */

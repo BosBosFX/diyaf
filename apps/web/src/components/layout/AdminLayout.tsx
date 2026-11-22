@@ -35,6 +35,8 @@ const NAV: readonly {
   { to: '/admin', key: 'dashboard', icon: 'dashboard', end: true, roles: ALL, tab: true },
   { to: '/admin/reports', key: 'reports', icon: 'reports', roles: ALL, tab: true },
   { to: '/admin/expenses', key: 'expenses', icon: 'expenses', roles: ALL, tab: true },
+  // M14 (#161): owner/admin enter or correct the branch's opening balances.
+  { to: '/admin/opening-balances', key: 'openingBalances', icon: 'reports', roles: OWNER_ADMIN },
   {
     to: '/admin/menu',
     key: 'menu',

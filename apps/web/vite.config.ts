@@ -41,6 +41,8 @@ export default defineConfig(({ mode }) => {
         // offline after the first load; menu images live in a runtime cache warmed after each pull.
         workbox: {
           globPatterns: ['**/*.{js,css,html,svg,png,woff2,webmanifest}'],
+          // §20.6: the platform console is online-only and never precached (`platform-*` chunks).
+          globIgnores: ['**/platform-*'],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api(\/|$)/, /^\/uploads(\/|$)/],
           cleanupOutdatedCaches: true,
@@ -69,6 +71,16 @@ export default defineConfig(({ mode }) => {
     build: {
       rollupOptions: {
         output: {
+          // §20.6: every lazy console chunk is named `platform-*` so `workbox.globIgnores` keeps it
+          // out of the precache. (routes.tsx stays in the entry: it only holds the lazy imports.)
+          chunkFileNames: (chunk: { moduleIds: string[] }) =>
+            chunk.moduleIds.some((id) =>
+              /\/src\/(features\/platform\/(?!routes\.)|lib\/platform-api|stores\/platform-auth-store)/.test(
+                id,
+              ),
+            )
+              ? 'assets/platform-[name]-[hash].js'
+              : 'assets/[name]-[hash].js',
           // §14.8: keep third-party code out of the entry so the POS chunk stays small. React is
           // its own long-lived chunk; the rest of node_modules shared by the entry is `vendor`.
           manualChunks(id: string) {

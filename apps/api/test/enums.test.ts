@@ -12,6 +12,8 @@ describe('schema enum lists mirror @diyaf/shared', () => {
     ['PAYMENT_METHODS'],
     ['INVOICE_TYPES'],
     ['MODIFIER_SELECTIONS'],
+    ['TENANT_STATUSES'],
+    ['PLATFORM_AUDIT_ACTIONS'],
   ] as const)('%s', (name) => {
     expect([...e[name]]).toEqual([...shared[name]]);
   });

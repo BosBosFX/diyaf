@@ -149,7 +149,7 @@ describe('deactivate / reactivate', () => {
     expect(errOf(res).details).toEqual({ reason: 'last_branch' });
   });
 
-  it('live device / open shift -> 409 has_dependants { devices, shifts }, zero counts omitted', async () => {
+  it('open shift -> 409 has_dependants { shifts } only; live devices no longer block (#160)', async () => {
     const f = await createFixture(ctx, 'dep');
     const b1 = f.tenant.branchId;
     const b2 = json(await f.A.post('/branches', { nameAr: 'ب', nameEn: 'B2' }));
@@ -157,14 +157,7 @@ describe('deactivate / reactivate', () => {
     await openShift(ctx, f);
     const first = await f.A.patch(`/branches/${b1}`, { isActive: false, version: 1 });
     expect(first.statusCode).toBe(409);
-    expect(errOf(first).details).toEqual({
-      reason: 'has_dependants',
-      dependants: { devices: 1, shifts: 1 },
-    });
-    // revoke the device: only the shift remains
-    expect((await f.A.post(`/devices/${f.dev.id}/revoke`)).statusCode).toBe(200);
-    const second = await f.A.patch(`/branches/${b1}`, { isActive: false, version: 1 });
-    expect(errOf(second).details).toEqual({ reason: 'has_dependants', dependants: { shifts: 1 } });
+    expect(errOf(first).details).toEqual({ reason: 'has_dependants', dependants: { shifts: 1 } });
     await closeShiftRow(ctx, f.shiftId);
     const ok = await f.A.patch(`/branches/${b1}`, { isActive: false, version: 1 });
     expect(ok.statusCode, ok.body).toBe(200);

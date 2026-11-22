@@ -28,6 +28,7 @@ import { useAuthStore } from '../stores/auth-store';
 import { useDeviceStore } from '../stores/device-store';
 import { deviceRequest } from './http';
 import { SYNC_TIMEOUTS, isOnline } from './reachability';
+import { accessBlockedCode, markAccessBlocked } from './access-blocked';
 import { handleDeviceRevoked, isDeviceAuthLost } from './revoked';
 
 /*
@@ -46,7 +47,8 @@ import { handleDeviceRevoked, isDeviceAuthLost } from './revoked';
  *    (and expired recalls) from `tickets` to `recent` — the server has no timers (decision #86);
  *  - payloads are parsed with the shared zod schemas; an invalid payload is ignored and logged;
  *  - SseState 'unauthorized' with a 401 DEVICE_REVOKED/UNAUTHENTICATED from the server
- *    (isDeviceAuthLost, #118) → handleDeviceRevoked().
+ *    (isDeviceAuthLost, #118) → handleDeviceRevoked(); with a 403 TENANT_SUSPENDED/BRANCH_INACTIVE
+ *    (§20.4) → markAccessBlocked() (binding kept; lib/sse reconnects when the block clears).
  * Station filtering (kdsTicketMatchesStation) happens in the hooks, so changing the filter never
  * reconnects. Columns are sorted by activeSince ascending (oldest first), then ticketLabel.
  * M6 X2 "Served" (§15.3, #130): served is a timestamp on ready lines, not a status. The server
@@ -259,12 +261,16 @@ function onState(state: SseState, info: { attempt: number; error?: ApiError }): 
   if (info.error) patch.error = { code: info.error.code, message: info.error.message };
   else if (state === 'open') patch.error = null;
   useKdsFeed.setState(patch);
+  if (state !== 'unauthorized') return;
+  // 403 TENANT_SUSPENDED / BRANCH_INACTIVE (§20.4): blocked, never revoked; lib/sse resumes the
+  // stream when the block clears.
+  const blocked = accessBlockedCode(info.error);
+  if (blocked) {
+    markAccessBlocked(blocked);
+    return;
+  }
   // A missing token is reported as a local 401 too: only a bound device can lose its auth.
-  if (
-    state === 'unauthorized' &&
-    isDeviceAuthLost(info.error) &&
-    useDeviceStore.getState().deviceToken
-  ) {
+  if (isDeviceAuthLost(info.error) && useDeviceStore.getState().deviceToken) {
     void handleDeviceRevoked();
   }
 }
@@ -443,7 +449,8 @@ export interface BumpTicketInput {
  * comes back on failure). Lines that are not ready are never touched (no implicit ready). Throws KdsBumpError (OFFLINE, NO_SESSION,
  * DEVICE_NOT_BOUND) before the request, or ApiError (FORBIDDEN user_not_allowed, NOT_FOUND,
  * CONFLICT order_cancelled, NETWORK (incl. a SYNC_TIMEOUTS.pullMs timeout), DEVICE_REVOKED or
- * UNAUTHENTICATED → handleDeviceRevoked()). No automatic retry.
+ * UNAUTHENTICATED → handleDeviceRevoked(), 403 TENANT_SUSPENDED/BRANCH_INACTIVE →
+ * markAccessBlocked()). No automatic retry.
  */
 export async function bumpTicket(input: BumpTicketInput): Promise<KdsTicketDto> {
   if (!isOnline()) throw new KdsBumpError('OFFLINE');
@@ -474,6 +481,10 @@ export async function bumpTicket(input: BumpTicketInput): Promise<KdsTicketDto> 
     // Roll back only our own optimistic state (a stream event may have replaced it meanwhile).
     if (optimistic && before) rollBack(before, optimistic);
     if (isDeviceAuthLost(e)) void handleDeviceRevoked();
+    else {
+      const blocked = accessBlockedCode(e);
+      if (blocked) markAccessBlocked(blocked);
+    }
     throw e;
   }
 

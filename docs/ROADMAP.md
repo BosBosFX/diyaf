@@ -197,10 +197,24 @@ Decisions (user, 2026-11-22): goal is closing the current client. Scope in PRD �
 - [x] M13.6 Review (no critical/major; 3 minors fixed by frontend-dev, #154 logged for category hiding) → M13.4 — `reviewer`
 - [x] M13.7 Checkpoint: approved by the user 2026-11-22 (commit + deploy). Full pre-deploy e2e SKIPPED by the user (affected specs had passed in M13.4; offline specs not run). Deployed api + web, demo:reset:railway done (2 branches, next device P01), health OK
 
-## M14: Go-live (planned, not started)
+## M14: Go-live
 Approved by the user 2026-11-22 (scope only; tasks to be written when the milestone starts). Start it by sending the prompt in `docs/prompts/M14-go-live.md`.
 1. Tenant management console from day zero (platform super-admin, separate auth; create/list/edit/suspend tenants, owner password reset, usage, audit log) + separate Railway `demo` and `production` environments
 2. Opening balances screen per branch (balanced posting rule in shared)
-3. Backups (tested restore) and monitoring (health alert, readable error logs)
+3. Monitoring (external health alert, readable error logs). Backups moved to the backlog (user, 2026-11-22)
 4. Deactivating a branch blocks its staff logins and device tokens automatically
-- [ ] M14.0 Plan: architect contract + task list (from the prompt) — master
+- [x] M14.0 Contract (§20, #155–#165; user 2026-11-22: no custom domain, console at /platform; suspended tablets upload queued sales only after reactivation; current Railway env becomes `demo`, new empty `production`): platform auth realm + tenant console API/screens, suspension rule, opening-balance posting rule + edit/correction policy, branch-deactivation access rule, environments, file ownership, decision log — `architect`
+- [x] M14.0r Railway backups/monitoring options (done: native scheduled backups and resource alerts likely need Pro; no health/crash alert, so an external checker; logs 7 d Hobby / 30 d Pro) — `researcher`
+- [x] M14.1 API: platform admins + auth, tenant CRUD/suspend/usage/audit, owner password reset, suspension enforcement, branch-deactivation enforcement, opening-balances endpoint, platform admin seed → M14.0 — `backend-dev`
+- [x] M14.2 Opening-balance posting rule in shared, with balance tests → M14.0 — `accounting-zatca-specialist`
+- [x] M14.3a Web: platform console (login, tenants list/detail/create, usage, audit) → M14.0 — `frontend-dev`
+- [x] M14.3b Web: tenant side (blocked screens + gate, forced password change, opening-balances screen, branch deactivation UI) → M14.0 — `frontend-dev`
+- [x] M14.3c Device blocking in sync (403 access codes pause sync, keep outbox/binding, resume on reactivation) → M14.0 — `offline-sync-engineer`
+- [~] M14.4 (repo side done: compose/env, platform:bootstrap scripts, RAILWAY.md §8–§11, docs/PLATFORM.md, UptimeRobot steps; env renamed to `demo` by the user; Railway variables + deploy + bootstrap pending approval) Railway (user 2026-11-22: no `production` env yet, to save quota): rename the current env to `demo` + `DEPLOY_ENV=demo` + platform admin bootstrap, write the steps for creating `production` later, external uptime alert on /api/v1/health (free checker, devops picks; user creates the account), how to read logs; runbook in docs/RAILWAY.md → M14.0r — `devops` + user (login)
+- [x] M14.5 Guide AR/EN: opening balances, branch deactivation (ch. 11), suspended account → M14.0 — `docs-writer`
+- [x] M14.6 Review (no critical; 2 major + 5 minor fixed: prod config/env, platform secret required outside dev, tokens rejected after password change (#170), idempotent clear, deleted tenant blocked, VAT excluded from opening balances (#171) + new 1106/2105 accounts (#173, user), deviations logged #166–#172) — `reviewer`
+- [~] M14.7 Checkpoint: approved by the user 2026-11-22 (commit + deploy to Railway `demo`)
+
+## Backlog
+- Railway `production` environment (own Postgres, volume, secrets, no `SEED_*`, platform admin bootstrap) per §20.7 / #164. Deferred by the user 2026-11-22 to save Railway quota; must exist before the first real client's data goes in — `devops` + user
+- Backups: Railway Pro plan (native scheduled volume backups of Postgres + uploads, resource alerts, 30-day logs) plus a nightly `pg_dump` to a Railway bucket and a tested restore runbook. Deferred by the user 2026-11-22 (plan decision pending); research in M14.0r. Must be done before real client data matters — `devops` + user

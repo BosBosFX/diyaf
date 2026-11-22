@@ -147,3 +147,56 @@ export const REPORT_KIND_ROLES: Record<ReportKind, readonly Role[]> = {
 export const CURRENCY = 'SAR';
 /** Tenant default; business dates and receipt times are computed in the tenant's timezone. */
 export const DEFAULT_TIMEZONE = 'Asia/Riyadh';
+
+// ───────────────────────────── M14 Go-live (ARCHITECTURE §20) ─────────────────────────────
+
+/** tenants.status (mirrored in apps/api/src/db/schema/_enums.ts). Suspended = data kept, all access refused (#158). */
+export const TENANT_STATUSES = ['active', 'suspended'] as const;
+export type TenantStatus = (typeof TENANT_STATUSES)[number];
+
+/**
+ * Which deployment this process belongs to (env `DEPLOY_ENV`, #164). `demo` keeps `demo:reset`;
+ * `production` refuses it and the demo seed. Required when NODE_ENV=production.
+ */
+export const DEPLOY_ENVS = ['development', 'demo', 'production'] as const;
+export type DeployEnv = (typeof DEPLOY_ENVS)[number];
+
+/**
+ * platform_audit_log.action (mirrored in _enums.ts, #157). Every platform route writes exactly one
+ * row; the CLI writes `admin.bootstrap` / `admin.cli_password_reset`.
+ */
+export const PLATFORM_AUDIT_ACTIONS = [
+  'admin.bootstrap', // CLI: first admin created from env
+  'admin.cli_password_reset', // CLI: admin password reset from env
+  'admin.login',
+  'admin.login_failed', // wrong password, unknown email (actor null) or locked account
+  'admin.logout',
+  'admin.password_change',
+  'tenant.list',
+  'tenant.view',
+  'tenant.usage_view',
+  'tenant.create',
+  'tenant.update',
+  'tenant.logo_upload',
+  'tenant.suspend',
+  'tenant.reactivate',
+  'tenant.owner_password_reset',
+  'audit.list',
+] as const;
+export type PlatformAuditAction = (typeof PLATFORM_AUDIT_ACTIONS)[number];
+
+/** Defaults written by tenant provisioning (POST /platform/tenants, #156). Not editable here. */
+export const NEW_TENANT_DEFAULTS = {
+  timezone: DEFAULT_TIMEZONE,
+  currency: CURRENCY,
+  discountApprovalBp: 1000,
+  receiptFooterAr: 'شكراً لزيارتكم',
+  receiptFooterEn: 'Thank you for visiting',
+  /** One kitchen station so KDS routing works out of the box. */
+  station: { nameAr: 'المطبخ', nameEn: 'Kitchen' },
+  /** The first branch's code (branch codes are server-assigned, #149). */
+  firstBranchCode: 'B01',
+} as const;
+
+/** Lifetime of a console-issued temporary tenant password (create tenant / owner reset, #156). */
+export const TEMP_PASSWORD_TTL_HOURS = 72;

@@ -1,4 +1,5 @@
-import { KDS_STREAM_IDLE_TIMEOUT_MS } from '@diyaf/shared';
+import { KDS_STREAM_IDLE_TIMEOUT_MS, type AccessBlockedCode } from '@diyaf/shared';
+import { accessBlockedCode } from '../sync/access-blocked';
 import { toError } from '../sync/http';
 import {
   SYNC_TIMEOUTS,
@@ -9,6 +10,7 @@ import {
   reportUnreachable,
   timeoutError,
 } from '../sync/reachability';
+import { useSyncStatus } from '../sync/status';
 import { API_BASE, ApiError } from './api-client';
 
 /*
@@ -40,6 +42,11 @@ import { API_BASE, ApiError } from './api-client';
  *    reconnect immediately with the backoff reset. Offline at start → 'offline'.
  *  - close(): abort, remove listeners and timers, state 'closed'; no further callbacks.
  *  - reconnectNow(): abort the current attempt/stream and connect immediately (backoff reset).
+ *  - Access blocked (§20.4, #159): while useSyncStatus.blocked is set no request is made; the
+ *    connection is aborted and sits in 'unauthorized' with ApiError(403, <code>). A connect
+ *    answered 403 TENANT_SUSPENDED/BRANCH_INACTIVE lands in the same state. When `blocked` turns
+ *    null again, a connection paused this way reconnects at once (backoff reset). A 401 stays
+ *    sticky as before (#118).
  * Parsing (createSseParser): UTF-8 streaming decode; lines split on \n, \r\n or \r; a line
  * starting with ':' is a comment (heartbeat: resets the watchdog, not dispatched); `event:` sets
  * the name, `data:` lines are joined with '\n' (one leading space after the colon is removed);
@@ -119,9 +126,12 @@ export function connectSse(opts: SseOptions): SseConnection {
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
   let connectTimer: ReturnType<typeof setTimeout> | null = null;
+  /** 'unauthorized' because of an access block (resumes when it clears), not a 401. */
+  let pausedByBlock = false;
 
   const setState = (s: SseState, error?: ApiError) => {
     state = s;
+    pausedByBlock = s === 'unauthorized' && accessBlockedCode(error) !== null;
     if (closed) return;
     opts.onStateChange?.(s, error ? { attempt, error } : { attempt });
   };
@@ -249,9 +259,17 @@ export function connectSse(opts: SseOptions): SseConnection {
     if (!stale()) scheduleRetry(new ApiError(0, 'NETWORK', 'Stream ended'));
   }
 
+  const blockedError = (code: AccessBlockedCode) =>
+    new ApiError(403, code, 'Access blocked (paused locally)');
+
   function connect(): void {
     abortCurrent();
     if (closed) return;
+    const blocked = useSyncStatus.getState().blocked;
+    if (blocked) {
+      setState('unauthorized', blockedError(blocked));
+      return;
+    }
     if (isOffline()) {
       if (state !== 'offline') setState('offline');
       return;
@@ -289,6 +307,19 @@ export function connectSse(opts: SseOptions): SseConnection {
     setState('offline');
   };
   const unOnline = onOnlineChange((online) => (online ? onOnline() : onOffline()));
+  const unBlocked = useSyncStatus.subscribe((s, prev) => {
+    if (closed || s.blocked === prev.blocked) return;
+    if (s.blocked) {
+      // A 401 stays as it is; anything else stops now.
+      if (state === 'unauthorized' && !pausedByBlock) return;
+      abortCurrent();
+      setState('unauthorized', blockedError(s.blocked));
+    } else if (state === 'unauthorized' && pausedByBlock) {
+      failures = 0;
+      attempt = 0;
+      connect();
+    }
+  });
 
   connect();
 
@@ -301,6 +332,7 @@ export function connectSse(opts: SseOptions): SseConnection {
       closed = true;
       abortCurrent();
       unOnline();
+      unBlocked();
       state = 'closed';
     },
     reconnectNow() {

@@ -28,3 +28,23 @@ export const JOURNAL_SOURCE_TYPES = [
 ] as const;
 export const PAID_FROM = ['cash', 'bank'] as const;
 export const SYNC_OP_STATUSES = ['applied', 'stale', 'rejected'] as const;
+/** M14 (#157): platform_audit_log.action; mirrors shared PLATFORM_AUDIT_ACTIONS. */
+export const PLATFORM_AUDIT_ACTIONS = [
+  'admin.bootstrap',
+  'admin.cli_password_reset',
+  'admin.login',
+  'admin.login_failed',
+  'admin.logout',
+  'admin.password_change',
+  'tenant.list',
+  'tenant.view',
+  'tenant.usage_view',
+  'tenant.create',
+  'tenant.update',
+  'tenant.logo_upload',
+  'tenant.suspend',
+  'tenant.reactivate',
+  'tenant.owner_password_reset',
+  'audit.list',
+] as const;
+export const PLATFORM_AUDIT_TARGET_TYPES = ['tenant', 'user', 'platform_admin'] as const;

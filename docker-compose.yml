@@ -41,6 +41,11 @@ services:
       API_HOST: 0.0.0.0
       API_PORT: '3000'
       JWT_SECRET: ${JWT_SECRET:-dev-only-insecure-jwt-secret-change-me-0123456789}
+      DEPLOY_ENV: ${DEPLOY_ENV:-development}
+      # optional in development (defaults derive from JWT_SECRET); set the admin pair to bootstrap the console
+      PLATFORM_JWT_SECRET: ${PLATFORM_JWT_SECRET:-}
+      PLATFORM_ADMIN_EMAIL: ${PLATFORM_ADMIN_EMAIL:-}
+      PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       CHOKIDAR_USEPOLLING: 'true'

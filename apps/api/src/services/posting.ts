@@ -41,8 +41,14 @@ export type PostingEvent =
   | { sourceType: 'cash_in' | 'cash_out'; cashMovementId: string }
   | { sourceType: 'shift_open' | 'shift_close' | 'shift_variance'; shiftId: string }
   | { sourceType: 'expense'; expenseId: string }
-  /** Reverses the entry with (source_type 'expense', source_id expenseId). */
-  | { sourceType: 'reversal'; reverses: { sourceType: 'expense'; sourceId: string } }
+  /**
+   * Reverses the entry with (source_type, source_id): an expense (DELETE /expenses/:id) or, M14
+   * (#161), the branch's current opening entry (PUT /opening-balances; sourceId = its document id).
+   */
+  | {
+      sourceType: 'reversal';
+      reverses: { sourceType: 'expense' | 'opening_balance'; sourceId: string };
+    }
   /**
    * M4.5 (#112), no source table: carries the shared input itself. source_id = openingBalance.id
    * (the seed passes the branch id). loadEvent checks the branch is the tenant's (else

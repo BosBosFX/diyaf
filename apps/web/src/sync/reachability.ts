@@ -12,6 +12,8 @@ import { connectivityOf, useSyncStatus } from './status';
  *    upstream is down). Any enveloped response (our own 5xx included) and every 4xx is an answer,
  *    so it marks the server reachable. 401 (#118) is therefore never "unreachable": the predicates
  *    isUnreachableError (status 0/502–504) and isDeviceAuthLost (401) are disjoint.
+ *    Likewise a 403 TENANT_SUSPENDED/BRANCH_INACTIVE (§20.4) is an answer: a blocked device stays
+ *    `online`; sync/access-blocked pauses its sync instead.
  *  - Recovery: while reachable is false and the OS is online, ONE probe loop calls GET /health
  *    with backoff 2 s, 4 s, 8 s, 16 s, then every 30 s (reset on `online` and when the tab becomes
  *    visible). Any 200 → reportReachable(); the false → true flip of `online` reaches the scheduler

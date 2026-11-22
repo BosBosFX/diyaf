@@ -1,3 +1,4 @@
+import type { AccessBlockedCode } from '@diyaf/shared';
 import { create } from 'zustand';
 import { ApiError } from '../lib/api-client';
 
@@ -26,6 +27,13 @@ export interface SyncStatus {
   error: ApiError | null;
   /** Set when the server rejected the device token (#68, #118); the device binding has been cleared. */
   revoked: boolean;
+  /**
+   * M14 (#159): a device-token request answered 403 TENANT_SUSPENDED or BRANCH_INACTIVE. The binding,
+   * outbox and every local row are KEPT; push/pull pause; a probe (GET /device/me every 60 s, on
+   * `online` and on tab visible) clears it on 200. Screens read it to show the blocked gate.
+   * Persisted in Dexie meta `accessBlocked` so a reload while blocked shows the gate offline.
+   */
+  blocked: AccessBlockedCode | null;
   // ── push (M2.3b) ──
   pushing: boolean;
   /** Rows in `outbox` (not yet accepted by the server). Kept live from Dexie. */
@@ -57,6 +65,7 @@ const freshSync = (): Omit<SyncStatus, keyof Connectivity> => ({
   lastPulledAt: null,
   error: null,
   revoked: false,
+  blocked: null,
   pushing: false,
   pending: 0,
   failed: 0,

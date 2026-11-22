@@ -14,6 +14,7 @@ export default defineConfig({
       NODE_ENV: 'test',
       DATABASE_URL: TEST_DATABASE_URL,
       JWT_SECRET: 'test-only-jwt-secret-0123456789-abcdefghij',
+      PLATFORM_JWT_SECRET: 'test-only-platform-jwt-secret-0123456789-abcdef',
       LOG_LEVEL: 'silent',
       UPLOAD_DIR: TEST_UPLOAD_DIR,
     },

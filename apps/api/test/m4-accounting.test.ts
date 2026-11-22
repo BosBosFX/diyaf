@@ -853,7 +853,14 @@ describe('expenses API rules', () => {
     const assets = accountsListSchema.parse(
       (await A.get('/accounts?type=asset&postable=true')).json(),
     );
-    expect(assets.items.map((a) => a.code)).toEqual(['1101', '1102', '1103', '1104', '1105']);
+    expect(assets.items.map((a) => a.code)).toEqual([
+      '1101',
+      '1102',
+      '1103',
+      '1104',
+      '1105',
+      '1106',
+    ]);
     expect((await A.get('/accounts?postable=maybe')).statusCode).toBe(400);
   });
 });

@@ -1,25 +1,132 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import type { BranchAdminDto } from '@diyaf/shared';
+import { useQuery } from '@tanstack/react-query';
+import type { BranchAdminDto, DeviceAdminDto } from '@diyaf/shared';
+import { Alert } from '../../components/ui/Alert';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
-import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { Dialog } from '../../components/ui/Dialog';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ListCard, ListCards } from '../../components/ui/ListCard';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Table, Td, Th, Tr } from '../../components/ui/Table';
 import { useBreakpoint } from '../../lib/breakpoints';
-import { useBranches, useIsTenantWide } from '../../lib/branch-scope';
+import { request } from '../../lib/api-client';
+import { setBranchScope, useBranches, useIsTenantWide } from '../../lib/branch-scope';
 import { branchErrorMessage, errorMessage } from '../../lib/errors';
 import { toast } from '../../stores/toast-store';
 import { BranchForm } from './BranchForm';
 import { useBranchWrites } from './data';
 import { LoadState, useName, useOtherName } from './shared';
 
+const STALE_REPORT_MS = 10 * 60 * 1000;
+
+/**
+ * Devices of the branch about to be deactivated (#160): they are blocked, not refused, so this is a
+ * warning only. A failed or slow fetch never blocks the dialog.
+ */
+function useBranchDevices(branchId: string | null) {
+  return useQuery({
+    queryKey: ['admin', 'devices', 'branch', branchId],
+    enabled: branchId !== null,
+    retry: false,
+    // Impure clock read lives in the query layer, not in render.
+    select: (items: DeviceAdminDto[]) =>
+      items
+        .filter((d) => d.revokedAt === null)
+        .map((d) => ({ d, risk: deviceRisk(d, Date.now()) })),
+    queryFn: async () =>
+      (
+        await request<{ items: DeviceAdminDto[] }>(`/devices?branchId=${branchId}`, {
+          auth: 'user',
+        })
+      ).items,
+  });
+}
+
+/** A device that may hold unsynced sales: ops reported > 0, or no report / a report older than 10 min (as #62). */
+function deviceRisk(d: DeviceAdminDto, now: number): 'pending' | 'unknown' | null {
+  if ((d.pendingOps ?? 0) > 0) return 'pending';
+  const at = d.pendingReportedAt ? Date.parse(d.pendingReportedAt) : NaN;
+  if (Number.isNaN(at) || now - at > STALE_REPORT_MS) return 'unknown';
+  return null;
+}
+
+function DeactivateDialog({
+  branch,
+  busy,
+  error,
+  onConfirm,
+  onClose,
+}: {
+  branch: BranchAdminDto | null;
+  busy: boolean;
+  error: string | null;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const nameOf = useName();
+  const devices = useBranchDevices(branch?.id ?? null);
+  const live = devices.data ?? [];
+  const risky = live.flatMap(({ d, risk }) => (risk ? [{ d, r: risk }] : []));
+  return (
+    <Dialog
+      open={branch !== null}
+      onClose={onClose}
+      title={t('branches.deactivateTitle')}
+      busy={busy}
+      footer={
+        <>
+          <Button variant="outline" disabled={busy} onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button variant="danger" disabled={busy} onClick={onConfirm}>
+            {busy ? t('common.saving') : t('branches.deactivate')}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <p className="text-lg leading-relaxed text-ink">
+          {t('branches.deactivateBody', { name: branch ? nameOf(branch) : '' })}
+        </p>
+        <Alert tone="warn">{t('branches.deactivateBlocked')}</Alert>
+        {live.length > 0 && (
+          <div data-testid="deactivate-devices" className="flex flex-col gap-2">
+            <p className="text-base font-medium">
+              {t('branches.deactivateDevices', { count: live.length })}
+            </p>
+            {risky.length > 0 && (
+              <>
+                <ul className="list-disc ps-6 text-base">
+                  {risky.map(({ d, r }) => (
+                    <li key={d.id}>
+                      {r === 'pending'
+                        ? t('branches.deactivateDevicePending', {
+                            name: d.name,
+                            count: d.pendingOps ?? 0,
+                          })
+                        : t('branches.deactivateDeviceUnknown', { name: d.name })}
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-sm text-ink-soft">{t('branches.deactivateSalesSafe')}</p>
+              </>
+            )}
+          </div>
+        )}
+        {error && <Alert tone="danger">{error}</Alert>}
+      </div>
+    </Dialog>
+  );
+}
+
 /**
  * Branches (M13, §19.7). Tenant-wide owner/admin: list, create, edit, deactivate / reactivate (the
- * server refuses the last active branch and one with live devices or open shifts: the 409 reasons
- * are shown in the confirm dialog). A branch-bound admin gets one edit form for its own branch.
+ * server refuses the last active branch and one with open shifts (#160: devices are only warned
+ * about, they get blocked): the 409 reasons are shown in the confirm dialog). A branch-bound admin gets one edit form for its own branch.
  */
 export function BranchesPage() {
   const { t } = useTranslation();
@@ -48,6 +155,7 @@ function TenantBranches() {
   const nameOf = useName();
   const otherOf = useOtherName();
   const phone = useBreakpoint() === 'phone';
+  const navigate = useNavigate();
   const q = useBranches();
   const writes = useBranchWrites();
   const [editing, setEditing] = useState<BranchAdminDto | 'new' | null>(null);
@@ -91,6 +199,18 @@ function TenantBranches() {
       >
         {t('common.edit')}
       </Button>
+      {b.isActive && (
+        <Button
+          variant="outline"
+          aria-label={`${t('branches.openingBalances')}: ${nameOf(b)}`}
+          onClick={() => {
+            setBranchScope(b.id);
+            void navigate('/admin/opening-balances');
+          }}
+        >
+          {t('branches.openingBalances')}
+        </Button>
+      )}
       {b.isActive ? (
         <Button
           variant="danger-ghost"
@@ -203,11 +323,8 @@ function TenantBranches() {
           onClose={() => setEditing(null)}
         />
       )}
-      <ConfirmDialog
-        open={target !== null}
-        title={t('branches.deactivateTitle')}
-        body={t('branches.deactivateBody', { name: target ? nameOf(target) : '' })}
-        confirmLabel={t('branches.deactivate')}
+      <DeactivateDialog
+        branch={target}
         busy={writes.update.isPending}
         error={error}
         onConfirm={() => void confirmDeactivate()}

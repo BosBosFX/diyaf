@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -185,5 +186,54 @@ describe('seed opening balances (#112)', () => {
     expect(res.created).toContain('opening balances');
     const [again] = await openings();
     expect(again!.entryDate).toBe('2026-02-01');
+  });
+});
+
+describe('M14 opening-balances API on the seeded demo (#161)', () => {
+  const call = (method: 'GET' | 'PUT', url: string, payload?: object) =>
+    app.inject({
+      method,
+      url: `${api}${url}`,
+      headers: { authorization: `Bearer ${token}` },
+      ...(payload ? { payload } : {}),
+    });
+
+  it('both demo branches are locked and their current entry is the seeded one', async () => {
+    const brs = (await get('/branches')).items as { id: string; code: string }[];
+    expect(brs.map((b) => b.code)).toEqual(['B01', 'B02']);
+    for (const b of brs) {
+      const st = (await get(`/opening-balances?branchId=${b.id}`)) as any;
+      expect(st.locked).toBe(true);
+      expect(st.current.documentId).toBe(b.id);
+      expect(st.current.lines.map((l: { code: string }) => l.code).length).toBe(2);
+      expect(st.current.equity.credit).toBe(st.current.total);
+    }
+  });
+
+  it('a correction of the seeded entry reverses it, never re-seeds, and keeps the books balanced', async () => {
+    const st = (await get(`/opening-balances?branchId=${branchId}`)) as any;
+    const lines = st.current.lines.map((l: any) => ({
+      accountId: l.accountId,
+      debit: l.debit,
+      credit: l.credit,
+    }));
+    lines[0].debit += 100;
+    const newDoc = '01900000-0000-7000-8000-000000000042';
+    const res = await call('PUT', `/opening-balances?branchId=${branchId}`, {
+      id: newDoc,
+      replacesEntryId: st.current.entryId,
+      entryDate: st.current.entryDate,
+      memo: 'recount of the cash box',
+      lines,
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().current.documentId).toBe(newDoc);
+    expect(res.json().history).toHaveLength(1);
+    await seedDemo(db, env); // the guard sees source_id = branch id: nothing re-posted
+    expect(((await get(`/opening-balances?branchId=${branchId}`)) as any).current.documentId).toBe(
+      newDoc,
+    );
+    const tb = await get(`/reports/trial-balance?${RANGE}`);
+    expect(tb.balanced).toBe(true);
   });
 });

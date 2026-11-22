@@ -1,10 +1,12 @@
 import { sql } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import { DEPLOY_ENVS } from '@diyaf/shared';
 import { z } from 'zod';
+import type { Env } from '../../env';
 
 const VERSION = process.env.npm_package_version ?? '0.0.0';
 
-const healthRoutes: FastifyPluginAsyncZod = async (app) => {
+const healthRoutes: FastifyPluginAsyncZod<{ env: Env }> = async (app, opts) => {
   app.get(
     '/health',
     {
@@ -14,6 +16,7 @@ const healthRoutes: FastifyPluginAsyncZod = async (app) => {
             status: z.literal('ok'),
             db: z.enum(['ok', 'down']),
             version: z.string(),
+            deployEnv: z.enum(DEPLOY_ENVS),
             time: z.string(),
           }),
         },
@@ -26,7 +29,13 @@ const healthRoutes: FastifyPluginAsyncZod = async (app) => {
       } catch {
         db = 'down';
       }
-      return { status: 'ok' as const, db, version: VERSION, time: new Date().toISOString() };
+      return {
+        status: 'ok' as const,
+        db,
+        version: VERSION,
+        deployEnv: opts.env.DEPLOY_ENV,
+        time: new Date().toISOString(),
+      };
     },
   );
 };

@@ -2,8 +2,6 @@
 
 This chapter is for the owner and the branch manager, with what a manager needs too. It explains how Diyaf runs a restaurant with more than one branch: what the branches share, what belongs to each branch, who sees what, and how each branch's figures and the whole business's figures show in the reports and the books.
 
-<!-- VERIFY: the new labels in this chapter (Branches, New branch, Branch code, Inactive, Deactivate branch, Reactivate branch, Choose a branch, Available in …, By branch, Branch in device setup) are taken from the screen description before the screens were finished. Match them against the translation file once built. -->
-
 The demo data has two branches: **Riyadh Branch** (code B01) and **Jeddah Branch** (code B02).
 
 ## What all branches share, and what belongs to each branch
@@ -32,6 +30,7 @@ The restaurant is one business with branches. Some details are the same for the 
 | **Settings** (VAT number, logo, footer, discount limit) | Yes | Not shown | No |
 | Tables, staff and devices | Any branch | Their branch only | No |
 | Dashboard, reports and expenses | Each branch, and **All branches** combined | Their branch only, including the accounting reports | Their branch if tied to one, otherwise all branches; no accounting reports |
+| **Opening balances** | Any branch | Their branch only | No |
 
 In Diyaf a **branch manager** is a staff member with the **Admin** role who is tied to one branch. They run their branch fully from the back office, but can't change what the branches share. An admin who is not tied to a branch is treated like the owner.
 
@@ -70,6 +69,7 @@ After adding the branch, set it up in this order:
 3. Add the branch's staff in **Staff**, choosing this branch for them.
 4. Register the branch's tablets (see "Devices" below).
 5. Hide the items this branch doesn't serve (see "One menu" below).
+6. Enter the branch's **Opening balances** before its first sale (see [chapter 7](07-accounting.md)).
 
 <!-- SCREENSHOT: /admin/branches, owner, list with B01 and B02 and the active badges, en -->
 
@@ -247,6 +247,8 @@ In the demo each branch has its own opening entry:
 
 And under **All branches**: main cash box 15,000.00, bank 80,000.00 and capital 95,000.00 SAR.
 
+For a new branch, you enter its opening balances yourself on the **Opening balances** page, or (for the owner) with the **Opening balances** button next to the branch on the **Branches** page, which shows for active branches only. Enter them before the branch's first sale, because after that they change only through a correction with a reason. Steps and examples in "Opening balances" in [chapter 7](07-accounting.md).
+
 ### Jeddah Branch trial balance: an example
 
 After the opening entry, the card sale (41.00) and the rent (6,000.00):
@@ -285,29 +287,87 @@ Diyaf does not file the return. The figure you take to ZATCA's portal is the **A
 
 A branch is never deleted. Why? Because it has invoices and entries that must stay on record for review. So a branch is deactivated, and its full history stays in the reports.
 
-Only the owner does this. Before deactivating:
+### What happens when you deactivate a branch?
 
-1. Record the branch's last expenses: you can't record an expense for a deactivated branch.
-2. On every device in the branch: close the open shift with a Z report and make sure the **Pending** counter is zero.
-3. In **Devices**: tap **Revoke device** for each device in the branch.
-4. In **Staff**: turn off **Active** for the branch's staff, or move them to another branch. In this version deactivating a branch does not stop its staff from signing in, so don't skip this step.
-5. In **Branches**: tap **Deactivate branch**.
+Deactivating a branch stops work in it straight away, and deletes nothing:
+
+| Who / what | After deactivation |
+|---|---|
+| The branch's staff (cashiers, kitchen, managers and the branch manager) | Can't sign in, neither with a PIN on the devices nor with a password in the back office. They see a message that the branch is deactivated |
+| The branch's devices (POS terminals and kitchen displays) | Stop and show the **This branch is deactivated** screen; no selling is possible on them |
+| Unsent sales on the branch's devices | Stay saved on the device, and are sent by themselves after the branch is reactivated |
+| The owner, and staff set to **All branches** | Not affected in the back office; they still see the deactivated branch's reports |
+| Other branches and their devices | Not affected |
+| The branch's data: sales, entries and reports | Stay as they are, and stay in the **All branches** figures for the periods when it was open |
+
+You don't need to revoke the branch's devices or turn off **Active** for its staff: deactivating the branch blocks them automatically. In fact, **don't revoke the devices** if you might reopen the branch: revoking a device is permanent, while a device you leave alone starts working again by itself when the branch is reactivated.
+
+### Before deactivating
+
+Only the owner does this.
+
+1. **Record the branch's last expenses**: you can't record an expense for a deactivated branch.
+2. **Close every open shift** on the branch's devices with a Z report. The system refuses to deactivate while a shift is open.
+3. **Make sure the Pending counter is zero** on every device. This is not required, but it matters: sales that haven't been sent won't show in the reports until you reactivate the branch.
+4. **Staff who will work in another branch**: move them to it in **Staff**, otherwise they are blocked along with the branch.
+5. **A device you will use in another branch**: do it now, before deactivating. On the device tap **Reset this device**, then register it in the other branch. It will get a new code.
+
+Why do only open shifts block deactivation? Because closing a shift needs the device, and the device stops when the branch is deactivated, so no shift is left open with no way to close it.
+
+### Steps to deactivate
+
+1. Open **Branches**.
+2. Tap **Deactivate branch** next to the branch.
+3. Read the **Deactivate branch** dialog. It shows:
+   - That the branch will be hidden from the branch switcher and can't get new devices or staff, while its reports and records stay as they are.
+   - A warning: "Its staff will not be able to sign in and its tablets will stop selling until you reactivate the branch. Nothing is deleted."
+   - How many of the branch's tablets will be blocked.
+   - A line for each device that may hold sales not yet uploaded: either how many operations it hasn't uploaded yet, or "no recent report, it may hold sales that were not uploaded" if it hasn't been in touch for more than 10 minutes. Under them: "Unsynced sales stay on the tablet and upload after you reactivate the branch."
+4. Tap **Deactivate branch** in the dialog to confirm, or **Cancel** to back out.
 
 What you will see afterwards:
 
+- **Branch deactivated** appears.
 - The branch stays on the **Branches** page with the **Inactive** badge.
 - It disappears from the branch choice at the top of the screen.
-- Its sales and entries stay in the **All branches** figures for the periods when it was open.
-- No device, staff member, area or expense can be added to it.
+- No device, staff member, area or expense can be added to it, and its opening balances can't be changed.
+- The branch's online devices show the **This branch is deactivated** screen within moments. A device that is offline keeps selling until its connection returns, then stops; its sales stay saved on it until the branch is reactivated.
 
-To bring it back, tap **Reactivate branch**.
+<!-- SCREENSHOT: /admin/branches, owner, deactivate dialog for Jeddah Branch with the device warning (P02 with pending sales), en -->
 
-The system refuses to deactivate in two cases:
+### What the cashier sees on a deactivated branch's device
 
-- The branch is the business's last active branch.
-- The branch still has devices that are not revoked, or open shifts. The message says how many; deal with them, then try again.
+A screen covers the POS (or the kitchen display) with:
 
-<!-- SCREENSHOT: /admin/branches, owner, deactivate refused because of open devices/shifts, en -->
+- The title **This branch is deactivated**, and under it "This branch is no longer active. Ask the account owner to reactivate it."
+- How many sales are **waiting to upload**, with a note that they are safe on this device. If no sales are waiting, it shows "Nothing was deleted. Your data is safe and returns as soon as access is restored."
+- A **Check again** button.
+
+No selling is possible while this screen shows. Don't clear the browser data and don't reset the device: the waiting sales exist only on it.
+
+<!-- SCREENSHOT: /pos, Jeddah Branch tablet, access blocked screen "This branch is deactivated" with 2 sales waiting, en -->
+
+### Reactivating the branch
+
+1. Open **Branches**.
+2. Tap **Reactivate branch**.
+
+What you will see:
+
+- **Branch reactivated** appears.
+- The branch is back in the branch choice at the top of the screen, and its staff can sign in again.
+- The branch's devices unlock by themselves within about a minute, or straight away if the cashier taps **Check again**. The device first sends the sales that were waiting, then carries on, and the order that was in the cart is still there.
+
+Example: Jeddah Branch device `P02` was offline when the branch was deactivated, with two unsent sales: Chicken Kabsa and Laban for 41.00 SAR, and table J3's order for 63.00 SAR. Together, 104.00 SAR is missing from the reports while the branch is deactivated. After reactivation the device sends them, and the 104.00 SAR shows in the reports of the business day they were sold on, not the day of reactivation. So an earlier day's figures may change after reactivation, and that is correct.
+
+### When does the system refuse to deactivate?
+
+The refusal shows inside the **Deactivate branch** dialog:
+
+- "You cannot deactivate the last active branch": the branch is the business's last active branch.
+- "Close the … open shifts of this branch first, then deactivate it.", with the number of shifts: close them with a Z report, then try again. If a cashier closed their shift on a device that was offline, the system still sees it open until the device connects and sends the close, so get it online and wait until the **Pending** counter is zero.
+
+<!-- SCREENSHOT: /admin/branches, owner, deactivate refused because of open shifts, en -->
 
 ## What branches don't do in this version
 
@@ -317,6 +377,7 @@ The system refuses to deactivate in two cases:
 - A device can't move to another branch without registering it again.
 - One expense can't be split across branches.
 - A branch can't be deleted, only deactivated.
+- Deactivating doesn't close the branch's shifts for you. Close them on the devices first.
 - No inventory and no stock transfers between branches.
 
 ## FAQ
@@ -336,7 +397,11 @@ Because the menu is shared by all branches. If the Jeddah manager changed an ite
 
 ### How do I close a branch?
 
-Don't delete it: deactivate it in **Branches** after closing its devices' shifts and revoking the devices. The full steps are in "Deactivating a branch" above. The branch's history stays in the reports, and you can reactivate it whenever you like.
+Don't delete it: deactivate it in **Branches** after closing its devices' shifts. You don't need to revoke its devices or deactivate its staff: deactivating the branch blocks them automatically. The full steps are in "Deactivating a branch" above. The branch's history stays in the reports, and you can reactivate it whenever you like.
+
+### A cashier says their device shows "This branch is deactivated".
+
+The owner deactivated this device's branch. The sales on the device are safe. If the deactivation was a mistake, reactivate the branch in **Branches**; the device works again within about a minute, or straight away with **Check again**. See "Deactivating a branch" above.
 
 ### Why don't I see the branch choice at the top of the screen?
 
@@ -353,12 +418,16 @@ Look at the choice at the top of the screen: you may have one branch chosen inst
 - Use **Available in** a branch for something that ran out in one branch, and **Active** for something stopped in the whole restaurant.
 - Always prepare the VAT return from **All branches**.
 - Compare **Profit and loss** between branches every month to see which branch earns more, and why.
+- Before deactivating a branch, wait until the **Pending** counter is zero on all its devices, so its reports are complete.
+- Don't revoke the devices of a branch you might reopen. Deactivating the branch is enough, and the devices come back by themselves on reactivation.
 
 ## If something goes wrong
 
 - **This is outside your branch**: you tried to open another branch's data while tied to one branch. This is expected.
 - **Only a tenant-wide admin can edit business details**: the business details are edited by the owner.
 - **A refusal when editing the menu, modifiers or stations**: you are a branch manager and these are shared. Ask the owner.
-- **A refusal when deactivating a branch**: it is the last active branch, or it still has devices or open shifts. See "Deactivating a branch".
+- **A refusal when deactivating a branch**: it is the last active branch, or it still has open shifts. See "Deactivating a branch".
+- **A staff member of the branch can't sign in after deactivation**: this is expected. Move them to an active branch in **Staff** if they will work there, or reactivate the branch.
+- **A deactivated branch's device sales are missing from the reports**: the device hadn't sent them before the deactivation. They stay saved on it and are sent after reactivation. Don't clear the browser data on that device.
 - **The branch is missing when registering a device, a staff member or an expense**: the branch is deactivated. Reactivate it first.
 - **The receipt still prints the old details**: the device hasn't been online since the change. Get it online and wait a minute.

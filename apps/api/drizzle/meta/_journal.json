@@ -57,6 +57,13 @@
       "when": 1795306841158,
       "tag": "0007_rare_jackpot",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795372184393,
+      "tag": "0008_tiny_mercury",
+      "breakpoints": true
     }
   ]
 }

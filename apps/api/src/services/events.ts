@@ -37,6 +37,11 @@ export type DomainEvent =
       shiftId: string;
       cashMovementId: string;
     }
+  /**
+   * M14 (#158, #160): access was blocked (tenant suspended: branchId null = every branch; branch
+   * deactivated). Open SSE streams of the scope end; the reconnect gets the 403.
+   */
+  | { type: 'access.blocked'; tenantId: string; branchId: string | null }
   /** The status API changed kitchen lines of an order (the projector re-reads the DB, §12.2). */
   | { type: 'kitchen.changed'; tenantId: string; branchId: string; orderId: string };
 

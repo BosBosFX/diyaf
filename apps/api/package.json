@@ -13,6 +13,7 @@
     "db:migrate": "tsx --env-file-if-exists=../../.env src/db/migrate.ts",
     "db:seed": "tsx --env-file-if-exists=../../.env src/seed/index.ts",
     "demo:reset": "tsx --env-file-if-exists=../../.env src/cli/demo-reset.ts",
+    "platform:bootstrap": "tsx --env-file-if-exists=../../.env src/cli/platform-bootstrap.ts",
     "db:backfill-postings": "tsx --env-file-if-exists=../../.env src/scripts/backfill-postings.ts"
   },
   "dependencies": {

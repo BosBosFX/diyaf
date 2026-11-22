@@ -10,9 +10,14 @@ describe('env', () => {
     expect(parseEnv({ ...base, TRUST_PROXY: 'loopback' }).TRUST_PROXY).toBe('loopback');
   });
   it('refuses insecure production config', () => {
-    expect(() => parseEnv({ ...base, NODE_ENV: 'production', COOKIE_SECURE: 'false' })).toThrow(
-      /COOKIE_SECURE/,
-    );
+    expect(() =>
+      parseEnv({
+        ...base,
+        PLATFORM_JWT_SECRET: 'p'.repeat(40),
+        NODE_ENV: 'production',
+        COOKIE_SECURE: 'false',
+      }),
+    ).toThrow(/COOKIE_SECURE/);
     expect(() =>
       parseEnv({
         NODE_ENV: 'production',
@@ -23,10 +28,48 @@ describe('env', () => {
     expect(
       parseEnv({
         ...base,
+        PLATFORM_JWT_SECRET: 'p'.repeat(40),
+        DEPLOY_ENV: 'demo',
         NODE_ENV: 'production',
         COOKIE_SECURE: 'true',
         UPLOAD_DIR: '/data/uploads',
-      }).NODE_ENV,
-    ).toBe('production');
+      }).DEPLOY_ENV,
+    ).toBe('demo');
+    const prod = {
+      ...base,
+      NODE_ENV: 'production',
+      COOKIE_SECURE: 'true',
+      UPLOAD_DIR: '/data/uploads',
+    };
+    const plat = { PLATFORM_JWT_SECRET: 'p'.repeat(40), DEPLOY_ENV: 'production' };
+    expect(() => parseEnv({ ...prod, ...plat, PLATFORM_JWT_SECRET: undefined as never })).toThrow(
+      /PLATFORM_JWT_SECRET/,
+    );
+    expect(() => parseEnv({ ...prod, ...plat, PLATFORM_JWT_SECRET: base.JWT_SECRET })).toThrow(
+      /must differ/,
+    );
+    expect(() => parseEnv({ ...prod, ...plat, DEPLOY_ENV: undefined as never })).toThrow(
+      /DEPLOY_ENV/,
+    );
+    expect(() => parseEnv({ ...prod, ...plat, DEPLOY_ENV: 'staging' })).toThrow(/DEPLOY_ENV/);
+    expect(parseEnv({ ...base }).DEPLOY_ENV).toBe('development');
+  });
+
+  it('PLATFORM_JWT_SECRET: derived in plain development, required elsewhere (#155)', () => {
+    const a = parseEnv({ ...base });
+    const b = parseEnv({ ...base, JWT_SECRET: 'y'.repeat(40) });
+    expect(a.PLATFORM_JWT_SECRET).toMatch(/^[0-9a-f]{64}$/);
+    expect(a.PLATFORM_JWT_SECRET).not.toBe(base.JWT_SECRET);
+    expect(a.PLATFORM_JWT_SECRET).not.toBe(b.PLATFORM_JWT_SECRET);
+    expect(parseEnv({ ...base }).PLATFORM_JWT_SECRET).toBe(a.PLATFORM_JWT_SECRET);
+    expect(() => parseEnv({ ...base, DEPLOY_ENV: 'demo' })).toThrow(/PLATFORM_JWT_SECRET/);
+    expect(() => parseEnv({ ...base, DEPLOY_ENV: 'production' })).toThrow(/PLATFORM_JWT_SECRET/);
+    expect(() =>
+      parseEnv({ ...base, DEPLOY_ENV: 'demo', PLATFORM_JWT_SECRET: base.JWT_SECRET }),
+    ).toThrow(/must differ/);
+    expect(
+      parseEnv({ ...base, DEPLOY_ENV: 'demo', PLATFORM_JWT_SECRET: 'p'.repeat(40) })
+        .PLATFORM_JWT_SECRET,
+    ).toBe('p'.repeat(40));
   });
 });

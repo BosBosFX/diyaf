@@ -11,6 +11,7 @@ import type { Db } from './db/client';
 import { parseEnv, type Env } from './env';
 import authPlugin from './plugins/auth';
 import dbPlugin from './plugins/db';
+import platformAuthPlugin from './plugins/platform-auth';
 import errorsPlugin from './plugins/errors';
 import accountsRoutes from './routes/accounts';
 import authRoutes from './routes/auth';
@@ -26,7 +27,9 @@ import itemsRoutes from './routes/items';
 import kdsRoutes from './routes/kds';
 import menuAvailabilityRoutes from './routes/menu-availability';
 import modifierGroupsRoutes from './routes/modifier-groups';
+import openingBalancesRoutes from './routes/opening-balances';
 import ordersRoutes from './routes/orders';
+import platformRoutes from './routes/platform';
 import reportsRoutes from './routes/reports';
 import settingsRoutes from './routes/settings';
 import shiftsRoutes from './routes/shifts';
@@ -42,7 +45,7 @@ export interface BuildAppOpts {
   db?: Db;
   logger?: boolean;
   /** Per-minute limits; tests raise these. */
-  rateLimit?: { login?: number; pin?: number };
+  rateLimit?: { login?: number; pin?: number; platformLogin?: number };
 }
 
 export async function buildApp(opts: BuildAppOpts = {}): Promise<FastifyInstance> {
@@ -78,6 +81,10 @@ export async function buildApp(opts: BuildAppOpts = {}): Promise<FastifyInstance
   });
   await app.register(dbPlugin, { databaseUrl: env.DATABASE_URL, db: opts.db });
   await app.register(authPlugin, { jwtSecret: env.JWT_SECRET });
+  await app.register(platformAuthPlugin, {
+    secret: env.PLATFORM_JWT_SECRET,
+    accessTtl: env.PLATFORM_ACCESS_TOKEN_TTL,
+  });
 
   // Uploaded images: public, no listing (ARCHITECTURE §3.3 "Uploads"). Outside /api/v1.
   const uploadDir = path.resolve(env.UPLOAD_DIR);
@@ -97,7 +104,15 @@ export async function buildApp(opts: BuildAppOpts = {}): Promise<FastifyInstance
 
   await app.register(
     async (api) => {
-      await api.register(healthRoutes);
+      await api.register(healthRoutes, { env });
+      await api.register(platformRoutes, {
+        prefix: '/platform',
+        env,
+        uploadDir,
+        rateLimit: {
+          platformLogin: opts.rateLimit?.platformLogin ?? env.PLATFORM_LOGIN_RATE_LIMIT,
+        },
+      });
       await api.register(authRoutes, {
         env,
         rateLimit: { ...opts.rateLimit, login: opts.rateLimit?.login ?? env.LOGIN_RATE_LIMIT },
@@ -123,6 +138,7 @@ export async function buildApp(opts: BuildAppOpts = {}): Promise<FastifyInstance
       await api.register(expensesRoutes);
       await api.register(reportsRoutes);
       await api.register(dashboardRoutes);
+      await api.register(openingBalancesRoutes);
     },
     { prefix: '/api/v1' },
   );

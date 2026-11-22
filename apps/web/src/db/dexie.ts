@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable, type Table } from 'dexie';
 import type {
+  AccessBlockedCode,
   AreaDto,
   BranchDto,
   CashMovementDto,
@@ -82,6 +83,18 @@ export interface MetaMap {
    * always needs the manager PIN.
    */
   closeReveal: CloseReveal;
+  /**
+   * M14 (§20.4, #159): the server answered 403 TENANT_SUSPENDED / BRANCH_INACTIVE. Written and
+   * cleared only by sync/access-blocked.ts; restored on boot so a reload while blocked shows the
+   * gate offline. Not a schema change (meta is a key/value store).
+   */
+  accessBlocked: AccessBlockedMeta;
+}
+
+export interface AccessBlockedMeta {
+  code: AccessBlockedCode;
+  /** ISO time the block was first seen (device clock). */
+  at: string;
 }
 
 export interface CloseReveal {

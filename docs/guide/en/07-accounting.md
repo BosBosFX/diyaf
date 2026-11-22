@@ -6,6 +6,8 @@ This chapter is for the owner and anyone who checks the numbers. You don't need 
 
 Every sale, refund, cash movement and expense produces an **accounting entry** that the system records automatically. Nobody types entries by hand and there is no screen to change them. That keeps the books balanced at all times, and the reports match what really happened.
 
+Even for **opening balances** you don't write an entry: you enter the amounts only, and Diyaf builds the balanced entry itself. See "Opening balances" below.
+
 ## Prices include VAT
 
 Menu prices in Diyaf **include 15% VAT**. The price the guest sees is what they pay, and the VAT is part of it.
@@ -43,8 +45,11 @@ These are the accounts Diyaf uses, with their names as they appear in reports:
 | 1103 | Card settlements receivable (mada/cards) | Asset | Card sales the bank has not paid in yet |
 | 1104 | Bank | Asset | The restaurant's bank account |
 | 1105 | VAT input (recoverable) | Asset | VAT you paid on purchases and get back |
+| 1106 | Other receivables | Asset | Amounts owed to you from before Diyaf, e.g. a VAT refund due from ZATCA (opening balances only) |
 | 2101 | VAT output (payable) | Liability | VAT you collected from guests and owe the state |
+| 2105 | Other payables | Liability | Amounts you owed from before Diyaf, e.g. VAT still to pay to ZATCA (opening balances only) |
 | 3101 | Capital and opening balances | Equity | What the owner started with |
+| 3102 | Retained earnings | Equity | Past profits kept in the restaurant (used in opening balances) |
 | 4101 | Sales revenue | Revenue | Sales without VAT, before discounts |
 | 4102 | Sales discounts | Revenue (deducted) | Discounts given, without VAT |
 | 4103 | Sales returns | Revenue (deducted) | Refunded sales, without VAT |
@@ -216,13 +221,166 @@ Every restaurant starts with some money in the cash box and the bank. In the dem
 
 Jeddah Branch has its own opening entry (cash box 5,000.00, bank 30,000.00, capital 35,000.00). Each branch keeps its own books; see "The books per branch" in [chapter 11](11-branches.md).
 
-This version has no screen for entering opening balances.
+How to enter your restaurant's balances, why they post against capital, and how to correct them: see the "Opening balances" section below.
 
 ### Events that post nothing
 
 - Taking the order, sending to the kitchen, holding, and kitchen status changes: no entry, because no money has changed hands yet.
 - Cancelling an order before payment: no entry and no invoice.
 - Change given back: not recorded; only the amount applied to the order is.
+
+## Opening balances
+
+This section is for the owner and the branch manager.
+
+### What they are, and why you need them
+
+The day you start selling on Diyaf is not your restaurant's first day. There is cash in the safe and money in the bank. Diyaf doesn't know these amounts until you enter them. If you don't:
+
+- "Main cash box" goes negative after the first expense you pay from it. For example, after a 3,450.00 SAR food invoice paid from the cash box its balance becomes minus 3,450.00 SAR, as if you had spent money you never had.
+- "Bank" doesn't match your bank statement.
+
+**Opening balances** are what the branch owns, and what it owes, on its first day. You enter them once for each branch.
+
+### Why they post against capital
+
+Every entry has two equal sides. The money in the cash box and the bank on day one came from somewhere: from the owner, or from past profits. That other side is the account **3101 Capital and opening balances**.
+
+You enter what the branch owns (and what it owes, if anything), and Diyaf works out the capital line itself:
+
+**Capital = what the branch owns − what it owes**
+
+Example: a new restaurant starts selling on Diyaf. Its safe holds 8,000.00 SAR and its bank account 45,000.00 SAR:
+
+| Account | Debit | Credit |
+|---|---|---|
+| 1102 Main cash box | 8,000.00 | |
+| 1104 Bank | 45,000.00 | |
+| 3101 Capital and opening balances | | 53,000.00 |
+| **Total** | **53,000.00** | **53,000.00** |
+
+You entered two lines only; Diyaf added the capital line (53,000.00) so the entry balances.
+
+If your accountant tells you that part of this money is past profits that were never taken out, e.g. 13,000.00 SAR, add a **3102 Retained earnings** line on the credit side, and the capital gets smaller:
+
+| Account | Debit | Credit |
+|---|---|---|
+| 1102 Main cash box | 8,000.00 | |
+| 1104 Bank | 45,000.00 | |
+| 3102 Retained earnings | | 13,000.00 |
+| 3101 Capital and opening balances | | 40,000.00 |
+| **Total** | **53,000.00** | **53,000.00** |
+
+### VAT from before your opening date
+
+If on your opening date you still owe ZATCA VAT for an earlier period, enter that amount under **2105 Other payables** (credit). If ZATCA still owes you a VAT refund, enter it under **1106 Other receivables** (debit).
+
+Example: a restaurant opens on Diyaf on 1 November. Its safe holds 8,000.00 SAR, its bank account 45,000.00 SAR, and it still owes 4,200.00 SAR of VAT for October:
+
+| Account | Debit | Credit |
+|---|---|---|
+| 1102 Main cash box | 8,000.00 | |
+| 1104 Bank | 45,000.00 | |
+| 2105 Other payables | | 4,200.00 |
+| 3101 Capital and opening balances | | 48,800.00 |
+| **Total** | **53,000.00** | **53,000.00** |
+
+The capital is 4,200.00 lower than in the first example, because that money in the bank is owed to ZATCA. Your **VAT return** in Diyaf doesn't change: it covers only the invoices and expenses recorded in Diyaf.
+
+A refund works the other way round. With 1,800.00 SAR due back from ZATCA, add **1106 Other receivables** 1,800.00 on the debit side. The debits are then 54,800.00, and the capital is 54,800.00.
+
+This version has no screen to record paying that VAT to ZATCA or receiving the refund. The balance therefore stays on 2105 or 1106, and the bank in Diyaf doesn't show the payment. Ask your accountant how to treat it.
+
+### Where they show
+
+- **Trial balance**: the balances appear in the **Opening** column for periods that start after their date. The trial balance stays **Balanced**.
+- **General journal**: the entry shows with the source **Opening balance**.
+- **Profit and loss**: not affected. Opening balances are neither a sale nor an expense.
+- **VAT return**: not affected. The return is built from invoices and expenses only.
+
+### The accounts in the list
+
+The page offers the accounts that can have an opening balance, that is what you own, what you owe, and equity:
+
+| Account | Suggested side |
+|---|---|
+| 1102 Main cash box | Debit |
+| 1103 Card settlements receivable (mada/cards) | Debit |
+| 1104 Bank | Debit |
+| 1106 Other receivables | Debit |
+| 2105 Other payables | Credit |
+| 3102 Retained earnings | Credit |
+
+Revenue and expense accounts are not offered, because opening balances are not sales or expenses. Four more accounts are not offered either:
+
+- **1101 POS cash drawers**: the cash in a drawer is the shift's float, moved from the main cash box when the shift opens. So enter all the cash in the restaurant under "Main cash box".
+- **3101 Capital and opening balances**: Diyaf works it out itself.
+- **1105 VAT input** and **2101 VAT output**: Diyaf fills them only from the invoices and expenses you record in it, and the VAT return is built from those same documents. VAT from before your opening date goes under "Other payables" or "Other receivables" (see "VAT from before your opening date" above).
+
+### Entering the balances before the first sale
+
+Who can: the owner for any branch, and the branch manager for their branch. A manager who signs in with a password doesn't see this page.
+
+1. Open **Opening balances** in the side menu (after **Expenses**; on a phone, under **More**). The owner can also tap **Opening balances** next to any active branch on the **Branches** page, which opens the page on that branch.
+2. If the choice at the top of the screen is **All branches**, choose a branch. Balances are entered for each branch on its own.
+3. **Opening date**: the date of the opening balances. The suggestion is the first day of the month. It can't be after today, or after the branch's first activity (its first shift, sale or expense). Why? So that no report shows money spent before it existed.
+4. Under **Accounts**: choose the **Account** and enter the **Amount**. Diyaf picks the side (**Debit** or **Credit**) from the account type, and you rarely need to change it. For example: an overdrawn bank account (a negative balance) goes on the **Credit** side. For another account tap **Add an account**; to remove a line tap **Delete** next to it.
+5. Look at the **What will be posted** card: **Total debit**, **Total credit**, the **Capital** line Diyaf will add, and the **Entry total**.
+6. Optional: type a **Note (optional)**, e.g. "As per the bank statement on 1 November".
+7. Tap **Save opening balances**.
+
+What you will see: **Opening balances saved** appears, and the form stays open with the saved balances. As long as the branch has not issued any receipt yet, you can change them whenever you like: change what you need, then tap **Save changes**. To remove them all, set every amount to zero; "All amounts are zero: saving will remove the current opening balances." appears; then save.
+
+<!-- SCREENSHOT: /admin/opening-balances, owner, a new branch with no sales, form with Main cash box 8,000.00 and Bank 45,000.00, preview showing Capital 53,000.00, en -->
+
+### Correcting the balances after the first sale
+
+After the branch's first receipt (or credit note) the opening balances are locked and can't be changed silently. Why? Because every report since that day depends on them, and changing them without a trace would rewrite the past without anyone knowing. So any change becomes a **correction** with a written reason, and the record keeps both the old and the new balances.
+
+1. Open **Opening balances** and choose the branch. The **Current opening balances** card shows, read-only, with the **Branch has sales** badge.
+2. Tap **Correct opening balances**. A message above the form reminds you that saving here is a correction that reverses the current entry and posts a new one.
+3. Change the amounts. The **Opening date** stays the date of the original balances and can't change; under it you see "The date is fixed after the first sale". (If the branch started selling before any balances were entered, the page shows **No opening balances**; you add them with the same button, and you choose the date, on or before the branch's first activity.)
+4. Type the **Reason for the correction** (at least 3 characters). This field is required.
+5. Tap **Save the correction**. To back out without saving, tap **Cancel**.
+
+Example from the demo: Riyadh Branch's opening bank balance is 50,000.00 SAR, then the owner finds the bank statement on that day said 48,500.00 SAR. They type the reason "Bank balance as per statement" and save. Diyaf posts two entries, both on the date of the original balances.
+
+A reversing entry (source **Reversal**) that cancels the old one:
+
+| Account | Debit | Credit |
+|---|---|---|
+| 1102 Main cash box | | 10,000.00 |
+| 1104 Bank | | 50,000.00 |
+| 3101 Capital and opening balances | 60,000.00 | |
+| **Total** | **60,000.00** | **60,000.00** |
+
+Then a new opening entry (source **Opening balance**):
+
+| Account | Debit | Credit |
+|---|---|---|
+| 1102 Main cash box | 10,000.00 | |
+| 1104 Bank | 48,500.00 | |
+| 3101 Capital and opening balances | | 58,500.00 |
+| **Total** | **58,500.00** | **58,500.00** |
+
+The result: the bank is 1,500.00 lower, and the capital is 1,500.00 lower. **Profit and loss** and the **VAT return** don't change, because the correction doesn't touch sales or expenses. The **Trial balance** shows the corrected balances, even for earlier periods, and the **General journal** shows both entries. At the bottom of the opening balances page, the **Earlier entries (reversed)** card lists every opening entry that was cancelled, with its date, note and total. The reason for the correction shows with the current balances.
+
+<!-- SCREENSHOT: /admin/opening-balances, owner, Riyadh Branch (locked), correction form with the reason field, en -->
+
+### Common mistakes
+
+- **Entering the drawer float on its own**: the list has no drawer account. Enter all the cash under "Main cash box"; when a shift opens, the float moves from it to the drawer.
+- **Looking for an account that isn't in the list**: each account is used once, so an account chosen on one line doesn't show on the other lines. Add the two amounts into one line.
+- **A date after the branch's first activity**: the system refuses it with "The opening date must be on or before the branch's first activity". Choose a date on or before your first day.
+- **Entering every branch's balances in one branch**: each branch has its own balances. If the branches share one bank account, agree with your accountant how to split its balance between them.
+- **Looking for the VAT accounts**: they are not in the list. VAT you still owe from before your opening date goes under **2105 Other payables**, and a refund due to you under **1106 Other receivables**. File that VAT with ZATCA as you did before.
+
+### If something goes wrong
+
+- **"This branch is inactive, so its opening balances can only be viewed."**: balances can't be saved for a deactivated branch. Reactivate it first in **Branches**.
+- **"These opening balances were changed by someone else. The latest version is shown, review it and try again."**: someone saved the balances at the same time. Diyaf shows the latest version; check it and make your change again if needed.
+- **"Write the reason for the correction (at least 3 characters)"**: the branch has already sold, so the change is a correction and needs a reason.
+- **"Choose an account for every amount"**: a line has an amount but no account. Choose the account, or delete the line.
 
 ## The trial balance
 
@@ -311,7 +469,8 @@ If input is more than output you see **Net VAT credit** with **In your favour**.
 ## What the accounting does not do in this version
 
 - It does not record the bank paying in card sales, or the card fee, automatically, so "Card settlements receivable" keeps growing.
-- There is no screen for manual entries or for entering opening balances.
+- There is no screen for manual entries. The **Opening balances** page accepts amounts only, and Diyaf builds the entry itself.
+- It does not record paying VAT to ZATCA or getting VAT back.
 - It does not file the VAT return with ZATCA.
 - No inventory and no recipe costing.
 - No year-end closing.
@@ -320,6 +479,7 @@ If input is more than output you see **Net VAT credit** with **In your favour**.
 
 ## Tips
 
+- Enter each branch's **Opening balances** before its first sale, from the bank statement and the safe count on your first day.
 - Check the trial balance every month and make sure it is **Balanced**.
 - Record every supplier invoice with the right VAT: it lowers the VAT you owe.
 - If "Cash over and short" keeps showing shortages, review the Z reports and who approved the variances.
@@ -327,5 +487,6 @@ If input is more than output you see **Net VAT credit** with **In your favour**.
 ## If something goes wrong
 
 - **An expense was recorded wrongly**: delete it and enter it again. Deleting posts a reversing entry.
+- **"Main cash box" or "Bank" is negative**: the branch's opening balances were not entered, or are incomplete. See "Opening balances".
 - **Today's figures don't match the Z report**: make sure every device has sent its sales (**Pending** is zero).
 - **Trial balance not balanced**: this must not happen. Tell support.

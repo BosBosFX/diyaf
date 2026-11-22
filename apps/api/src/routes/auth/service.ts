@@ -6,6 +6,7 @@ import type { Db } from '../../db/client';
 import { refreshTokens, tenants, users } from '../../db/schema';
 import { durationToSeconds, type Env } from '../../env';
 import { randomToken, sha256Hex } from '../../lib/tokens';
+import { accessBlock } from '../../lib/access';
 import type { Amr, JwtClaims } from '../../plugins/auth';
 import { AppError } from '../../plugins/errors';
 
@@ -24,6 +25,7 @@ export function toMe(user: UserRow, tenant: TenantRow, deviceId: string | null, 
     deviceId,
     amr,
     tenant: { id: tenant.id, nameAr: tenant.nameAr, nameEn: tenant.nameEn },
+    mustChangePassword: user.mustChangePassword,
   };
 }
 
@@ -42,6 +44,8 @@ export function issueAccessToken(
     role: user.role as JwtClaims['role'],
     did: opts.deviceId,
     amr: opts.amr,
+    // #165: a console-issued temporary password limits the session to change-password.
+    ...(opts.amr === 'pwd' && user.mustChangePassword ? { pwc: true } : {}),
   };
   const accessToken = app.jwt.sign(claims, { expiresIn: ttl });
   return {
@@ -54,8 +58,17 @@ export function issueAccessToken(
 export async function loadTenant(db: Db, tenantId: string): Promise<TenantRow> {
   const [t] = await db.select().from(tenants).where(eq(tenants.id, tenantId)).limit(1);
   if (!t || t.deletedAt) throw new AppError('UNAUTHENTICATED', 'Tenant not found');
-  if (t.status !== 'active') throw new AppError('FORBIDDEN', 'Tenant is suspended');
   return t;
+}
+
+/** TENANT_SUSPENDED / BRANCH_INACTIVE for a user's login/refresh (fresh read, #158, #160). */
+export async function assertUserAccess(db: Db, user: UserRow): Promise<void> {
+  const blocked = await accessBlock(db, user.tenantId, user.branchId, { fresh: true });
+  if (blocked)
+    throw new AppError(
+      blocked,
+      blocked === 'TENANT_SUSPENDED' ? 'Tenant is suspended' : 'Branch is deactivated',
+    );
 }
 
 export async function loadActiveUser(
@@ -115,6 +128,8 @@ export async function rotateRefreshToken(
   env: Env,
   presented: string,
   userAgent: string | undefined,
+  /** Runs after the user is loaded; a throw revokes the family (access blocked, #158). */
+  guard?: (user: UserRow) => Promise<void>,
 ): Promise<{ user: UserRow; token: string }> {
   const [row] = await db
     .select()
@@ -142,6 +157,14 @@ export async function rotateRefreshToken(
   if (!user) {
     await revokeFamily(db, row.familyId);
     throw new AppError('UNAUTHENTICATED', 'User is no longer active');
+  }
+  if (guard) {
+    try {
+      await guard(user);
+    } catch (err) {
+      await revokeFamily(db, row.familyId);
+      throw err;
+    }
   }
   const token = randomToken();
   await db.insert(refreshTokens).values({

@@ -215,6 +215,10 @@ export async function updateUser(db: Db, auth: UserAuth, id: string, body: Updat
       email: body.email,
       pinHash: body.pin === null ? null : newPinHash,
       passwordHash: newPasswordHash,
+      // #165: a password set from Staff replaces a console-issued temporary one.
+      ...(newPasswordHash !== undefined
+        ? { mustChangePassword: false, tempPasswordExpiresAt: null, passwordChangedAt: new Date() }
+        : {}),
     });
     if (clearLogin) {
       if (body.email === undefined) set.email = null;

@@ -64,7 +64,39 @@ Because the menu and its prices are shared by all branches, so any change they m
 
 ### How do I close a branch?
 
-A branch isn't deleted, it is deactivated. Close its devices' shifts, revoke its devices, turn off **Active** for its staff, then deactivate it in **Branches**. Its history stays in the reports. Full steps in [chapter 11](11-branches.md).
+A branch isn't deleted, it is deactivated. Close its devices' shifts with a Z report, wait until the **Pending** counter is zero, then deactivate it in **Branches**. You don't need to revoke its devices or deactivate its staff: deactivating the branch blocks them automatically. Its history stays in the reports. Full steps in [chapter 11](11-branches.md).
+
+## Suspended account, deactivated branch, and temporary passwords
+
+### The tablet shows "This account is suspended".
+
+The Diyaf team has suspended your restaurant's account. The screen says: "Access to this restaurant account has been suspended. Please contact Diyaf support to restore it." While it is suspended nobody can sign in, neither on the devices nor in the back office, and no selling is possible.
+
+- **Your data is not deleted.** All sales, reports and entries are kept.
+- **The sales on the device are safe on it.** If it holds sales that haven't been uploaded, the screen shows how many are **waiting to upload**, with a note that they are safe on this device; they upload by themselves after the account is reactivated. Otherwise it shows "Nothing was deleted. Your data is safe and returns as soon as access is restored." Don't clear the browser data and don't reset the device.
+- **What to do?** The owner contacts the Diyaf team. After reactivation the device works again by itself within about a minute, or straight away with **Check again**. If you tap it while the account is still suspended, or with no connection, you see "Still blocked, or no connection. Try again in a moment."
+
+A device that was offline at the time of the suspension keeps selling until its connection returns, then shows the same screen; its sales stay saved until reactivation.
+
+<!-- SCREENSHOT: /pos, tablet, access blocked screen "This account is suspended" with sales waiting, en -->
+
+### The back office shows a page saying the account is suspended.
+
+Same cause: the restaurant's account was suspended. If you were in the back office at the time, Diyaf takes you to the **This account is suspended** page at your next step. When you try to sign in, the sign-in page shows "This account is suspended. Contact Diyaf support." After reactivation tap **Sign in again**.
+
+<!-- SCREENSHOT: /blocked/tenant-suspended, en -->
+
+### The device shows "This branch is deactivated", or I can't sign in because my branch is deactivated.
+
+The owner has deactivated this branch. The device shows "This branch is no longer active. Ask the account owner to reactivate it.", and signing in with a password shows "Your branch is deactivated. Ask the account owner to reactivate it." The branch's staff can't sign in and its devices stop; other branches and the owner are not affected. The sales on the device are safe on it and are sent after the branch is reactivated. If the deactivation was a mistake, ask the owner to **Reactivate branch**. If you will work in another branch, ask them to move you to it. See "Deactivating a branch" in [chapter 11](11-branches.md).
+
+### My temporary password has expired.
+
+The temporary password the Diyaf team sends the owner is valid for 72 hours, and you replace it with your own password at the first sign-in. If signing in shows "Your temporary password has expired. Ask for a new one.", ask the Diyaf team for a new temporary password. When the new one is issued, the old one stops working. Sign in with it within 72 hours and change it straight away. See "First sign-in with a temporary password" in [chapter 5](05-back-office.md).
+
+### After signing in, Diyaf asks me to change my password and won't open any other page.
+
+This is a first sign-in with a temporary password. The back office won't open until you choose your own password. Enter the temporary password in **Temporary password**, then your new password twice, and tap **Change password**. See [chapter 5](05-back-office.md).
 
 ## Orders and payment
 
@@ -140,3 +172,5 @@ No. It prints the QR code Phase 1 requires and stores the data Phase 2 needs, bu
 - If **Sync failed** keeps coming back after **Retry**.
 - If you see **The invoice number does not match this device** or **The order totals do not add up**.
 - If unsynced sales are stuck on a deactivated device.
+
+And when should the owner contact the **Diyaf team**? If the restaurant's account is suspended, if the temporary password has expired, or if the owner has forgotten their password.

@@ -412,12 +412,16 @@ describe('session lifetime', () => {
     const t = await createTestTenant(ctx.db, 'S');
     const { token } = await loginOwner(ctx.app, t);
     const reg = await registerDevice(ctx.app, token, 'pos', 'S1');
-    await ctx.db.update(tenants).set({ status: 'suspended' }).where(eq(tenants.id, t.tenantId));
+    await ctx.db
+      .update(tenants)
+      .set({ status: 'suspended', suspendedAt: new Date() })
+      .where(eq(tenants.id, t.tenantId));
     const res = await ctx.app.inject({
       method: 'GET',
       url: `${api}/device/me`,
       headers: bearer(reg.body.deviceToken),
     });
     expect(res.statusCode).toBe(403);
+    expect(res.json().error.code).toBe('TENANT_SUSPENDED');
   });
 });

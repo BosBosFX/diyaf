@@ -129,6 +129,14 @@ export function createProjector(db: Db, log?: FastifyBaseLogger) {
   }
 
   function onEvent(e: DomainEvent): void {
+    if (e.type === 'access.blocked') {
+      for (const [key, set] of [...registry]) {
+        const [t, b] = key.split(':');
+        if (t === e.tenantId && (e.branchId === null || b === e.branchId))
+          for (const c of [...set]) c.end();
+      }
+      return;
+    }
     if (
       e.type !== 'order.changed' &&
       e.type !== 'order.settled' &&

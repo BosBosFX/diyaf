@@ -5,6 +5,7 @@ import { createBrowserRouter, type RouteObject } from 'react-router';
 function lazy<M>(load: () => Promise<M>, name: keyof M): RouteObject['lazy'] {
   return async () => ({ Component: (await load())[name] as ComponentType });
 }
+import { AccessBlockedGate } from './app/access-gate/AccessBlockedGate';
 import { DeviceGate } from './app/device-gate/DeviceGate';
 import {
   BootGate,
@@ -15,7 +16,10 @@ import {
   RequireSession,
   RequireTenantWide,
 } from './app/guards';
+import { AccountBlocked } from './features/auth/AccountBlocked';
 import { AdminLogin } from './features/auth/AdminLogin';
+import { ChangePassword } from './features/auth/ChangePassword';
+import { platformRoutes } from './features/platform/routes';
 import { DeviceRevoked } from './features/auth/DeviceRevoked';
 import { PinLogin } from './features/auth/PinLogin';
 import { RegisterDevice } from './features/auth/RegisterDevice';
@@ -32,9 +36,13 @@ import { SellPage } from './features/pos/SellPage';
 import { TablesPage } from './features/pos/TablesPage';
 
 export const router = createBrowserRouter([
+  // M14 console (#163): lazy, online-only, outside BootGate and every tenant guard.
+  ...platformRoutes,
   { path: '/', element: <Home /> },
   // Public: shown after DEVICE_REVOKED, no session needed (decision #62).
   { path: '/device-revoked', element: <DeviceRevoked /> },
+  // Public: shown after a 403 TENANT_SUSPENDED | BRANCH_INACTIVE in a back-office session (#158-#160).
+  { path: '/blocked/:reason', element: <AccountBlocked /> },
   // Public: the user guide works offline and with no session (decision #138).
   { path: '/help', lazy: lazy(() => import('./features/help/HelpPage'), 'HelpPage') },
   { path: '/help/:chapter', lazy: lazy(() => import('./features/help/HelpPage'), 'HelpPage') },
@@ -43,14 +51,21 @@ export const router = createBrowserRouter([
     children: [
       { path: '/login', element: <AdminLogin /> },
       {
-        element: <DeviceGate surface="pos" narrow={false} />,
-        children: [{ path: '/pin', element: <PinLogin /> }],
+        element: <AccessBlockedGate />,
+        children: [
+          {
+            element: <DeviceGate surface="pos" narrow={false} />,
+            children: [{ path: '/pin', element: <PinLogin /> }],
+          },
+        ],
       },
     ],
   },
   {
     element: <RequireAdminAuth />,
     children: [
+      // #165: the only route a temporary-password session may use.
+      { path: '/change-password', element: <ChangePassword /> },
       {
         element: <RequireOwnerAdmin />,
         children: [
@@ -117,6 +132,13 @@ export const router = createBrowserRouter([
                 path: 'branches',
                 lazy: lazy(() => import('./features/admin/BranchesPage'), 'BranchesPage'),
               },
+              {
+                path: 'opening-balances',
+                lazy: lazy(
+                  () => import('./features/opening-balances/OpeningBalancesPage'),
+                  'OpeningBalancesPage',
+                ),
+              },
             ],
           },
         ],
@@ -127,28 +149,33 @@ export const router = createBrowserRouter([
     element: <RequireSession amr="pin" roles={['cashier', 'manager', 'owner', 'admin']} />,
     children: [
       {
-        element: <DeviceGate surface="pos" />,
+        element: <AccessBlockedGate />,
         children: [
-          // Receipt: session only (no shift, no POS header) so a reprint works after the shift closes.
-          { path: '/pos/receipt/:invoiceId', element: <ReceiptPage /> },
-          // Shift report (X/Z): session only, outside the shell, so the Z can print after the close.
-          { path: '/pos/shift/report/:shiftId', element: <ShiftReportPage /> },
           {
-            path: '/pos',
-            element: <PosLayout />,
+            element: <DeviceGate surface="pos" />,
             children: [
-              { path: 'shift/open', element: <OpenShiftPage /> },
+              // Receipt: session only (no shift, no POS header) so a reprint works after the shift closes.
+              { path: '/pos/receipt/:invoiceId', element: <ReceiptPage /> },
+              // Shift report (X/Z): session only, outside the shell, so the Z can print after the close.
+              { path: '/pos/shift/report/:shiftId', element: <ShiftReportPage /> },
               {
-                element: <RequireOpenShift />,
+                path: '/pos',
+                element: <PosLayout />,
                 children: [
-                  { index: true, element: <SellPage /> },
-                  { path: 'order/:orderId', element: <SellPage /> },
-                  { path: 'tables', element: <TablesPage /> },
-                  { path: 'orders', element: <OrdersPage /> },
-                  { path: 'pay/:orderId', element: <PayPage /> },
-                  { path: 'sales', element: <SalesPage /> },
-                  { path: 'shift', element: <ShiftPage /> },
-                  { path: 'shift/close', element: <ShiftClosePage /> },
+                  { path: 'shift/open', element: <OpenShiftPage /> },
+                  {
+                    element: <RequireOpenShift />,
+                    children: [
+                      { index: true, element: <SellPage /> },
+                      { path: 'order/:orderId', element: <SellPage /> },
+                      { path: 'tables', element: <TablesPage /> },
+                      { path: 'orders', element: <OrdersPage /> },
+                      { path: 'pay/:orderId', element: <PayPage /> },
+                      { path: 'sales', element: <SalesPage /> },
+                      { path: 'shift', element: <ShiftPage /> },
+                      { path: 'shift/close', element: <ShiftClosePage /> },
+                    ],
+                  },
                 ],
               },
             ],
@@ -161,8 +188,15 @@ export const router = createBrowserRouter([
     element: <RequireSession amr="pin" roles={['kitchen', 'manager', 'owner', 'admin']} />,
     children: [
       {
-        element: <DeviceGate surface="kds" />,
-        children: [{ path: '/kds', lazy: lazy(() => import('./features/kds/KdsPage'), 'KdsPage') }],
+        element: <AccessBlockedGate />,
+        children: [
+          {
+            element: <DeviceGate surface="kds" />,
+            children: [
+              { path: '/kds', lazy: lazy(() => import('./features/kds/KdsPage'), 'KdsPage') },
+            ],
+          },
+        ],
       },
     ],
   },

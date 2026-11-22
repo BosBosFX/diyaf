@@ -28,8 +28,10 @@ export const ACCOUNT_KEYS = [
   'card_clearing',
   'bank',
   'vat_input',
+  'other_receivables',
   // liabilities
   'vat_output',
+  'other_payables',
   // equity
   'opening_equity',
   'retained_earnings',
@@ -143,6 +145,9 @@ export const CHART_OF_ACCOUNTS: readonly CoaAccountSeed[] = [
     'asset',
     'current_assets',
   ),
+  // M14 (user decision 2026-11-22): balances carried over from before Diyaf that no rule posts,
+  // e.g. a VAT refund due from ZATCA for a period before the opening date (opening balances only).
+  A('other_receivables', '1106', 'ذمم مدينة أخرى', 'Other receivables', 'asset', 'current_assets'),
 
   H('liabilities', '2000', 'الخصوم', 'Liabilities', 'liability', null),
   H(
@@ -158,6 +163,15 @@ export const CHART_OF_ACCOUNTS: readonly CoaAccountSeed[] = [
     '2101',
     'ضريبة القيمة المضافة - المخرجات',
     'VAT output (payable)',
+    'liability',
+    'current_liabilities',
+  ),
+  // M14 (user decision 2026-11-22): e.g. VAT owed to ZATCA for a period before the opening date.
+  A(
+    'other_payables',
+    '2105',
+    'ذمم دائنة أخرى',
+    'Other payables',
     'liability',
     'current_liabilities',
   ),

@@ -1,7 +1,13 @@
-import { PULL_ENTITY_KEYS, pullResponseSchema, type PullResponse } from '@diyaf/shared';
+import {
+  PULL_ENTITY_KEYS,
+  pullResponseSchema,
+  type AccessBlockedCode,
+  type PullResponse,
+} from '@diyaf/shared';
 import { db, getMeta, type MetaRow } from '../db/dexie';
 import { ApiError } from '../lib/api-client';
 import { useDeviceStore } from '../stores/device-store';
+import { accessBlockedCode, isAccessBlocked, markAccessBlocked } from './access-blocked';
 import { deviceRequest } from './http';
 import { warmImageCache } from './image-cache';
 import { SYNC_TIMEOUTS, isOnline } from './reachability';
@@ -12,6 +18,9 @@ import { toApiError, useSyncStatus } from './status';
  * Reference-data pull (ARCHITECTURE §5.2). One response is applied in ONE Dexie rw transaction
  * over every REF store + meta, and the new cursor is written inside that same transaction, so a
  * failure anywhere leaves both the data and the cursor exactly as they were.
+ * Access blocked (§20.4, #159): no pull while useSyncStatus.blocked is set (skipped 'blocked'); a
+ * 403 TENANT_SUSPENDED/BRANCH_INACTIVE calls markAccessBlocked() and resolves 'blocked' (not an
+ * error: REF rows, cursor and binding stay as they are).
  */
 
 export const PULL_LOCK = 'diyaf-pull';
@@ -20,9 +29,11 @@ export type PullResult =
   | { status: 'applied'; reset: boolean; cursor: string; upserts: number; deletes: number }
   /** no-device: not registered; offline: the OS is offline, or (background pulls only) our server
    *  is unreachable (§14.11); superseded: the device binding or cursor changed while the request
-   *  was in flight, so the response was dropped. */
-  | { status: 'skipped'; reason: 'no-device' | 'offline' | 'superseded' }
-  | { status: 'revoked' };
+   *  was in flight, so the response was dropped; blocked: access blocked (§20.4). */
+  | { status: 'skipped'; reason: 'no-device' | 'offline' | 'superseded' | 'blocked' }
+  | { status: 'revoked' }
+  /** The server answered 403 with an access-blocked code (§20.4); nothing was applied. */
+  | { status: 'blocked'; code: AccessBlockedCode };
 
 export interface PullOptions {
   /**
@@ -60,6 +71,7 @@ function withPullLock<T>(fn: () => Promise<T>): Promise<T> {
 async function runPull(opts: PullOptions): Promise<PullResult> {
   const token = useDeviceStore.getState().deviceToken;
   if (!token) return { status: 'skipped', reason: 'no-device' };
+  if (isAccessBlocked()) return { status: 'skipped', reason: 'blocked' };
   const online = isOnline();
   if (!online && (opts.background || useSyncStatus.getState().offlineReason === 'device')) {
     return { status: 'skipped', reason: 'offline' };
@@ -79,6 +91,11 @@ async function runPull(opts: PullOptions): Promise<PullResult> {
       if (isDeviceAuthLost(e)) {
         await handleDeviceRevoked();
         return { status: 'revoked' };
+      }
+      const blocked = accessBlockedCode(e);
+      if (blocked) {
+        markAccessBlocked(blocked);
+        return { status: 'blocked', code: blocked };
       }
       throw e;
     }

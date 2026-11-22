@@ -18,3 +18,5 @@ export * from './accounts';
 export * from './expenses';
 export * from './reports';
 export * from './dashboard';
+export * from './platform';
+export * from './opening-balances';

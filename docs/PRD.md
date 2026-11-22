@@ -84,8 +84,15 @@ branch switching come after the MVP.
 - Floor (areas, tables), devices, staff, shifts and sales belong to a branch. Users with a branch see and edit only that branch, enforced on the server; the owner (no branch) sees every branch, switches between them, and sees consolidated reports and dashboard.
 - The demo seed has a second branch with its own tables, staff, device and about two weeks of sales history, so per-branch and consolidated reports both look real.
 
+### 12. Go-live (added 2026-11-22, user-approved for M14)
+- **Tenant management console**: a platform super-admin area above all tenants, with its own users, login and token audience (never a tenant role). Create a tenant (business name AR/EN, VAT, CR, logo, timezone, first branch, standard chart of accounts, default settings, owner login via invite or forced-change temporary password); list, search and edit tenants; suspend/reactivate (all logins and device tokens get a clear "suspended" error, data kept); reset an owner's password; per-tenant usage (branches, devices, invoices in the last 30 days, last sync); audit log of every platform action. The first platform admin comes only from a seed/env step.
+- **Environments**: a Railway `demo` environment (keeps `demo:reset`) and a separate `production` environment for real clients.
+- **Opening balances**: per branch, the owner enters the opening cash box, bank and other balances once; a posting rule creates a balanced opening entry against capital. Manual journal entries stay forbidden.
+- **Monitoring**: an external uptime alert on the health endpoint; readable error logs. (Backups moved to the backlog by the user on 2026-11-22.)
+- **Branch deactivation blocks access**: deactivating a branch blocks its branch-bound staff logins and its device tokens with a clear error.
+
 ## Out of scope (post-MVP)
-Subscriptions/billing, signup, inventory/recipes/COGS, payment terminal integration,
+Subscriptions/billing, self-serve signup, inventory/recipes/COGS, payment terminal integration,
 delivery-app integrations, loyalty, per-branch prices, ZATCA Phase 2 API, native apps, hardware printers via ESC/POS (browser printing only).
 
 ## Demo acceptance (the "client demo script")

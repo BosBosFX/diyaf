@@ -3,16 +3,20 @@ import path from 'node:path';
 import { createDb } from '../db/client';
 import { runMigrations } from '../db/migrate';
 import type { Env } from '../env';
+import { bootstrapPlatformAdmin } from './platform-bootstrap';
 import { DEMO_SLUG, seedDemo, type SeedResult } from '../seed';
 
-export type DemoResetRefusal = 'production_unconfirmed' | 'foreign_tenants';
+export type DemoResetRefusal =
+  'production_environment' | 'production_unconfirmed' | 'foreign_tenants';
 
 export class DemoResetRefusedError extends Error {
   constructor(readonly reason: DemoResetRefusal) {
     super(
-      reason === 'production_unconfirmed'
-        ? 'demo reset refused: NODE_ENV=production needs DEMO_RESET_CONFIRM=yes'
-        : 'demo reset refused: the database holds a tenant other than the demo tenant',
+      reason === 'production_environment'
+        ? 'demo reset refused: DEPLOY_ENV=production never runs the demo reset'
+        : reason === 'production_unconfirmed'
+          ? 'demo reset refused: NODE_ENV=production needs DEMO_RESET_CONFIRM=yes'
+          : 'demo reset refused: the database holds a tenant other than the demo tenant',
     );
     this.name = 'DemoResetRefusedError';
   }
@@ -26,6 +30,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 /** Wipe the whole database and the tenant upload dirs, migrate, seed the demo tenant. */
 export async function demoReset(env: Env, opts: { confirmed: boolean }): Promise<DemoResetResult> {
+  if (env.DEPLOY_ENV === 'production') throw new DemoResetRefusedError('production_environment');
   if (env.NODE_ENV === 'production' && !opts.confirmed)
     throw new DemoResetRefusedError('production_unconfirmed');
 
@@ -34,7 +39,8 @@ export async function demoReset(env: Env, opts: { confirmed: boolean }): Promise
     const exists = await pool.query<{ t: string | null }>(
       `select to_regclass('public.tenants') as t`,
     );
-    if (exists.rows[0]?.t) {
+    // Console-made tenants on the demo environment are disposable (#164).
+    if (exists.rows[0]?.t && env.DEPLOY_ENV !== 'demo') {
       const foreign = await pool.query(`select 1 from tenants where slug <> $1 limit 1`, [
         DEMO_SLUG,
       ]);
@@ -68,6 +74,8 @@ export async function demoReset(env: Env, opts: { confirmed: boolean }): Promise
     }
 
     const seeded = await seedDemo(db, env);
+    // The drop removed the platform tables: re-create the admin from env (#164).
+    await bootstrapPlatformAdmin(db, env);
     return { ...seeded, removedUploadDirs };
   } finally {
     await pool.end();

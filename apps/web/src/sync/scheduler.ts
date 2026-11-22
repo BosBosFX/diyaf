@@ -1,4 +1,5 @@
 import { useDeviceStore } from '../stores/device-store';
+import { isAccessBlocked, restoreAccessBlocked, watchAccessBlocked } from './access-blocked';
 import { hydrateSyncStatus, pullOnce } from './pull';
 import {
   hydratePushStatus,
@@ -35,7 +36,10 @@ export async function syncNow(opts: { force?: boolean; background?: boolean } = 
  *    server accepted;
  *  - owns the reachability probe loop (startReachability): while the server is unreachable no
  *    timer fires a request, the probe recovers and its success flips `online` back;
- *  - pending/failed kept live in useSyncStatus from the outbox stores.
+ *  - pending/failed kept live in useSyncStatus from the outbox stores;
+ *  - access blocked (§20.4, #159): no timer fires a push or pull while useSyncStatus.blocked is
+ *    set (the access probe in sync/access-blocked owns recovery and pushes first on a 200); the
+ *    Dexie meta row is mirrored across tabs (watchAccessBlocked).
  * Overlap is impossible: every trigger goes through the single-flight, Web-Locked pushOnce() and
  * pullOnce(). Returns a stop function. Idempotent: a second start replaces the first.
  */
@@ -46,7 +50,7 @@ export function startSyncScheduler(
   const intervalMs = opts.intervalMs ?? PULL_INTERVAL_MS;
   const pushIntervalMs = opts.pushIntervalMs ?? PUSH_INTERVAL_MS;
 
-  const ready = () => !!useDeviceStore.getState().deviceToken && isOnline();
+  const ready = () => !!useDeviceStore.getState().deviceToken && !isAccessBlocked() && isOnline();
   const trigger = (force = false) => {
     if (ready()) void syncNow({ force, background: true });
   };
@@ -56,6 +60,9 @@ export function startSyncScheduler(
   void hydrateSyncStatus().catch(() => undefined);
   void hydratePushStatus().catch(() => undefined);
   const unwatch = watchSyncCounts();
+  // Boot after a reload while blocked: the gate shows offline, and no request goes out first.
+  void restoreAccessBlocked();
+  const unwatchBlocked = watchAccessBlocked();
 
   let prevToken = useDeviceStore.getState().deviceToken;
   if (prevToken) trigger();
@@ -88,6 +95,7 @@ export function startSyncScheduler(
     unsubscribe();
     unOnline();
     unwatch();
+    unwatchBlocked();
     setAutoPush(false);
     stopReachability();
     if (stopCurrent === stop) stopCurrent = null;

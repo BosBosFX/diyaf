@@ -1,6 +1,41 @@
 # Back office: setting up the restaurant
 
-This chapter is for the owner and admins. It covers the business settings, the menu, tables, staff, devices and recording expenses.
+This chapter is for the owner and admins. It covers the first sign-in, the business settings, the menu, tables, staff, devices and recording expenses.
+
+## First sign-in with a temporary password
+
+This section is for the owner when a new restaurant account is opened, or after the Diyaf team resets their password.
+
+The Diyaf team creates your restaurant's account, then sends you (by phone or WhatsApp) your email and a **temporary password** made of three groups of letters and digits, such as `k7mp-x3qa-9rtw`. The Diyaf team sees it only once, when it is issued, and doesn't keep it.
+
+Why temporary? Because it travelled by phone or message, someone else may have seen it. So at the first sign-in Diyaf asks you to replace it with a password nobody knows but you.
+
+1. Open the **Admin sign in** page.
+2. Enter your **Email**, and in **Password** type the temporary password exactly as you received it, with the dashes.
+3. Tap **Sign in**.
+4. The **Change your password** page opens, saying "You signed in with a temporary password. Choose a new password to continue." Enter the temporary password again in **Temporary password**.
+5. Enter your own password in **New password** (at least 8 characters, and different from the temporary one), then again in **Confirm the new password**.
+6. Tap **Change password**.
+
+What you will see: you move on to the back office. From now on you sign in with your new password. If you had signed in on another device or browser, you will need to sign in there again.
+
+- No other back office page, and not **Set up this device** either, opens before you change the password. Any page you open brings you back to **Change your password**.
+- If you want to leave without changing it now, tap **Sign out** under the form. You will be asked again at your next sign-in.
+- The temporary password is valid for **72 hours**. If it expires before you change it, signing in shows "Your temporary password has expired. Ask for a new one."; ask the Diyaf team for a new one.
+
+<!-- SCREENSHOT: /change-password, owner first sign-in, en -->
+
+### First steps for a new account
+
+A new account comes with: the business details you gave the Diyaf team (name, VAT number and CR), the first branch with the code `B01`, the chart of accounts, and one kitchen station called "Kitchen". There is no menu, no tables, no staff, no devices and no opening balances. Set the restaurant up in this order:
+
+1. **Settings**: check the name, VAT number and CR, and add the logo and the receipt footer.
+2. **Branches**: check the first branch's address and phone, as they print on the receipt.
+3. **Stations**, then **Modifiers**, then **Menu**.
+4. **Tables**.
+5. **Staff**: add the cashiers, kitchen staff and managers with their PINs.
+6. **Opening balances**: the cash in the safe and the bank balance on your first day, before the first sale. See [chapter 7](07-accounting.md).
+7. Register the tablets (see [chapter 1](01-introduction.md)), then open the first shift.
 
 ## Signing in and finding your way
 
@@ -19,6 +54,7 @@ Sign in with email and password (see [chapter 1](01-introduction.md)). The side 
 | Settings | Business and receipt details |
 | Reports | Sales, VAT and accounting reports |
 | Expenses | Recording purchases and bills |
+| Opening balances | What each branch owns on its first day: cash, bank and others (see [chapter 7](07-accounting.md)) |
 
 A manager who signs in with a password sees only **Dashboard**, **Reports** and **Expenses**.
 
@@ -113,6 +149,8 @@ A PIN is 4 to 6 digits. To change it enter a **New PIN**, or tap **Remove PIN**.
 
 Safety rules: you can't change your own role or deactivate yourself, and the last active owner can't be deactivated.
 
+**Forgotten passwords**: Diyaf has no "Forgot password" link. If an admin or a manager forgets their password, the owner enters a new one for them in **Staff**. If the owner forgets theirs, they contact the Diyaf team, who send a new temporary password; the owner changes it at the first sign-in, as in "First sign-in with a temporary password" above.
+
 > A PIN change reaches a device that is offline only once its connection returns.
 
 <!-- SCREENSHOT: /admin/staff, new staff dialog with role cashier, en -->
@@ -155,7 +193,10 @@ Example: a food supplier's invoice of 3,450.00 SAR including VAT, paid in cash. 
 
 ## Tips
 
+- Change the temporary password on the day you receive it, and don't keep it in the WhatsApp chat afterwards.
+- Choose a password you don't use on any other site.
 - Fill in the **VAT number** and **Commercial registration (CR)** before the first sale.
+- Enter each branch's **Opening balances** before its first sale.
 - Always enter prices including VAT.
 - Link every item to a station, otherwise it shows on every kitchen display under **General**.
 - Use **Active** instead of deleting for temporary items and staff who have left.
@@ -164,6 +205,12 @@ Example: a food supplier's invoice of 3,450.00 SAR including VAT, paid in cash. 
 
 ## If something goes wrong
 
+- **Incorrect credentials when signing in with the temporary password**: type it exactly as you received it, in lower-case letters with the dashes, and with no space at the start or end.
+- **"Your temporary password has expired. Ask for a new one."**: 72 hours have passed. Ask the Diyaf team for a new one.
+- **"The current password is not correct"** on the change password page: type the temporary password again exactly as you received it.
+- **"The two passwords do not match"**: type the same new password in both fields.
+- **"The new password must be different from the current one"**: don't keep the temporary password as your own. Choose another one of at least 8 characters.
+- **"This account is suspended. Contact Diyaf support."** or **"Your branch is deactivated. Ask the account owner to reactivate it."** when signing in: see [chapter 10](10-faq-troubleshooting.md).
 - **Cannot delete: still used by...**: the category has items, or the station is linked to items or devices. Move them first.
 - **Someone changed this record. Reload and try again.**: someone else edited the same record. Tap **Reload** and make your change again.
 - **The image is larger than 2 MB**: use a smaller image.

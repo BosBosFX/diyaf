@@ -14,6 +14,7 @@ import {
   setDeviceRevokedHandler,
   shouldRedirectToRevoked,
 } from './sync/revoked';
+import { restoreAccessBlocked } from './sync/access-blocked';
 import { startPullScheduler } from './sync/scheduler';
 import { initMoneyDisplay } from './lib/money-display';
 import { initInstallPrompt } from './lib/install-prompt';
@@ -40,10 +41,15 @@ void bootstrapSession().then(async () => {
   }
 });
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>
-  </StrictMode>,
-);
+// M14 (#159): restore a persisted access block first, so a blocked POS never flashes the till.
+void restoreAccessBlocked()
+  .catch(() => undefined)
+  .then(() =>
+    createRoot(document.getElementById('root')!).render(
+      <StrictMode>
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>
+      </StrictMode>,
+    ),
+  );

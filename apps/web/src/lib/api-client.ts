@@ -1,3 +1,4 @@
+import { ACCESS_BLOCKED_CODES, type AccessBlockedCode } from '@diyaf/shared';
 import { useAuthStore } from '../stores/auth-store';
 import { useDeviceStore } from '../stores/device-store';
 import type {
@@ -53,6 +54,46 @@ async function parseError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, res.status >= 500 ? 'INTERNAL' : 'UNKNOWN', res.statusText);
 }
 
+/** M14 (#158-#160): 403 TENANT_SUSPENDED | BRANCH_INACTIVE means "valid credential, access blocked". */
+export function isAccessBlockedCode(code: unknown): code is AccessBlockedCode {
+  return (ACCESS_BLOCKED_CODES as readonly unknown[]).includes(code);
+}
+
+/** Public route slug of a blocked code: `/blocked/:reason`. */
+export const BLOCKED_SLUG: Record<AccessBlockedCode, string> = {
+  TENANT_SUSPENDED: 'tenant-suspended',
+  BRANCH_INACTIVE: 'branch-inactive',
+};
+
+type AccessBlockedHandler = (code: AccessBlockedCode) => void;
+/** Set by app/guards.tsx: end the password session and go to /blocked/:reason. */
+let passwordBlockedHandler: AccessBlockedHandler = () => useAuthStore.getState().clear();
+export function setPasswordAccessBlockedHandler(fn: AccessBlockedHandler): void {
+  passwordBlockedHandler = fn;
+}
+
+/**
+ * A blocked 403 on an authenticated request (§20.4).
+ * - Password session: clear it (the query cache follows, #113) and show /blocked/:reason.
+ * - PIN session or device token: the device keeps its binding and data; the sync layer shows the
+ *   gate (`markAccessBlocked`). Never clears the session or the binding.
+ * Dynamic import: sync/ imports this module (ApiError), so a static edge would be a cycle.
+ */
+function onAccessBlocked(code: AccessBlockedCode, auth: AuthKind): void {
+  const me = useAuthStore.getState().user;
+  if (auth === 'user' && me?.amr === 'pwd') {
+    passwordBlockedHandler(code);
+    return;
+  }
+  if (auth === 'device' || (auth === 'user' && me?.amr === 'pin')) {
+    void import('../sync/access-blocked')
+      .then((m) => m.markAccessBlocked(code))
+      .catch(() => {
+        /* the sync layer is not available: nothing to pause */
+      });
+  }
+}
+
 let refreshing: Promise<TokenResponse | null> | null = null;
 
 const CHANNEL = 'diyaf-auth';
@@ -91,7 +132,14 @@ async function doRefresh(): Promise<TokenResponse | null> {
       method: 'POST',
       credentials: 'same-origin',
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      // A suspended tenant / inactive branch refuses the refresh with 403 (the cookie is cleared).
+      if (res.status === 403 && useAuthStore.getState().user?.amr === 'pwd') {
+        const err = await parseError(res);
+        if (isAccessBlockedCode(err.code)) passwordBlockedHandler(err.code);
+      }
+      return null;
+    }
     const tok = (await res.json()) as TokenResponse;
     useAuthStore.getState().setSession(tok.accessToken, tok.user);
     channel?.postMessage({ accessToken: tok.accessToken, user: tok.user });
@@ -155,6 +203,9 @@ export async function request<T>(path: string, opts: Opts = {}): Promise<T> {
       if (await refreshSession()) return request<T>(path, { ...opts, retried: true });
       useAuthStore.getState().clear();
     }
+    if (err.status === 403 && isAccessBlockedCode(err.code) && auth !== 'none') {
+      onAccessBlocked(err.code, auth);
+    }
     throw err;
   }
   return (await res.json()) as T;
@@ -163,6 +214,8 @@ export async function request<T>(path: string, opts: Opts = {}): Promise<T> {
 export const api = {
   login: (email: string, password: string) =>
     request<TokenResponse>('/auth/login', { method: 'POST', body: { email, password } }),
+  changePassword: (body: { currentPassword: string; newPassword: string }) =>
+    request<TokenResponse>('/auth/change-password', { method: 'POST', body, auth: 'user' }),
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
   me: () => request<Me>('/auth/me', { auth: 'user' }),
   registerDevice: (body: { name: string; type: DeviceType; branchId?: string }) =>

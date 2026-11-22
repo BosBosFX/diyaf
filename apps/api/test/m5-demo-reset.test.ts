@@ -137,6 +137,30 @@ describe('demoReset', () => {
     expect((await one<{ n: number }>(sql`select count(*)::int as n from tenants`)).n).toBe(2);
   });
 
+  it('M14 (#164): DEPLOY_ENV=production refuses, even confirmed; nothing is wiped', async () => {
+    const prod = { ...env, DEPLOY_ENV: 'production' as const };
+    expect(await refusal(demoReset(prod, { confirmed: true }))).toBe('production_environment');
+    expect((await one<{ n: number }>(sql`select count(*)::int as n from tenants`)).n).toBe(2);
+  });
+
+  it('M14 (#164): DEPLOY_ENV=demo skips the foreign-tenant check and re-creates the platform admin', async () => {
+    const demo = {
+      ...env,
+      DEPLOY_ENV: 'demo' as const,
+      PLATFORM_ADMIN_EMAIL: 'root@platform.test',
+      PLATFORM_ADMIN_PASSWORD: 'Platform-Pass-123',
+    };
+    const res = await demoReset(demo, { confirmed: true });
+    expect(res.created.some((c) => c.startsWith('tenant'))).toBe(true);
+    expect((await one<{ n: number }>(sql`select count(*)::int as n from tenants`)).n).toBe(1);
+    const admins = (await db.execute(sql`select email from platform_admins`)).rows as {
+      email: string;
+    }[];
+    expect(admins.map((a) => a.email)).toEqual(['root@platform.test']);
+    const dev = await db.execute(sql`select count(*)::int as n from devices where code = 'P01'`);
+    expect((dev.rows[0] as { n: number }).n).toBe(0); // the first real tablet is still P01
+  }, 240_000);
+
   it('works on an empty database (no tables yet)', async () => {
     await db.execute(sql`drop schema drizzle cascade`);
     await db.execute(sql`drop schema public cascade`);

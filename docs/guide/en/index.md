@@ -33,4 +33,4 @@ Read chapters 1, 2 and 4: the manager approves large discounts, refunds, cash ou
 Read chapter 11 first to see what you run in your branch and what stays with the owner, then chapter 5 for tables, staff, devices and expenses, then chapters 6 and 7 for your branch's reports and books.
 
 ### Owner
-Read chapter 1, then chapter 5 to set up the restaurant, then chapters 6, 7 and 8 to understand the numbers, VAT and e-invoicing. If your restaurant has more than one branch, read chapter 11.
+Read chapter 1, then chapter 5 for the first sign-in and setting up the restaurant, then chapters 6, 7 and 8 to understand the numbers, VAT and e-invoicing. Enter each branch's opening balances before its first sale (chapter 7). If your restaurant has more than one branch, read chapter 11.

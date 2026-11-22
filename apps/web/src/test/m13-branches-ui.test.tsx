@@ -205,14 +205,14 @@ describe('menu: read-only for a branch-bound admin, availability toggles per bra
 });
 
 describe('branches page', () => {
-  it('lists branches with code, CR and status; deactivate shows the 409 reasons', async () => {
+  it('lists branches with code, CR and status; deactivate shows the open-shifts 409 (#160)', async () => {
     signIn();
     const calls = mockApi([
       (c) =>
         c.method === 'PATCH' && c.path === `/branches/${B2}`
           ? apiError(409, 'CONFLICT', {
               reason: 'has_dependants',
-              dependants: { devices: 2, shifts: 1 },
+              dependants: { shifts: 1 },
             })
           : undefined,
       branches(TWO),
@@ -231,11 +231,7 @@ describe('branches page', () => {
       isActive: false,
     });
     expect(
-      await within(dialog).findByText(
-        T('adminErrors.branchHasDependants', {
-          list: `${T('adminErrors.dependants.devices', { n: 2 })}، ${T('adminErrors.dependants.shifts', { n: 1 })}`,
-        }),
-      ),
+      await within(dialog).findByText(T('branches.deactivateShiftsBlocked', { count: 1 })),
     ).toBeInTheDocument();
   });
 

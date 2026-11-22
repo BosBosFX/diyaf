@@ -128,7 +128,7 @@ describe('role access', () => {
     signIn('owner');
     mockApi([]);
     renderAt('/admin/reports');
-    expect(within(screen.getByRole('navigation')).getAllByRole('link')).toHaveLength(12);
+    expect(within(screen.getByRole('navigation')).getAllByRole('link')).toHaveLength(13);
   });
 
   it('manager list hides the three accounting reports', () => {

@@ -9,7 +9,9 @@ import {
 import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { nextChangeSeq } from '../../db/change-seq';
 import type { Db, DbOrTx } from '../../db/client';
-import { branches, devices, shifts } from '../../db/schema';
+import { branches, refreshTokens, shifts, users } from '../../db/schema';
+import { invalidateAccessCache } from '../../lib/access';
+import { publishDomainEvent } from '../../services/events';
 import { defined, findLive, patchVersioned } from '../../lib/crud';
 import { assertTenantWide } from '../../lib/scope';
 import type { UserAuth } from '../../plugins/auth';
@@ -108,17 +110,6 @@ async function assertCanDeactivate(tx: DbOrTx, tenantId: string, branchId: strin
     throw new AppError('CONFLICT', 'The tenant must keep at least one active branch', {
       reason: 'last_branch',
     });
-  const [devs] = await tx
-    .select({ n: sql<number>`count(*)`.mapWith(Number) })
-    .from(devices)
-    .where(
-      and(
-        eq(devices.tenantId, tenantId),
-        eq(devices.branchId, branchId),
-        isNull(devices.deletedAt),
-        isNull(devices.revokedAt),
-      ),
-    );
   const [sh] = await tx
     .select({ n: sql<number>`count(*)`.mapWith(Number) })
     .from(shifts)
@@ -131,7 +122,6 @@ async function assertCanDeactivate(tx: DbOrTx, tenantId: string, branchId: strin
       ),
     );
   const dependants: Record<string, number> = {};
-  if ((devs?.n ?? 0) > 0) dependants.devices = devs?.n ?? 0;
   if ((sh?.n ?? 0) > 0) dependants.shifts = sh?.n ?? 0;
   if (Object.keys(dependants).length > 0)
     throw new AppError('CONFLICT', 'Branch has dependants', {
@@ -148,7 +138,8 @@ export async function updateBranch(
 ): Promise<BranchAdminDto> {
   // A branch-bound actor may not (de)activate branches, whatever the target.
   if (body.isActive !== undefined) assertTenantWide(auth);
-  return db.transaction(async (tx) => {
+  let activeChanged = false;
+  const result = await db.transaction(async (tx) => {
     const changeSeq = await nextChangeSeq(tx, auth.tenantId);
     const current = await findLive(tx, branches, auth.tenantId, id, scopeOf(auth));
     if (!current) throw new AppError('NOT_FOUND', 'Branch not found');
@@ -168,6 +159,27 @@ export async function updateBranch(
       scope: scopeOf(auth),
       label: 'Branch',
     });
+    if (body.isActive !== undefined && body.isActive !== current.isActive) {
+      activeChanged = true;
+      // #160: users bound to a deactivated branch lose their sessions; devices are never revoked.
+      if (body.isActive === false)
+        await tx
+          .update(refreshTokens)
+          .set({ revokedAt: new Date() })
+          .where(
+            and(
+              eq(refreshTokens.tenantId, auth.tenantId),
+              isNull(refreshTokens.revokedAt),
+              sql`${refreshTokens.userId} in (select id from ${users} where tenant_id = ${auth.tenantId} and branch_id = ${id})`,
+            ),
+          );
+    }
     return toBranchAdminDto(row);
   });
+  if (activeChanged) {
+    invalidateAccessCache(auth.tenantId);
+    if (body.isActive === false)
+      publishDomainEvent({ type: 'access.blocked', tenantId: auth.tenantId, branchId: id });
+  }
+  return result;
 }

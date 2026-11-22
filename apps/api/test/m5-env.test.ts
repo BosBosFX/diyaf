@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { assertSeedPasswordsSafe, findRepoRoot, parseEnv } from '../src/env';
 
 const base = { JWT_SECRET: 'x'.repeat(40) };
+const platform = { PLATFORM_JWT_SECRET: 'p'.repeat(40), DEPLOY_ENV: 'production' };
 const repoRoot = path.resolve(import.meta.dirname, '../../..');
 
 describe('M5 env (§14.3)', () => {
@@ -17,7 +18,7 @@ describe('M5 env (§14.3)', () => {
   });
 
   it('UPLOAD_DIR must be absolute in production', () => {
-    const prod = { ...base, NODE_ENV: 'production', COOKIE_SECURE: 'true' };
+    const prod = { ...base, ...platform, NODE_ENV: 'production', COOKIE_SECURE: 'true' };
     expect(() => parseEnv({ ...prod, UPLOAD_DIR: 'uploads' })).toThrow(
       /UPLOAD_DIR must be absolute in production/,
     );
@@ -42,6 +43,7 @@ describe('M5 env (§14.3)', () => {
     const prod = (extra: Record<string, string>) =>
       parseEnv({
         ...base,
+        ...platform,
         NODE_ENV: 'production',
         COOKIE_SECURE: 'true',
         UPLOAD_DIR: '/data/uploads',

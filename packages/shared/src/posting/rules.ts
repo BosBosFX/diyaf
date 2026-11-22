@@ -134,10 +134,11 @@ export type ReversalPostingInput = {
 };
 
 /**
- * Accounts an opening-balance line may reference by key (M4.5, decision #112). Deliberately not
- * cash_on_hand (POS drawers net to zero per closed shift, #99), not opening_equity (the rule adds
- * that line itself), and no P&L account. Post-MVP an opening-balance screen widens
- * OpeningBalanceLine.account to `| { id }` (server-validated asset/liability); additive.
+ * Accounts an opening-balance line may reference by KEY (M4.5, decision #112; the demo seed).
+ * Deliberately not cash_on_hand (POS drawers net to zero per closed shift, #99), not
+ * opening_equity (the rule adds that line itself), and no P&L account. M14 (#162) widens
+ * OpeningBalanceLine.account to `| { id }`: the server validates id accounts with shared
+ * isOpeningBalanceAccount (posting/opening-balance.ts) before posting; the rule cannot see types.
  */
 export const OPENING_BALANCE_ACCOUNT_KEYS = [
   'petty_cash',
@@ -145,9 +146,12 @@ export const OPENING_BALANCE_ACCOUNT_KEYS = [
 ] as const satisfies readonly PostingAccountKey[];
 export type OpeningBalanceAccountKey = (typeof OPENING_BALANCE_ACCOUNT_KEYS)[number];
 
-/** One opening balance: exactly one side > 0 (an overdrawn bank is a credit); both 0 → dropped. */
+/**
+ * One opening balance: exactly one side > 0 (an overdrawn bank is a credit); both 0 → dropped.
+ * M14 (#162): `{ id }` = any account the server validated with isOpeningBalanceAccount.
+ */
 export type OpeningBalanceLine = {
-  account: { key: OpeningBalanceAccountKey };
+  account: { key: OpeningBalanceAccountKey } | { id: string };
   debit: Halalas;
   credit: Halalas;
 };
@@ -155,8 +159,8 @@ export type OpeningBalanceLine = {
 /**
  * Opening balances of one branch (no source table: the caller passes the input itself).
  * `id` becomes journal_entries.source_id. The demo seed uses the BRANCH id (one seeded opening
- * entry per branch, idempotent through UNIQUE(tenant_id, source_type, source_id)); a post-MVP
- * opening-balance document would use its own UUIDv7 id.
+ * entry per branch, idempotent through UNIQUE(tenant_id, source_type, source_id)); the M14
+ * opening-balances screen uses a new UUIDv7 document id per save (#161).
  */
 export type OpeningBalancePostingInput = {
   id: string;
@@ -251,6 +255,11 @@ export class PostingError extends Error {
  *   d = Σ debit − Σ credit:  d > 0 → Cr opening_equity d;  d < 0 → Dr opening_equity |d|  (last line)
  *   Checks: id/branchId non-empty; entryDate a real date; every amount a safe non-negative integer;
  *   a line with BOTH sides > 0, or a key not in OPENING_BALANCE_ACCOUNT_KEYS → INCONSISTENT_INPUT.
+ *   M14 (#162): a line may be `{ id }` (non-empty string; type checks are the
+ *   server's); the same account twice in the input (same key, or same id) → INCONSISTENT_INPUT
+ *   (never merged); an `{ id }` line is never merged with a `{ key }` line (ids and keys are
+ *   different refs by construction; the server rejects an id whose system_key is opening_equity or
+ *   cash_on_hand before calling the rule).
  *   No lines / all zero → null. (Requires 'opening_equity' in POSTING_ACCOUNT_KEYS.)
  */
 export function buildJournalEntry(event: PostingEventInput): JournalEntryDraft | null {
@@ -655,6 +664,30 @@ function postReversal(o: ReversalPostingInput): JournalEntryDraft | null {
   );
 }
 
+/**
+ * The account of one opening line: exactly one of `key` (in OPENING_BALANCE_ACCOUNT_KEYS) or `id`
+ * (non-empty string; the server has already checked it with isOpeningBalanceAccount).
+ */
+function openingLineRef(l: unknown, label: string, allowed: readonly string[]): AccountRef {
+  const acc = (l as { account?: unknown } | null)?.account;
+  if (typeof acc !== 'object' || acc === null) inconsistent(`${label}.account is missing`);
+  const hasKey = 'key' in acc;
+  const hasId = 'id' in acc;
+  if (hasKey === hasId) inconsistent(`${label}.account must have exactly one of key or id`);
+  if (hasId) {
+    const id = (acc as { id: unknown }).id;
+    if (typeof id !== 'string' || id.trim().length === 0) {
+      inconsistent(`${label}.account id must be a non-empty string`);
+    }
+    return { id };
+  }
+  const k = (acc as { key: unknown }).key;
+  if (typeof k !== 'string' || !allowed.includes(k)) {
+    inconsistent(`${label} account key '${String(k)}' is not an opening-balance account`);
+  }
+  return key(k as OpeningBalanceAccountKey);
+}
+
 function postOpeningBalance(ob: OpeningBalancePostingInput): JournalEntryDraft | null {
   const what = `opening_balance ${String(ob.id)}`;
   nonEmpty(ob.id, `${what}: id`);
@@ -665,19 +698,18 @@ function postOpeningBalance(ob: OpeningBalancePostingInput): JournalEntryDraft |
   let debit = 0;
   let credit = 0;
   const legs: Leg[] = [];
+  const seen = new Set<string>();
   ob.lines.forEach((l, i) => {
-    const k = (l as { account?: { key?: unknown } } | null)?.account?.key;
-    if (typeof k !== 'string' || !allowed.includes(k)) {
-      inconsistent(
-        `${what}: lines[${i}] account key '${String(k)}' is not an opening-balance account`,
-      );
-    }
+    const ref = openingLineRef(l, `${what}: lines[${i}]`, allowed);
+    // Each account at most once (#162): never merged, so the stored lines mirror the form rows.
+    const refKey = accountKeyOf(ref);
+    if (seen.has(refKey)) inconsistent(`${what}: lines[${i}] repeats account ${refKey}`);
+    seen.add(refKey);
     const d = amount(l.debit, `${what}: lines[${i}].debit`);
     const c = amount(l.credit, `${what}: lines[${i}].credit`);
     if (d > 0 && c > 0) inconsistent(`${what}: lines[${i}] has both debit and credit set`);
     debit = safeSum([debit, d], `${what}: Σ debit`);
     credit = safeSum([credit, c], `${what}: Σ credit`);
-    const ref = key(k as OpeningBalanceAccountKey);
     // Both 0 → the zero leg is dropped by finish().
     legs.push(d > 0 ? dr(ref, d) : cr(ref, c));
   });

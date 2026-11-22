@@ -5,3 +5,4 @@ export * from './availability';
 export * from './sales';
 export * from './accounting';
 export * from './sync';
+export * from './platform';

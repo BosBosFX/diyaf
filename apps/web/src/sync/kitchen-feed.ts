@@ -5,6 +5,7 @@ import { kitchenRepo } from '../db/repos/kitchen';
 import type { ApiError } from '../lib/api-client';
 import { connectSse, type SseConnection, type SseMessage, type SseState } from '../lib/sse';
 import { useDeviceStore } from '../stores/device-store';
+import { accessBlockedCode, markAccessBlocked } from './access-blocked';
 import { handleDeviceRevoked, isDeviceAuthLost } from './revoked';
 
 /*
@@ -17,7 +18,9 @@ import { handleDeviceRevoked, isDeviceAuthLost } from './revoked';
  *    passed to subscribeKitchenReady listeners (the screen shows the toast "P01-7 ready");
  *  - offline (OS offline or server unreachable, §14.11) → the stream stops (lib/sse 'offline');
  *    back online it reconnects and the snapshot resyncs; 'unauthorized' with a 401
- *    DEVICE_REVOKED/UNAUTHENTICATED from the server (isDeviceAuthLost, #118) → handleDeviceRevoked().
+ *    DEVICE_REVOKED/UNAUTHENTICATED from the server (isDeviceAuthLost, #118) → handleDeviceRevoked();
+ *    'unauthorized' with a 403 TENANT_SUSPENDED/BRANCH_INACTIVE (§20.4) → markAccessBlocked() (the
+ *    binding is kept; lib/sse reconnects when the block clears).
  * Payloads are parsed with kitchenSnapshotEventSchema / kitchenStatusEventSchema; invalid ones
  * are ignored. Other event names are ignored.
  * M6 X2 (#130): `servedAt` (absent ≡ null) is copied like readyAt by both events. There is no
@@ -111,12 +114,16 @@ function handleMessage(msg: SseMessage): void {
 
 function onState(state: SseState, info: { attempt: number; error?: ApiError }): void {
   useKitchenFeedStatus.setState({ connection: state });
+  if (state !== 'unauthorized') return;
+  // 403 TENANT_SUSPENDED / BRANCH_INACTIVE (§20.4): blocked, never revoked; lib/sse resumes the
+  // stream when the block clears.
+  const blocked = accessBlockedCode(info.error);
+  if (blocked) {
+    markAccessBlocked(blocked);
+    return;
+  }
   // A missing token is reported as a local 401 too: only a bound device can lose its auth.
-  if (
-    state === 'unauthorized' &&
-    isDeviceAuthLost(info.error) &&
-    useDeviceStore.getState().deviceToken
-  ) {
+  if (isDeviceAuthLost(info.error) && useDeviceStore.getState().deviceToken) {
     void handleDeviceRevoked();
   }
 }

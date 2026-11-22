@@ -32,6 +32,169 @@
     "approve": "Approve",
     "listSeparator": ", "
   },
+  "platform": {
+    "title": "Platform console",
+    "demoRibbon": "Demo environment: data here is disposable",
+    "offline": "This screen needs a connection. Check your network and try again.",
+    "nav": {
+      "tenants": "Tenants",
+      "audit": "Audit log",
+      "account": "Account"
+    },
+    "status": {
+      "all": "All",
+      "active": "Active",
+      "suspended": "Suspended"
+    },
+    "login": {
+      "title": "Platform sign-in",
+      "subtitle": "Diyaf operators only",
+      "invalid": "Wrong email or password, or the account is temporarily locked.",
+      "locked": "Too many failed attempts. The account is locked for 15 minutes; try again later."
+    },
+    "validation": {
+      "required": "This field is required",
+      "invalid": "Invalid value",
+      "email": "Enter a valid email",
+      "slug": "3-40 lowercase letters, digits or dashes (not a reserved word)",
+      "slugTaken": "This slug is already used",
+      "vatNumber": "VAT number: 15 digits, starts and ends with 3",
+      "crNumber": "CR number: 10 digits",
+      "owner.email": "Enter a valid email",
+      "emailTaken": "This email already owns another account",
+      "timezone": "Enter a valid time zone, e.g. Asia/Riyadh"
+    },
+    "tenants": {
+      "title": "Tenants",
+      "new": "New tenant",
+      "search": "Search by name, slug, VAT, CR or owner email",
+      "statusFilter": "Filter by status",
+      "empty": "No tenants yet",
+      "emptyBody": "Create the first tenant to get started.",
+      "noMatch": "No tenants match",
+      "branches_one": "{{count}} branch",
+      "branches_zero": "No branches",
+      "branches_two": "{{count}} branches",
+      "branches_few": "{{count}} branches",
+      "branches_many": "{{count}} branches",
+      "branches_other": "{{count}} branches",
+      "more": "Load more"
+    },
+    "new": {
+      "title": "New tenant",
+      "business": "Business",
+      "branch": "First branch",
+      "owner": "Owner",
+      "logoLater": "You can upload the logo right after creating the tenant.",
+      "submit": "Create tenant",
+      "createdTitle": "Tenant created",
+      "open": "Open tenant"
+    },
+    "fields": {
+      "nameAr": "Name (Arabic)",
+      "nameEn": "Name (English)",
+      "slug": "Slug",
+      "slugHint": "Lower-case, cannot be changed later",
+      "timezone": "Time zone",
+      "vat": "VAT number",
+      "vatHint": "15 digits",
+      "cr": "Commercial registration (optional)",
+      "footerAr": "Receipt footer (Arabic)",
+      "footerEn": "Receipt footer (English)",
+      "city": "City",
+      "phone": "Phone"
+    },
+    "temp": {
+      "title": "Temporary password",
+      "warning": "Shown only once. Copy it now and hand it to the owner; they must change it at first sign-in. It will not be shown again.",
+      "forOwner": "Owner:",
+      "copy": "Copy",
+      "copied": "Copied",
+      "expires": "Expires {{at}}",
+      "done": "I have copied it"
+    },
+    "logo": {
+      "title": "Logo",
+      "alt": "Tenant logo",
+      "none": "No logo",
+      "upload": "Upload logo",
+      "replace": "Replace logo",
+      "uploading": "Uploading…"
+    },
+    "detail": {
+      "info": "Business details",
+      "saved": "Saved",
+      "statusCard": "Status",
+      "suspend": "Suspend tenant",
+      "reactivate": "Reactivate tenant",
+      "owners": "Owners",
+      "audit": "Recent activity",
+      "allAudit": "All activity"
+    },
+    "suspend": {
+      "title": "Suspend tenant",
+      "body": "Staff of this tenant will be signed out and blocked until you reactivate it.",
+      "reason": "Reason (internal note)",
+      "reasonRequired": "A reason is required (at least 3 characters)",
+      "typeName": "Type the tenant name ({{name}}) to confirm",
+      "nameMismatch": "The name does not match",
+      "confirm": "Suspend"
+    },
+    "owner": {
+      "reset": "Reset password",
+      "resetTitle": "Reset owner password",
+      "resetBody": "A new temporary password will be issued for {{email}} and their sessions will end.",
+      "inactive": "Inactive",
+      "mustChange": "Temporary password"
+    },
+    "usage": {
+      "title": "Usage",
+      "branches": "Branches (active/total)",
+      "devices": "Devices",
+      "users": "Active users",
+      "invoices": "Invoices (30 days)",
+      "lastDeviceSeenAt": "Last device seen",
+      "lastPushAt": "Last sync",
+      "lastOwnerLoginAt": "Last owner sign-in"
+    },
+    "audit": {
+      "title": "Audit log",
+      "empty": "No entries",
+      "tenantId": "Tenant ID",
+      "action": "Action",
+      "from": "From",
+      "to": "To",
+      "actions": {
+        "admin.bootstrap": "Admin bootstrap",
+        "admin.cli_password_reset": "Admin password reset (CLI)",
+        "admin.login": "Sign-in",
+        "admin.login_failed": "Failed sign-in",
+        "admin.logout": "Sign-out",
+        "admin.password_change": "Password change",
+        "tenant.list": "Tenants viewed",
+        "tenant.view": "Tenant viewed",
+        "tenant.usage_view": "Usage viewed",
+        "tenant.create": "Tenant created",
+        "tenant.update": "Tenant updated",
+        "tenant.logo_upload": "Logo uploaded",
+        "tenant.suspend": "Tenant suspended",
+        "tenant.reactivate": "Tenant reactivated",
+        "tenant.owner_password_reset": "Owner password reset",
+        "audit.list": "Audit viewed"
+      }
+    },
+    "account": {
+      "title": "Account",
+      "changePassword": "Change password",
+      "current": "Current password",
+      "new": "New password",
+      "confirm": "Confirm new password",
+      "rule": "12 to 72 characters",
+      "same": "The new password must differ from the current one",
+      "mismatch": "Passwords do not match",
+      "done": "Password changed"
+    }
+  },
   "roles": {
     "owner": "Owner",
     "admin": "Admin",
@@ -63,7 +226,8 @@
     "reports": "Reports",
     "expenses": "Expenses",
     "help": "Help",
-    "branches": "Branches"
+    "branches": "Branches",
+    "openingBalances": "Opening balances"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -315,7 +479,10 @@
     "errors": {
       "emailRequired": "Enter your email",
       "emailInvalid": "Enter a valid email address",
-      "passwordRequired": "Enter your password"
+      "passwordRequired": "Enter your password",
+      "tenantSuspended": "This account is suspended. Contact Diyaf support.",
+      "branchInactive": "Your branch is deactivated. Ask the account owner to reactivate it.",
+      "tempPasswordExpired": "Your temporary password has expired. Ask for a new one."
     }
   },
   "deviceGate": {
@@ -547,8 +714,7 @@
       "area_other_branch": "That area belongs to another branch",
       "branch_inactive": "This branch is inactive"
     },
-    "lastBranch": "You cannot deactivate the last active branch",
-    "branchHasDependants": "The branch cannot be deactivated until this is cleared: {{list}}. Revoke its devices and close open shifts, then try again."
+    "lastBranch": "You cannot deactivate the last active branch"
   },
   "settings": {
     "title": "Business settings",
@@ -1241,12 +1407,107 @@
     "reactivate": "Reactivate branch",
     "deactivateTitle": "Deactivate branch",
     "deactivateBody": "\"{{name}}\" will be hidden from the branch switcher and cannot get new devices or staff. Its reports and records stay as they are.",
+    "deactivateBlocked": "Its staff will not be able to sign in and its tablets will stop selling until you reactivate the branch. Nothing is deleted.",
+    "deactivateDevices": "{{count}} tablets belong to this branch and will be blocked.",
+    "deactivateDevicePending": "{{name}}: {{count}} operations not yet uploaded",
+    "deactivateDeviceUnknown": "{{name}}: no recent report, it may hold sales that were not uploaded",
+    "deactivateSalesSafe": "Unsynced sales stay on the tablet and upload after you reactivate the branch.",
+    "deactivateShiftsBlocked": "Close the {{count}} open shifts of this branch first, then deactivate it.",
+    "openingBalances": "Opening balances",
     "created": "Branch added",
     "updated": "Branch saved",
     "deactivated": "Branch deactivated",
     "reactivated": "Branch reactivated",
     "emptyTitle": "No branches",
     "emptyBody": "Add your first branch"
+  },
+  "blocked": {
+    "tenantSuspended": {
+      "title": "This account is suspended",
+      "body": "Access to this restaurant account has been suspended. Please contact Diyaf support to restore it."
+    },
+    "branchInactive": {
+      "title": "This branch is deactivated",
+      "body": "This branch is no longer active. Ask the account owner to reactivate it."
+    },
+    "dataSafe": "Nothing was deleted. Your data is safe and returns as soon as access is restored.",
+    "waiting": "{{count}} sales are waiting to upload. They are safe on this device and upload when access is restored.",
+    "checkAgain": "Check again",
+    "checking": "Checking…",
+    "stillBlocked": "Still blocked, or no connection. Try again in a moment.",
+    "signInAgain": "Sign in again"
+  },
+  "changePassword": {
+    "title": "Change your password",
+    "subtitle": "Choose a new password for your account",
+    "forcedSubtitle": "You must set your own password before you continue",
+    "forcedNotice": "You signed in with a temporary password. Choose a new password to continue.",
+    "temporary": "Temporary password",
+    "current": "Current password",
+    "new": "New password",
+    "hint": "At least 8 characters",
+    "confirm": "Confirm the new password",
+    "submit": "Change password",
+    "signOut": "Sign out",
+    "required": "Change your temporary password first",
+    "errors": {
+      "currentRequired": "Enter your current password",
+      "currentWrong": "The current password is not correct",
+      "same": "The new password must be different from the current one",
+      "mismatch": "The two passwords do not match"
+    }
+  },
+  "openingBalances": {
+    "title": "Opening balances",
+    "subtitle": "Enter what the branch owns and owes on its opening date",
+    "subtitleBranch": "{{branch}}: what the branch owns and owes on its opening date",
+    "chooseHint": "Opening balances are per branch. Pick the branch you want to set up.",
+    "date": "Opening date",
+    "dateFixed": "The date is fixed after the first sale",
+    "memo": "Note (optional)",
+    "reason": "Reason for the correction",
+    "accounts": "Accounts",
+    "account": "Account",
+    "chooseAccount": "Choose an account",
+    "amount": "Amount",
+    "side": "Side",
+    "debit": "Debit",
+    "credit": "Credit",
+    "addRow": "Add an account",
+    "preview": "What will be posted",
+    "totalDebit": "Total debit",
+    "totalCredit": "Total credit",
+    "capital": "Capital",
+    "capitalNote": "Capital is calculated for you so the entry balances. You never enter it.",
+    "entryTotal": "Entry total",
+    "clearNotice": "All amounts are zero: saving will remove the current opening balances.",
+    "correctionNotice": "This branch has already sold. Saving is a correction: it reverses the current entry and posts a new one. Profit and the VAT return do not change, and both entries stay in the journal.",
+    "inactiveNote": "This branch is inactive, so its opening balances can only be viewed.",
+    "current": "Current opening balances",
+    "lockedBadge": "Branch has sales",
+    "noneTitle": "No opening balances",
+    "noneBody": "Nothing has been entered for this branch yet.",
+    "noneLockedBody": "No opening balances were entered before this branch started selling. You can add them as a correction.",
+    "correct": "Correct opening balances",
+    "history": "Earlier entries (reversed)",
+    "save": "Save opening balances",
+    "saveChanges": "Save changes",
+    "saveCorrection": "Save the correction",
+    "saved": "Opening balances saved",
+    "errors": {
+      "stale": "These opening balances were changed by someone else. The latest version is shown, review it and try again.",
+      "reasonRequired": "Write the reason for the correction (at least 3 characters)",
+      "accountRequired": "Choose an account for every amount",
+      "dateRequired": "Choose the opening date"
+    },
+    "issue": {
+      "future_date": "The date cannot be after {{date}}",
+      "opening_date_after_activity": "The opening date must be on or before the branch's first activity",
+      "opening_date_locked": "The opening date cannot change after the first sale",
+      "reason_required": "Write the reason for the correction",
+      "not_opening_balance_account": "This account cannot carry an opening balance",
+      "duplicate_account": "Each account can appear only once"
+    }
   },
   "branchScope": {
     "all": "All branches",

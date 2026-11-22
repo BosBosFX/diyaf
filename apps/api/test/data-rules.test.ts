@@ -250,8 +250,14 @@ describe('schema guard: tenancy columns', () => {
   const publicTables = sql`select c.oid, c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind in ('r', 'p')`;
 
-  it('every public business table has tenant_id uuid NOT NULL (only tenants is exempt)', async () => {
-    const GLOBAL_TABLES = new Set(['tenants']);
+  it('every public business table has tenant_id uuid NOT NULL (only tenants and the platform realm are exempt)', async () => {
+    // M14: the platform realm tables (§20.1) are deliberately not tenant-scoped.
+    const GLOBAL_TABLES = new Set([
+      'tenants',
+      'platform_admins',
+      'platform_refresh_tokens',
+      'platform_audit_log',
+    ]);
     const tables = await ctx.db.execute(publicTables);
     const names = (tables.rows as { relname: string }[]).map((r) => r.relname);
     expect(names.length).toBeGreaterThan(15);

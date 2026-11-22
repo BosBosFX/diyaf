@@ -954,14 +954,13 @@ describe('opening_balance (decision #112)', () => {
     ).toEqual(['Dr petty_cash 70000', 'Cr bank 70000']);
   });
 
-  it('drops zero lines and merges repeated key + side', () => {
+  it('drops zero lines', () => {
     expect(
       legs(
         postOb({
           lines: [
             { account: { key: 'bank' }, debit: 0, credit: 0 },
-            { account: { key: 'petty_cash' }, debit: 400, credit: 0 },
-            { account: { key: 'petty_cash' }, debit: 600, credit: 0 },
+            { account: { key: 'petty_cash' }, debit: 1000, credit: 0 },
           ],
         }),
       ),
@@ -971,14 +970,13 @@ describe('opening_balance (decision #112)', () => {
   it('the ledger equation holds: Σ assets = opening equity', () => {
     const r = rng(1122026);
     for (let i = 0; i < 200; i++) {
-      const lines = [0, 1, 2].map(() => {
+      // Each account at most once (#162): a random subset, in random order.
+      const keys =
+        r(2) === 0 ? (['petty_cash', 'bank'] as const) : (['bank', 'petty_cash'] as const);
+      const lines = keys.slice(0, 1 + r(2)).map((k) => {
         const a = r(10_000_000);
         const side = r(10) < 7;
-        return {
-          account: { key: r(2) === 0 ? ('petty_cash' as const) : ('bank' as const) },
-          debit: side ? a : 0,
-          credit: side ? 0 : a,
-        };
+        return { account: { key: k }, debit: side ? a : 0, credit: side ? 0 : a };
       });
       const d = buildOb({ lines });
       const net = lines.reduce((s, l) => s + l.debit - l.credit, 0);
@@ -1037,14 +1035,71 @@ describe('opening_balance (decision #112)', () => {
       { lines: [{ account: { key: 'sales_revenue' as 'bank' }, debit: 0, credit: 100 }] },
     ],
     [
-      'an account by id',
+      'the same key twice (never merged, #162)',
       {
         lines: [
-          { account: { id: uid(8101) } as unknown as { key: 'bank' }, debit: 100, credit: 0 },
+          { account: { key: 'petty_cash' }, debit: 400, credit: 0 },
+          { account: { key: 'petty_cash' }, debit: 600, credit: 0 },
         ],
       },
     ],
-    ['an empty id', { id: '' }],
+    [
+      'the same key twice on opposite sides',
+      {
+        lines: [
+          { account: { key: 'bank' }, debit: 400, credit: 0 },
+          { account: { key: 'bank' }, debit: 0, credit: 100 },
+        ],
+      },
+    ],
+    [
+      'the same key twice, one of them zero',
+      {
+        lines: [
+          { account: { key: 'bank' }, debit: 400, credit: 0 },
+          { account: { key: 'bank' }, debit: 0, credit: 0 },
+        ],
+      },
+    ],
+    [
+      'the same id twice',
+      {
+        lines: [
+          { account: { id: uid(8201) }, debit: 400, credit: 0 },
+          { account: { id: uid(8202) }, debit: 0, credit: 50 },
+          { account: { id: uid(8201) }, debit: 600, credit: 0 },
+        ],
+      },
+    ],
+    ['an empty id', { lines: [{ account: { id: '' }, debit: 100, credit: 0 }] }],
+    ['a blank id', { lines: [{ account: { id: '   ' }, debit: 100, credit: 0 }] }],
+    [
+      'a non-string id',
+      { lines: [{ account: { id: 42 } as unknown as { id: string }, debit: 100, credit: 0 }] },
+    ],
+    [
+      'both key and id on one account',
+      {
+        lines: [
+          {
+            account: { key: 'bank', id: uid(8201) } as unknown as { id: string },
+            debit: 100,
+            credit: 0,
+          },
+        ],
+      },
+    ],
+    [
+      'neither key nor id',
+      { lines: [{ account: {} as unknown as { id: string }, debit: 100, credit: 0 }] },
+    ],
+    [
+      'no account',
+      {
+        lines: [{ account: null as unknown as { id: string }, debit: 100, credit: 0 }],
+      },
+    ],
+    ['an empty entry id', { id: '' }],
     ['an empty branchId', { branchId: '' }],
     ['an impossible date', { entryDate: '2026-02-30' }],
     ['a non-ISO date', { entryDate: '01/11/2026' }],
@@ -1079,6 +1134,144 @@ describe('opening_balance (decision #112)', () => {
     expect(led.petty_cash).toBe(1_000_000 - 387_000);
     expect(led.bank).toBe(5_000_000 - 2_190_000);
     expect(led.opening_equity).toBe(-6_000_000);
+  });
+});
+
+describe('opening_balance: { id } lines (M14, decision #162)', () => {
+  const CASH_BOX = uid(8301); // petty_cash resolved by the server
+  const BANK = uid(8302);
+  const SUPPLIER = uid(8303); // a liability added by the owner (no systemKey)
+  const LOAN = uid(8304);
+  const CAPITAL = uid(8305); // an equity account other than opening_equity
+  const ob = (lines: OpeningBalancePostingInput['lines']): OpeningBalancePostingInput => ({
+    id: uid(7801), // the screen's document id (UUIDv7 per save, #161)
+    branchId: BRANCH,
+    entryDate: '2026-11-01',
+    memo: 'Opening position',
+    lines,
+  });
+  const postIds = (lines: OpeningBalancePostingInput['lines']) =>
+    post({ sourceType: 'opening_balance', openingBalance: ob(lines) });
+
+  it('posts id lines in input order with the equity line last (net debit → Cr equity)', () => {
+    expect(
+      postIds([
+        { account: { id: CASH_BOX }, debit: 500_000, credit: 0 },
+        { account: { id: BANK }, debit: 2_000_000, credit: 0 },
+        { account: { id: SUPPLIER }, debit: 0, credit: 300_000 },
+      ]),
+    ).toEqual({
+      sourceType: 'opening_balance',
+      sourceId: uid(7801),
+      branchId: BRANCH,
+      entryDate: '2026-11-01',
+      memo: 'Opening position',
+      reversesEntryId: null,
+      total: 2_500_000,
+      lines: [
+        { lineNo: 1, account: { id: CASH_BOX }, debit: 500_000, credit: 0, memo: null },
+        { lineNo: 2, account: { id: BANK }, debit: 2_000_000, credit: 0, memo: null },
+        { lineNo: 3, account: { id: SUPPLIER }, debit: 0, credit: 300_000, memo: null },
+        { lineNo: 4, account: { key: 'opening_equity' }, debit: 0, credit: 2_200_000, memo: null },
+      ],
+    });
+  });
+
+  it('net credit (liabilities exceed assets, overdrawn bank): Dr opening_equity', () => {
+    const d = postIds([
+      { account: { id: CASH_BOX }, debit: 100_000, credit: 0 },
+      { account: { id: BANK }, debit: 0, credit: 250_000 }, // overdrawn
+      { account: { id: LOAN }, debit: 0, credit: 1_000_000 },
+    ]);
+    expect(legs(d)).toEqual([
+      `Dr id:${CASH_BOX} 100000`,
+      `Cr id:${BANK} 250000`,
+      `Cr id:${LOAN} 1000000`,
+      'Dr opening_equity 1150000',
+    ]);
+    expect(d.total).toBe(1_250_000);
+  });
+
+  it('an equity line (capital) by id is an ordinary credit; balanced input → no equity line', () => {
+    expect(
+      legs(
+        postIds([
+          { account: { id: BANK }, debit: 1_000_000, credit: 0 },
+          { account: { id: CAPITAL }, debit: 0, credit: 1_000_000 },
+        ]),
+      ),
+    ).toEqual([`Dr id:${BANK} 1000000`, `Cr id:${CAPITAL} 1000000`]);
+  });
+
+  it('{ key } and { id } lines may be mixed (refs are never merged)', () => {
+    expect(
+      legs(
+        postIds([
+          { account: { key: 'petty_cash' }, debit: 1_000, credit: 0 },
+          { account: { id: BANK }, debit: 2_000, credit: 0 },
+        ]),
+      ),
+    ).toEqual(['Dr petty_cash 1000', `Dr id:${BANK} 2000`, 'Cr opening_equity 3000']);
+  });
+
+  it('all-zero id lines → null ("clear")', () => {
+    expect(
+      buildJournalEntry({
+        sourceType: 'opening_balance',
+        openingBalance: ob([
+          { account: { id: CASH_BOX }, debit: 0, credit: 0 },
+          { account: { id: SUPPLIER }, debit: 0, credit: 0 },
+        ]),
+      }),
+    ).toBeNull();
+  });
+
+  it('the reversal of an opening entry balances and nets every account to zero', () => {
+    const ids: Record<string, string> = { opening_equity: uid(8399) };
+    const r = rng(1622026);
+    const pool = [CASH_BOX, BANK, SUPPLIER, LOAN, CAPITAL];
+    for (let n = 0; n < 100; n++) {
+      const lines = pool
+        .filter(() => r(3) > 0)
+        .map((id) => {
+          const a = 1 + r(5_000_000);
+          return r(2) === 0
+            ? { account: { id }, debit: a, credit: 0 }
+            : { account: { id }, debit: 0, credit: a };
+        });
+      if (lines.length === 0) continue;
+      const original = postIds(lines);
+      const rev: ReversalPostingInput = {
+        id: uid(7901),
+        sourceType: 'opening_balance',
+        sourceId: original.sourceId,
+        branchId: original.branchId,
+        entryDate: original.entryDate,
+        memo: original.memo,
+        lines: original.lines.map((l) => ({
+          accountId: 'id' in l.account ? l.account.id : (ids[l.account.key] as string),
+          debit: l.debit,
+          credit: l.credit,
+          memo: l.memo,
+        })),
+      };
+      const reversal = post({ sourceType: 'reversal', original: rev });
+      expect(reversal).toMatchObject({
+        sourceType: 'reversal',
+        sourceId: original.sourceId,
+        entryDate: '2026-11-01',
+        reversesEntryId: uid(7901),
+        total: original.total,
+      });
+      const asIds = (d: JournalEntryDraft): JournalEntryDraft => ({
+        ...d,
+        lines: d.lines.map((l) => ({
+          ...l,
+          account: 'key' in l.account ? { id: ids[l.account.key] as string } : l.account,
+        })),
+      });
+      expect(ledger(asIds(original), reversal)).toEqual({});
+    }
   });
 });
 

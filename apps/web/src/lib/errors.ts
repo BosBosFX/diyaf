@@ -48,8 +48,9 @@ export function serverFieldErrors(t: TFunction, err: unknown): Record<string, st
 }
 
 /**
- * Branch deactivation refused (#149): 409 has_dependants { devices, shifts } reads as "close the
- * open shifts / revoke the devices first"; every other error uses `errorMessage`.
+ * Branch deactivation refused (#149, #160): only open shifts block it now (closing one needs the
+ * device, which the deactivation would block). Devices are warned about, never refused; every
+ * other error uses `errorMessage`.
  */
 export function branchErrorMessage(t: TFunction, err: unknown): string {
   if (
@@ -58,13 +59,8 @@ export function branchErrorMessage(t: TFunction, err: unknown): string {
     reasonOf(err.details) === 'has_dependants'
   ) {
     const deps = (err.details as { dependants?: Record<string, number> }).dependants ?? {};
-    const parts = Object.entries(deps)
-      .filter(([, n]) => n > 0)
-      .map(([k, n]) => t(`adminErrors.dependants.${k}`, { n, defaultValue: k }));
-    if (parts.length > 0) {
-      const list = parts.join(t('common.listSeparator'));
-      return t('adminErrors.branchHasDependants', { list });
-    }
+    const shifts = deps.shifts ?? 0;
+    if (shifts > 0) return t('branches.deactivateShiftsBlocked', { count: shifts });
   }
   return errorMessage(t, err);
 }
@@ -93,7 +89,7 @@ export function errorMessage(t: TFunction, err: unknown): string {
         const list = Object.entries(deps)
           .filter(([, n]) => n > 0)
           .map(([k, n]) => t(`adminErrors.dependants.${k}`, { n: n, defaultValue: k }))
-          .join('، ');
+          .join(t('common.listSeparator'));
         return list
           ? t('adminErrors.hasDependants', { list })
           : t('adminErrors.hasDependantsGeneric');
@@ -108,6 +104,7 @@ export function errorMessage(t: TFunction, err: unknown): string {
       if (reason === 'last_owner') return t('adminErrors.lastOwner');
       if (reason === 'last_branch') return t('adminErrors.lastBranch');
       if (reason === 'id_exists') return t('adminErrors.idExists');
+      if (reason === 'stale_opening_balance') return t('openingBalances.errors.stale');
       return t('errors.CONFLICT');
     }
     case 'INVALID_CREDENTIALS':
@@ -115,9 +112,16 @@ export function errorMessage(t: TFunction, err: unknown): string {
       if (d && typeof d === 'object' && (d as { context?: unknown }).context === 'approval') {
         return t('pos.approval.incorrectPin');
       }
+      // M14 (#165): the console's temporary password lapsed (only after the password matched).
+      if (reasonOf(d) === 'temp_password_expired') return t('login.errors.tempPasswordExpired');
       return t('errors.INVALID_CREDENTIALS');
+    case 'TENANT_SUSPENDED':
+      return t('login.errors.tenantSuspended');
+    case 'BRANCH_INACTIVE':
+      return t('login.errors.branchInactive');
     case 'FORBIDDEN': {
       const reason = reasonOf(d);
+      if (reason === 'password_change_required') return t('changePassword.required');
       const text = reason ? t(`adminErrors.forbidden.${reason}`, { defaultValue: '' }) : '';
       return text || t('errors.FORBIDDEN');
     }

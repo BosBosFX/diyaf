@@ -36,7 +36,11 @@ export function AdminLogin() {
   const [error, setError] = useState<unknown>(null);
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
 
-  const landing = user ? (deviceSetupNext(next, user) ?? landingFor(user, hasDevice)) : null;
+  const landing = user
+    ? user.mustChangePassword
+      ? '/change-password'
+      : (deviceSetupNext(next, user) ?? landingFor(user, hasDevice))
+    : null;
   if (landing && landing !== '/login') return <Navigate to={landing} replace />;
 
   const submit = async (e: FormEvent) => {
@@ -61,7 +65,9 @@ export function AdminLogin() {
     try {
       const tok = await api.login(email.trim(), password);
       applyToken(tok);
-      const dest = deviceSetupNext(next, tok.user) ?? landingFor(tok.user, hasDevice);
+      const dest = tok.user.mustChangePassword
+        ? '/change-password'
+        : (deviceSetupNext(next, tok.user) ?? landingFor(tok.user, hasDevice));
       if (dest !== '/login') void navigate(dest, { replace: true });
     } catch (err) {
       setError(err);

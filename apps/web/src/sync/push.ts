@@ -1,8 +1,14 @@
 import { liveQuery } from 'dexie';
-import { PUSH_MAX_OPS, pushResponseSchema, type OpResult } from '@diyaf/shared';
+import {
+  PUSH_MAX_OPS,
+  pushResponseSchema,
+  type AccessBlockedCode,
+  type OpResult,
+} from '@diyaf/shared';
 import { db, getMeta, setMeta, type OutboxFailedRow, type OutboxRow } from '../db/dexie';
 import { ApiError } from '../lib/api-client';
 import { useDeviceStore } from '../stores/device-store';
+import { accessBlockedCode, isAccessBlocked, markAccessBlocked } from './access-blocked';
 import { deviceRequest } from './http';
 import { toWireOp } from './outbox';
 import { pullOnce } from './pull';
@@ -28,6 +34,10 @@ import { toApiError, useSyncStatus } from './status';
  *  - Reachability (§14.11): each request has a SYNC_TIMEOUTS.pushMs timeout; a timed-out push may
  *    still have been applied, which is safe because ops are idempotent by opId (the retry answers
  *    `duplicate`). Background rounds skip while the server is unreachable (the probe recovers).
+ *  - Access blocked (§20.4, #159): while useSyncStatus.blocked is set no push is sent (skipped
+ *    'blocked'); a 403 TENANT_SUSPENDED/BRANCH_INACTIVE answer calls markAccessBlocked() and
+ *    returns 'blocked' WITHOUT counting an attempt, parking or growing the backoff. The queue
+ *    waits on the device and drains when the probe sees the access restored.
  */
 
 export const PUSH_LOCK = 'diyaf-push';
@@ -51,8 +61,10 @@ export type PushResult =
       /** Left in the outbox after a not_processed answer (a retry is scheduled). */
       deferred: number;
     }
-  | { status: 'skipped'; reason: 'no-device' | 'offline' | 'backoff' | 'busy' }
+  | { status: 'skipped'; reason: 'no-device' | 'offline' | 'backoff' | 'busy' | 'blocked' }
   | { status: 'revoked' }
+  /** The server answered 403 with an access-blocked code; the outbox is untouched. */
+  | { status: 'blocked'; code: AccessBlockedCode }
   | { status: 'error'; error: ApiError };
 
 // ───────────────────────────── backoff ─────────────────────────────
@@ -152,6 +164,7 @@ export function pushOnce(opts: PushOptions = {}): Promise<PushResult> {
     again = true;
     return inflight;
   }
+  if (isAccessBlocked()) return Promise.resolve({ status: 'skipped', reason: 'blocked' });
   if (!opts.force && Date.now() < retryAt) {
     return Promise.resolve({ status: 'skipped', reason: 'backoff' });
   }
@@ -186,6 +199,8 @@ function isRequestRefused(e: ApiError): boolean {
 async function runPush(opts: PushOptions): Promise<PushResult> {
   const { deviceToken: token, info: device } = useDeviceStore.getState();
   if (!token || !device) return { status: 'skipped', reason: 'no-device' };
+  // Blocked while this push waited for the lock (another tab's request got the 403).
+  if (isAccessBlocked()) return { status: 'skipped', reason: 'blocked' };
   if (!isOnline() && (opts.background || useSyncStatus.getState().offlineReason === 'device')) {
     return { status: 'skipped', reason: 'offline' };
   }
@@ -209,6 +224,13 @@ async function runPush(opts: PushOptions): Promise<PushResult> {
       });
     } catch (e) {
       const err = toApiError(e);
+      const blocked = accessBlockedCode(err);
+      if (blocked) {
+        // Not a failure of these ops: no attempt, no park, no backoff (#159).
+        markAccessBlocked(blocked);
+        await refreshSyncCounts();
+        return { status: 'blocked', code: blocked };
+      }
       if (isDeviceAuthLost(err)) {
         await handleDeviceRevoked();
         useSyncStatus.setState({ pushError: err });

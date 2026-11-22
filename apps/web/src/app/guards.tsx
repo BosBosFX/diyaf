@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { BLOCKED_SLUG, setPasswordAccessBlockedHandler } from '../lib/api-client';
 import { landingFor } from '../lib/session';
 import { useAuthStore } from '../stores/auth-store';
 import { useDeviceStore } from '../stores/device-store';
@@ -70,6 +71,19 @@ export function setSignOutTarget(to: string | null): void {
   signOutTarget = to;
 }
 
+/**
+ * M14 (#158-#160): a 403 TENANT_SUSPENDED | BRANCH_INACTIVE in a password session ends it and shows
+ * the public /blocked/:reason (no session needed). The sign-out redirect target is set first, the
+ * same way the device gate's block screen does, so the guard's own /login redirect does not win.
+ */
+setPasswordAccessBlockedHandler((code) => {
+  setSignOutTarget(`/blocked/${BLOCKED_SLUG[code]}`);
+  useAuthStore.getState().clear();
+});
+
+/** Where a password session whose temporary password is still active must go (#165). */
+export const CHANGE_PASSWORD_PATH = '/change-password';
+
 function SignedOutRedirect({ hasDevice, amr }: { hasDevice: boolean; amr?: 'pwd' | 'pin' }) {
   const location = useLocation();
   const to = signOutTarget;
@@ -95,6 +109,7 @@ function SignedOutRedirect({ hasDevice, amr }: { hasDevice: boolean; amr?: 'pwd'
 
 /** Requires a session; `pwd` restricts to password sessions, `roles` to given roles. */
 export function RequireSession({ amr, roles }: { amr?: 'pwd' | 'pin'; roles?: Role[] }) {
+  const location = useLocation();
   const booted = useBooted();
   const user = useAuthStore((s) => s.user);
   const hasDevice = useDeviceStore((s) => s.deviceToken !== null);
@@ -102,6 +117,10 @@ export function RequireSession({ amr, roles }: { amr?: 'pwd' | 'pin'; roles?: Ro
   if (!user) return <SignedOutRedirect hasDevice={hasDevice} amr={amr} />;
   if ((amr && user.amr !== amr) || (roles && !roles.includes(user.role))) {
     return <Navigate to={landingFor(user, hasDevice)} replace />;
+  }
+  // #165: a console-issued temporary password must be changed before anything else.
+  if (user.amr === 'pwd' && user.mustChangePassword && location.pathname !== CHANGE_PASSWORD_PATH) {
+    return <Navigate to={CHANGE_PASSWORD_PATH} replace />;
   }
   return (
     <>

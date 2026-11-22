@@ -15,7 +15,13 @@ export interface TestCtx {
 }
 
 /** Builds the app against the test DB. Rate limits are lifted unless overridden. */
-export async function createTestApp(rateLimit = { login: 1000, pin: 1000 }): Promise<TestCtx> {
+export async function createTestApp(
+  rateLimit: { login?: number; pin?: number; platformLogin?: number } = {
+    login: 1000,
+    pin: 1000,
+    platformLogin: 1000,
+  },
+): Promise<TestCtx> {
   const env = parseEnv();
   const { db, pool } = createDb(env.DATABASE_URL);
   const app = await buildApp({ env, db, logger: false, rateLimit });

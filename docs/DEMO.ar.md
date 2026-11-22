@@ -48,10 +48,14 @@
 
 يشغّل الحاسوب الصور نفسها التي تشغّلها Railway. لا يمكن للجهاز اللوحي استخدامها (عنوان IP محلي عبر http ليس سياقاً آمناً)، لذلك يستخدم اللوحي Railway دائماً.
 
-1. في `.env` ضع قيماً حقيقية لـ `JWT_SECRET` (بدون "dev-only"، مثلاً `openssl rand -base64 48`) و`SEED_OWNER_PASSWORD` و`SEED_MANAGER_PASSWORD` (غير الافتراضية).
+1. في `.env` ضع قيماً حقيقية لـ `JWT_SECRET` (بدون "dev-only"، مثلاً `openssl rand -base64 48`) و`PLATFORM_JWT_SECRET` (قيمة أخرى من `openssl rand -base64 48` تختلف عن `JWT_SECRET`) و`PLATFORM_ADMIN_EMAIL` / `PLATFORM_ADMIN_PASSWORD` (12 حرفاً فأكثر) و`SEED_OWNER_PASSWORD` و`SEED_MANAGER_PASSWORD` (غير الافتراضية). تعمل الحزمة المحلية بـ `DEPLOY_ENV=demo`. بعد `demo:reset:prod` تكون لوحة المنصة على `http://localhost:8080/platform` (انظر `docs/PLATFORM.md`). على Railway تسمى البيئة الوحيدة `demo`.
 2. `npm run prod:up` ثم `npm run demo:reset:prod`.
 3. افتح `http://localhost:8080` في Chrome. للخطوة 4 استخدم DevTools ثم Network ثم "Offline" (أو `docker compose -f docker-compose.prod.yml stop api`).
 4. `npm run prod:logs` للمراقبة، و`npm run prod:down` للإيقاف.
+
+## خطوة اختيارية: لوحة المنصة
+
+سجّل الدخول في `/platform` ببريد مشرف المنصة وكلمته، ثم أنشئ مستأجراً جديداً (مطعم). تظهر كلمة المرور المؤقتة للمالك **مرة واحدة فقط**، فانسخها قبل مغادرة الصفحة. ملاحظة: إعادة ضبط العرض (`demo:reset`) تحذف المستأجرين الذين أُنشئوا من اللوحة.
 
 ## إعادة الضبط بين العروض
 

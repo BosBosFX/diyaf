@@ -8,6 +8,7 @@ import { useAuthStore } from '../../stores/auth-store';
 import { deviceRequest } from '../../sync/http';
 import { pullOnce } from '../../sync/pull';
 import { SYNC_TIMEOUTS, isOnline } from '../../sync/reachability';
+import { accessBlockedCode, markAccessBlocked } from '../../sync/access-blocked';
 import { handleDeviceRevoked, isDeviceAuthLost } from '../../sync/revoked';
 
 const invalid = () => new ApiError(401, 'INVALID_CREDENTIALS', 'Invalid PIN');
@@ -55,7 +56,8 @@ export async function pinLogin(
 /**
  * Background: exchange the PIN for a server PIN JWT (device token, SYNC_TIMEOUTS.pinLoginMs; the
  * outcome reports reachability). Never throws. A 401 DEVICE_REVOKED/UNAUTHENTICATED (#118) runs
- * the revoke flow.
+ * the revoke flow; a 403 TENANT_SUSPENDED/BRANCH_INACTIVE (§20.4) marks the device blocked (the
+ * local PIN session and the binding are kept, the gate covers the screen).
  */
 export async function upgradeToServerSession(userId: string, pin: string): Promise<void> {
   try {
@@ -70,7 +72,9 @@ export async function upgradeToServerSession(userId: string, pin: string): Promi
     if (cur?.id === userId && cur.amr === 'pin') applyToken(tok);
   } catch (e) {
     if (!(e instanceof ApiError)) return;
-    if (isDeviceAuthLost(e)) await handleDeviceRevoked();
+    const blocked = accessBlockedCode(e);
+    if (blocked) markAccessBlocked(blocked);
+    else if (isDeviceAuthLost(e)) await handleDeviceRevoked();
     // The local hash is stale (PIN changed in the back office): refresh reference data.
     else if (e.code === 'INVALID_CREDENTIALS') void pullOnce().catch(() => undefined);
   }

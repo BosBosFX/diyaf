@@ -5,6 +5,7 @@ export default defineConfig({
     server: 'src/server.ts',
     seed: 'src/cli/seed.ts',
     'demo-reset': 'src/cli/demo-reset.ts',
+    'platform-bootstrap': 'src/cli/platform-bootstrap.ts',
   },
   format: ['esm'],
   target: 'node22',

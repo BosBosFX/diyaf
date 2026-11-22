@@ -141,3 +141,86 @@ Tablets bound to a wiped database recover by themselves: the unknown device toke
 - 502 right after a deploy: wait for the healthcheck to go green.
 - `JWT_SECRET` containing `dev-only`, `COOKIE_SECURE=false` or a relative `UPLOAD_DIR` make the api refuse to boot in production; read the deploy log for the exact message.
 - Never set `TRUST_PROXY=true`. Upgrade path after the demo is in ARCHITECTURE §14.1.
+
+## 8. M14 upgrade of the current environment (rename to `demo`)
+
+Decision 2026-11-22: there is **one** Railway environment for now. The existing one (named `production` from M5.5) becomes `demo` and serves as staging/dev. Its URL (`https://diyaf.up.railway.app`), data, volume and the installed tablet PWA stay. A separate `production` environment comes later (section 9). There is no custom domain, so the platform console lives at `https://diyaf.up.railway.app/platform`.
+
+New api variables (ARCHITECTURE §20.1, §20.7). `PLATFORM_JWT_SECRET` is **required whenever `DEPLOY_ENV` is not `development`** (demo and production): at least 32 chars and different from `JWT_SECRET`. Without it the api refuses to boot and the deploy crash-loops.
+
+| Variable                        | Value (demo)                                                                  |
+| ------------------------------- | ----------------------------------------------------------------------------- |
+| `DEPLOY_ENV`                    | `demo`                                                                        |
+| `PLATFORM_JWT_SECRET`           | `openssl rand -base64 48`, sealed, never equal to `JWT_SECRET`                |
+| `PLATFORM_LOGIN_RATE_LIMIT`     | `10` (shared bucket because `TRUST_PROXY=false`, like `LOGIN_RATE_LIMIT=30`)  |
+| `PLATFORM_ACCESS_TOKEN_TTL`     | optional, default `10m`                                                       |
+| `PLATFORM_HOST`                 | leave unset (no console domain)                                               |
+| `PLATFORM_ADMIN_EMAIL`          | the operator's email                                                          |
+| `PLATFORM_ADMIN_PASSWORD`       | `openssl rand -base64 18` (12+ chars), sealed, kept in the password manager   |
+
+Steps (run only after the milestone is approved):
+
+1. Rename: Dashboard, Project Settings (or Environments menu), the environment, Rename to `demo`. The CLI has no rename command. Then `railway link` again and pick `demo`. Confirm the domain is unchanged.
+2. Generate and set the variables (secrets from a shell variable, never typed in shared history):
+   ```bash
+   PLATFORM_JWT_SECRET=$(openssl rand -base64 48)
+   PLATFORM_ADMIN_PASSWORD=$(openssl rand -base64 18)   # store it in the password manager now
+   railway variables --environment demo --service api --set DEPLOY_ENV=demo \
+     --set PLATFORM_LOGIN_RATE_LIMIT=10 --set PLATFORM_ADMIN_EMAIL=<operator email> \
+     --set "PLATFORM_JWT_SECRET=$PLATFORM_JWT_SECRET" --set "PLATFORM_ADMIN_PASSWORD=$PLATFORM_ADMIN_PASSWORD"
+   ```
+   Seal both secrets in the dashboard. Setting variables triggers a redeploy: set them **before** deploying the new image, or the old image just restarts and ignores them.
+3. Deploy order: `railway up --environment demo --service api --detach`, wait until `GET /api/v1/health` is healthy (migrations run on boot), then `railway up --environment demo --service web --detach`.
+4. Bootstrap the platform admin (`demo:reset` and `db:seed` also run it; a plain deploy does not):
+   ```bash
+   RAILWAY_ENV=demo npm run platform:bootstrap:railway     # prints "platform admin: created" (or "exists")
+   ```
+5. Check:
+   ```bash
+   curl -s https://diyaf.up.railway.app/api/v1/health      # {"status":"ok","db":"ok",...,"deployEnv":"demo"}
+   ```
+   Open `https://diyaf.up.railway.app/platform` and sign in (it shows the demo ribbon). Open `/` and sign in as the owner to confirm tenants are unaffected.
+
+`npm run demo:reset:railway` targets `demo` (override with `RAILWAY_ENV`, but a `production` api refuses the reset anyway). It wipes console-created tenants and recreates the platform admin from the variables.
+
+## 9. Later: create `production` (backlog, before real customers)
+
+Not created yet, to save quota. When it is time (ARCHITECTURE §20.7):
+
+1. `railway environment new production` (or Dashboard). Duplicate the service configuration, **not** the data.
+2. The environment gets its **own** Postgres, its own `api-uploads` volume (`/data/uploads`) and its own domain (generate one on `web`; add a custom domain then, and set `PLATFORM_HOST` only if the console gets a dedicated one).
+3. Variables on `api`: everything in section 3 **except all `SEED_*`** (production never holds the demo tenant, and `db:seed` / `demo:reset` refuse there), plus `DEPLOY_ENV=production`, **new** `JWT_SECRET` and `PLATFORM_JWT_SECRET` (never shared with demo), `PLATFORM_LOGIN_RATE_LIMIT=10`, `PLATFORM_ADMIN_EMAIL` and `PLATFORM_ADMIN_PASSWORD`. Region EU West, replicas 1, `web` as in section 3.
+4. Deploy api, then web, then `RAILWAY_ENV=production npm run platform:bootstrap:railway`. Delete `PLATFORM_ADMIN_PASSWORD` from the variables afterwards (it is only needed for the bootstrap; set it again with `PLATFORM_ADMIN_RESET_PASSWORD=yes` to recover a lost password, then clear both).
+5. Add that URL to the uptime checker (section 10) and set up backups (not covered yet).
+
+## 10. Uptime checker
+
+Chosen: **UptimeRobot** (free plan: 50 monitors, 5 minute interval, email alerts, keyword monitoring, no card). Better Stack is the alternative. The endpoint answers **200 with `"db":"down"`** when Postgres is unreachable, so a plain HTTP check is not enough: use a keyword check.
+
+The user creates it (an account and the alert email are theirs):
+
+1. Sign up at https://uptimerobot.com, confirm the email.
+2. Dashboard, "+ New monitor", type **Keyword**.
+3. URL `https://diyaf.up.railway.app/api/v1/health`. Keyword `"db":"ok"`, alert when the keyword **does not exist**. Interval 5 minutes. Name `Diyaf demo api`.
+4. Alert contacts: tick the user's email (Integrations to add more). Save.
+5. Test once: stop the api (Dashboard, service, Deployments, Remove/stop, or `railway down --service api --environment demo`), wait for the alert email, then redeploy with `railway up --service api --environment demo --detach`.
+6. When `production` exists, add a second monitor with its own URL.
+
+A non-200 response (502 while the api is down) also fails the keyword check, so both failure modes alert.
+
+## 11. Reading logs
+
+```bash
+railway logs --environment demo --service api                         # stream (Ctrl-C to stop)
+railway logs --environment demo --service api --lines 200             # last 200 lines, no streaming
+railway logs --environment demo --service api --since 1h --filter '@level:error'
+railway logs --environment demo --service api --since 2d --until 1d --json
+railway logs --environment demo --service web --http --filter '@httpStatus:>=500'
+railway logs --environment demo --service api --build                 # build logs
+railway logs --environment demo --service api --filter 'platform'    # text search
+```
+
+- `--since` / `--until` take durations (`30m`, `1h`, `2d`) or timestamps. `--json` gives one object per line (pipe to `jq`). The api logs JSON (pino) lines, so `--json` plus `jq 'select(.level>=50)'` also works.
+- Dashboard: service, **Logs** tab (search box takes the same filter syntax), and **Observability** for charts.
+- Retention depends on the plan: **7 days on Hobby** (30 on Pro). Older logs are gone; copy what you need with `--json > file`.
+- Passwords and tokens are never logged by the api; the platform console writes a database audit log (`/platform`, Audit) that is kept as data, not as logs.

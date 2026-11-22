@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { UploadImageType } from '@diyaf/shared';
+import { UPLOAD_FIELD_NAME, type UploadImageType } from '@diyaf/shared';
+import type { FastifyRequest } from 'fastify';
+import { AppError } from '../../plugins/errors';
 
 /** Image type from magic bytes only; the client's mimetype and filename are never trusted. */
 export function sniffImage(buf: Buffer): UploadImageType | null {
@@ -31,4 +33,29 @@ export async function storeUpload(
   const name = `${randomUUID()}.${ext}`;
   await writeFile(path.join(dir, name), buf, { flag: 'wx' });
   return `/uploads/${tenantId}/${name}`;
+}
+
+const bad = (details?: unknown) => new AppError('VALIDATION_FAILED', 'Upload rejected', details);
+
+/** Reads and validates the single multipart image of POST /uploads and the platform logo route. */
+export async function readImageUpload(
+  request: FastifyRequest,
+  maxBytes: number,
+): Promise<{ buf: Buffer; ext: UploadImageType }> {
+  let buf: Buffer;
+  try {
+    const part = await request.file();
+    if (!part || part.fieldname !== UPLOAD_FIELD_NAME) throw bad({ reason: 'missing_file' });
+    buf = await part.toBuffer();
+  } catch (err) {
+    if (err instanceof AppError) throw err;
+    const code = (err as { code?: string }).code;
+    if (code === 'FST_REQ_FILE_TOO_LARGE') throw bad({ reason: 'too_large', maxBytes });
+    if (code === 'FST_INVALID_MULTIPART_CONTENT_TYPE') throw bad({ reason: 'missing_file' });
+    if (code?.startsWith('FST_')) throw bad();
+    throw err;
+  }
+  const ext = sniffImage(buf);
+  if (!ext) throw bad({ reason: 'unsupported_type' });
+  return { buf, ext };
 }

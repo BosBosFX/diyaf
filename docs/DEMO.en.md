@@ -46,10 +46,14 @@ Arabic version: `docs/DEMO.ar.md` (same structure). Deploy details: `docs/RAILWA
 
 The laptop can run the exact images Railway runs. A tablet cannot use it (a LAN IP over http is not a secure context), so tablets always use Railway.
 
-1. In `.env` set real values for `JWT_SECRET` (no "dev-only"; `openssl rand -base64 48`), `SEED_OWNER_PASSWORD` and `SEED_MANAGER_PASSWORD` (not the defaults).
+1. In `.env` set real values for `JWT_SECRET` (no "dev-only"; `openssl rand -base64 48`), `PLATFORM_JWT_SECRET` (another `openssl rand -base64 48`, different from `JWT_SECRET`), `PLATFORM_ADMIN_EMAIL` / `PLATFORM_ADMIN_PASSWORD` (12+ chars), `SEED_OWNER_PASSWORD` and `SEED_MANAGER_PASSWORD` (not the defaults). The local stack runs as `DEPLOY_ENV=demo`. After `demo:reset:prod` the console is at `http://localhost:8080/platform` (see `docs/PLATFORM.md`; optional demo step: create a tenant there). Railway: the single environment is named `demo`.
 2. `npm run prod:up`, then `npm run demo:reset:prod`.
 3. Open `http://localhost:8080` in Chrome. For step 4, use DevTools, Network, "Offline" (or `docker compose -f docker-compose.prod.yml stop api`).
 4. `npm run prod:logs` to watch, `npm run prod:down` to stop (`-v` on `docker compose` wipes its data).
+
+## Optional step: the platform console
+
+Sign in at `/platform` with the platform admin email and password, then create a tenant (a restaurant). The owner's temporary password is shown **once only**, so copy it before leaving the page. Note: demo reset (`demo:reset`) wipes console-created tenants.
 
 ## Reset between demos
 
