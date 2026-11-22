@@ -7,7 +7,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import type { ReactElement } from 'react';
 import i18n from '../i18n';
 import { getBreakpoint } from '../lib/breakpoints';
-import { readSidebarPref, writeSidebarPref } from '../lib/sidebar-pref';
+import { readSidebarPref, useSidebarState, writeSidebarPref } from '../lib/sidebar-pref';
 import { AppShell } from '../components/layout/AppShell';
 import { Sidebar, type NavItem } from '../components/layout/Sidebar';
 import { BottomTabBar } from '../components/layout/BottomTabBar';
@@ -111,10 +111,14 @@ describe('sidebar-pref', () => {
   });
 });
 
+/** AdminLayout owns the sidebar state (lifted for the header brand); tests do the same. */
+function StatefulSidebar({ viewerId }: { viewerId: string | null }) {
+  const { expanded, toggle } = useSidebarState(viewerId);
+  return <Sidebar items={ITEMS} ariaLabel="Main" expanded={expanded} onToggle={toggle} />;
+}
+
 describe('Sidebar', () => {
-  const sidebar = (viewer: string | null = 'u1') => (
-    <Sidebar items={ITEMS} ariaLabel="Main" viewerId={viewer} brand={<b>logo</b>} />
-  );
+  const sidebar = (viewer: string | null = 'u1') => <StatefulSidebar viewerId={viewer} />;
 
   it('desktop: expanded by default with labels; toggle collapses to a rail and persists the tier', () => {
     setBp('desktop');
@@ -187,13 +191,13 @@ describe('Sidebar', () => {
 describe('Sidebar scrolling on short screens', () => {
   it('nav scrolls in both states and the toggle sits outside the scroll list', () => {
     setBp('tablet');
-    render(at(<Sidebar items={ITEMS} ariaLabel="Main" viewerId="u1" />));
+    render(at(<StatefulSidebar viewerId="u1" />));
     const nav = screen.getByRole('navigation', { name: 'Main' });
-    expect(nav).toHaveClass('overflow-y-auto');
+    expect(nav.querySelector('.overflow-y-auto')).not.toBeNull();
     const toggle = screen.getByRole('button', { name: i18n.t('shell.expand') });
     expect(nav).not.toContainElement(toggle);
     fireEvent.click(toggle);
-    expect(nav).toHaveClass('overflow-y-auto');
+    expect(nav.querySelector('.overflow-y-auto')).not.toBeNull();
   });
 });
 
@@ -244,7 +248,7 @@ describe('AppShell', () => {
       at(
         <AppShell
           header={<span>H</span>}
-          sidebar={<Sidebar items={ITEMS} ariaLabel="Main" viewerId="u" />}
+          sidebar={<StatefulSidebar viewerId="u" />}
           bottomNav={<BottomTabBar items={ITEMS} ariaLabel="Tabs" />}
         >
           <p>page</p>
@@ -266,7 +270,7 @@ describe('AppShell', () => {
       at(
         <AppShell
           header="H"
-          sidebar={<Sidebar items={ITEMS} ariaLabel="Main" viewerId="u" />}
+          sidebar={<StatefulSidebar viewerId="u" />}
           bottomNav={<BottomTabBar items={ITEMS} ariaLabel="Tabs" />}
         >
           x

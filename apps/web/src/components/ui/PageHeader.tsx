@@ -1,16 +1,20 @@
 import type { ReactNode } from 'react';
 import { useBreakpoint } from '../../lib/breakpoints';
 import { PrimaryAction } from './Fab';
+import { Icon } from './icons';
 
 export function PageHeader({
   title,
   subtitle,
   actions,
   primaryAction,
+  scopeNote,
 }: {
   title: string;
   subtitle?: string;
   actions?: ReactNode;
+  /** Shown under the subtitle on tenant-wide pages (e.g. settings with 2+ branches). */
+  scopeNote?: string;
   /** The page's create action: header button on tablet/desktop, FAB on phones. */
   primaryAction?: {
     label: string;
@@ -28,6 +32,14 @@ export function PageHeader({
           {title}
         </h1>
         {subtitle && <p className="mt-1 text-ink-soft">{subtitle}</p>}
+        {scopeNote && (
+          <p
+            data-testid="scope-note"
+            className="mt-2 inline-flex min-h-8 items-center gap-1.5 rounded-full bg-sand-soft px-3 text-sm font-medium text-ink"
+          >
+            <Icon name="branches" className="size-4 text-primary" /> {scopeNote}
+          </p>
+        )}
       </div>
       {primaryAction && phone && <PrimaryAction {...primaryAction} />}
       {inHeader && (

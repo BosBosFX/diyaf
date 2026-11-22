@@ -9,6 +9,8 @@ import {
   staffRuleIssues,
   updateUserBodySchema,
 } from '@diyaf/shared';
+import { useForm } from '../../components/form/useForm';
+import { useUnsavedGuard } from '../../components/form/unsaved-guard';
 import { Badge, type BadgeTone } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Dialog } from '../../components/ui/Dialog';
@@ -241,6 +243,18 @@ export function StaffPage() {
   );
 }
 
+interface StaffValues extends Record<string, unknown> {
+  branchId: string;
+  nameAr: string;
+  nameEn: string;
+  role: Role;
+  email: string;
+  password: string;
+  pin: string;
+  removePin: boolean;
+  isActive: boolean;
+}
+
 function StaffForm({ user, onClose }: { user?: StaffAdminDto; onClose: () => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -253,20 +267,26 @@ function StaffForm({ user, onClose }: { user?: StaffAdminDto; onClose: () => voi
   const tenantWide = useIsTenantWide();
   const nameOf = useName();
 
-  const [branchId, setBranchId] = useState(
-    user ? (user.branchId ?? '') : scope.kind === 'all' ? '' : scope.branchId,
-  );
-  const [nameAr, setNameAr] = useState(user?.nameAr ?? '');
-  const [nameEn, setNameEn] = useState(user?.nameEn ?? '');
-  const [role, setRole] = useState<Role>(user?.role ?? 'cashier');
-  const [email, setEmail] = useState(user?.email ?? '');
-  const [password, setPassword] = useState('');
-  const [pin, setPin] = useState('');
-  const [removePin, setRemovePin] = useState(false);
-  const [isActive, setIsActive] = useState(user?.isActive ?? true);
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const [saveError, setSaveError] = useState<unknown>(null);
   const busy = writes.create.isPending || writes.update.isPending;
+  const form = useForm<StaffValues>({
+    initial: {
+      branchId: user ? (user.branchId ?? '') : scope.kind === 'all' ? '' : scope.branchId,
+      nameAr: user?.nameAr ?? '',
+      nameEn: user?.nameEn ?? '',
+      role: user?.role ?? 'cashier',
+      email: user?.email ?? '',
+      password: '',
+      pin: '',
+      removePin: false,
+      isActive: user?.isActive ?? true,
+    },
+    validate: (v) => evaluate(v).errors,
+  });
+  const { formRef } = form;
+  const guard = useUnsavedGuard(form.dirty);
+  const v = form.values;
+  const { role } = v;
 
   const rule = STAFF_CREDENTIAL_RULES[role];
   const showLogin = rule.login !== 'forbidden';
@@ -277,74 +297,87 @@ function StaffForm({ user, onClose }: { user?: StaffAdminDto; onClose: () => voi
 
   // Tenant-wide actors with 2+ branches choose where the user works; an owner is always tenant-wide.
   const showBranchSelect = tenantWide && activeBranches.length >= 2 && role !== 'owner';
-  const effectiveBranch =
-    role === 'owner' ? null : showBranchSelect ? branchId || null : (user?.branchId ?? null);
   const branchOptions = [
     ...activeBranches,
     ...allBranches.filter((b) => !b.isActive && b.id === user?.branchId),
   ];
 
+  /** Builds the request and every validation message from the form values (one source for both). */
+  function evaluate(f: StaffValues) {
+    const r = STAFF_CREDENTIAL_RULES[f.role];
+    const login = r.login !== 'forbidden';
+    const branchSel = tenantWide && activeBranches.length >= 2 && f.role !== 'owner';
+    const effectiveBranch =
+      f.role === 'owner' ? null : branchSel ? f.branchId || null : (user?.branchId ?? null);
+    const emailV = login ? f.email.trim() : '';
+    const passV = login ? f.password : '';
+    const merged = staffRuleIssues({
+      role: f.role,
+      branchId: effectiveBranch,
+      hasEmail: emailV !== '',
+      hasPassword: passV !== '' || (login && emailV !== '' && !!user?.hasPassword),
+      hasPin: f.pin !== '' || (!!user?.hasPin && !f.removePin),
+    });
+    const issues: Record<string, string> = Object.fromEntries(
+      merged.map((i) => [String(i.path[0]), t(`adminErrors.issue.${i.message}`)]),
+    );
+    if (user) {
+      const body: UpdateUserBody = { version: user.version };
+      if (f.nameAr !== user.nameAr) body.nameAr = f.nameAr;
+      if (f.nameEn !== user.nameEn) body.nameEn = f.nameEn;
+      if (!self && f.role !== user.role) body.role = f.role;
+      if (!self && f.isActive !== user.isActive) body.isActive = f.isActive;
+      if (!self && effectiveBranch !== user.branchId && (branchSel || f.role === 'owner'))
+        body.branchId = effectiveBranch;
+      // A role that forbids login is cleared by the server itself; don't send email/password with it.
+      if (login) {
+        if (emailV !== (user.email ?? '')) body.email = emailV === '' ? null : emailV;
+        if (passV !== '') body.password = passV;
+      }
+      if (f.pin !== '') body.pin = f.pin;
+      else if (f.removePin && user.hasPin) body.pin = null;
+      const p = updateUserBodySchema.safeParse(body);
+      return {
+        errors: { ...(p.success ? {} : fieldErrors(t, p.error.issues)), ...issues },
+        update: p.success ? p.data : null,
+        create: null,
+      };
+    }
+    const p = createUserBodySchema.safeParse({
+      nameAr: f.nameAr,
+      nameEn: f.nameEn,
+      role: f.role,
+      email: emailV || undefined,
+      password: passV || undefined,
+      pin: f.pin || undefined,
+      isActive: f.isActive,
+      ...(branchSel ? { branchId: f.branchId || null } : {}),
+    });
+    return {
+      errors: { ...(p.success ? {} : fieldErrors(t, p.error.issues)), ...issues },
+      update: null,
+      create: p.success ? p.data : null,
+    };
+  }
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setSaveError(null);
-    const emailV = showLogin ? email.trim() : '';
-    const passV = showLogin ? password : '';
-    const merged = staffRuleIssues({
-      role,
-      branchId: effectiveBranch,
-      hasEmail: emailV !== '',
-      hasPassword: passV !== '' || (showLogin && emailV !== '' && !!user?.hasPassword),
-      hasPin: pin !== '' || (!!user?.hasPin && !removePin),
-    });
-    const issues = Object.fromEntries(
-      merged.map((i) => [i.path[0], t(`adminErrors.issue.${i.message}`)]),
-    );
+    if (!form.submit()) return;
+    const built = evaluate(v);
     try {
       if (user) {
-        const body: UpdateUserBody = { version: user.version };
-        if (nameAr !== user.nameAr) body.nameAr = nameAr;
-        if (nameEn !== user.nameEn) body.nameEn = nameEn;
-        if (!self && role !== user.role) body.role = role;
-        if (!self && isActive !== user.isActive) body.isActive = isActive;
-        if (!self && effectiveBranch !== user.branchId && (showBranchSelect || role === 'owner'))
-          body.branchId = effectiveBranch;
-        // A role that forbids login is cleared by the server itself; don't send email/password with it.
-        if (showLogin) {
-          if (emailV !== (user.email ?? '')) body.email = emailV === '' ? null : emailV;
-          if (passV !== '') body.password = passV;
-        }
-        if (pin !== '') body.pin = pin;
-        else if (removePin && user.hasPin) body.pin = null;
-        const p = updateUserBodySchema.safeParse(body);
-        if (!p.success || Object.keys(issues).length) {
-          setErrors({ ...(p.success ? {} : fieldErrors(t, p.error.issues)), ...issues });
-          return;
-        }
-        setErrors({});
-        await writes.update.mutateAsync({ id: user.id, body: p.data });
+        if (!built.update) return;
+        await writes.update.mutateAsync({ id: user.id, body: built.update });
       } else {
-        const p = createUserBodySchema.safeParse({
-          nameAr,
-          nameEn,
-          role,
-          email: emailV || undefined,
-          password: passV || undefined,
-          pin: pin || undefined,
-          isActive,
-          ...(showBranchSelect ? { branchId: branchId || null } : {}),
-        });
-        if (!p.success) {
-          setErrors(fieldErrors(t, p.error.issues));
-          return;
-        }
-        setErrors({});
-        await writes.create.mutateAsync(p.data);
+        if (!built.create) return;
+        await writes.create.mutateAsync(built.create);
       }
       toast.success({ key: user ? 'staff.updated' : 'staff.created' });
       onClose();
     } catch (err) {
       setSaveError(err);
-      setErrors(serverFieldErrors(t, err));
+      form.setServerErrors(serverFieldErrors(t, err));
     }
   };
 
@@ -353,13 +386,14 @@ function StaffForm({ user, onClose }: { user?: StaffAdminDto; onClose: () => voi
       open
       variant="sheet"
       onClose={onClose}
+      guard={guard}
       title={t(user ? 'staff.edit' : 'staff.new')}
       footer={
         <>
           <Button variant="outline" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" form="staff-form" disabled={busy}>
+          <Button type="submit" form="staff-form" busy={busy}>
             {busy ? t('common.saving') : t('common.save')}
           </Button>
         </>
@@ -367,6 +401,7 @@ function StaffForm({ user, onClose }: { user?: StaffAdminDto; onClose: () => voi
     >
       <form
         id="staff-form"
+        ref={formRef}
         onSubmit={(e) => void submit(e)}
         noValidate
         className="flex flex-col gap-4"
@@ -380,13 +415,14 @@ function StaffForm({ user, onClose }: { user?: StaffAdminDto; onClose: () => voi
         />
         <NameFields
           idPrefix="u"
-          nameAr={nameAr}
-          nameEn={nameEn}
-          errors={errors}
+          nameAr={v.nameAr}
+          nameEn={v.nameEn}
+          errors={{ nameAr: form.error('nameAr') ?? '', nameEn: form.error('nameEn') ?? '' }}
           autoFocus
+          onBlur={(f) => form.onBlur(f)()}
           onChange={(p) => {
-            if (p.nameAr !== undefined) setNameAr(p.nameAr);
-            if (p.nameEn !== undefined) setNameEn(p.nameEn);
+            if (p.nameAr !== undefined) form.set('nameAr', p.nameAr);
+            if (p.nameEn !== undefined) form.set('nameEn', p.nameEn);
           }}
         />
         <Select
@@ -396,8 +432,8 @@ function StaffForm({ user, onClose }: { user?: StaffAdminDto; onClose: () => voi
           disabled={self}
           hint={self ? t('staff.selfRoleHint') : t(`staff.roleHint.${role}`)}
           onChange={(e) => {
-            setRole(e.target.value as Role);
-            setRemovePin(false);
+            form.set('role', e.target.value as Role);
+            form.set('removePin', false);
           }}
         >
           {roleOptions.map((r) => (
@@ -412,10 +448,11 @@ function StaffForm({ user, onClose }: { user?: StaffAdminDto; onClose: () => voi
             id="u-branch"
             label={t('staff.branch')}
             hint={t('staff.branchHint')}
-            value={branchId}
+            value={v.branchId}
             disabled={self}
-            error={errors.branchId}
-            onChange={(e) => setBranchId(e.target.value)}
+            error={form.error('branchId')}
+            onBlur={form.onBlur('branchId')}
+            onChange={(e) => form.set('branchId', e.target.value)}
           >
             <option value="">{t('branchScope.all')}</option>
             {branchOptions.map((b) => (
@@ -437,9 +474,10 @@ function StaffForm({ user, onClose }: { user?: StaffAdminDto; onClose: () => voi
               type="email"
               dir="ltr"
               autoComplete="off"
-              value={email}
-              error={errors.email}
-              onChange={(e) => setEmail(e.target.value)}
+              value={v.email}
+              error={form.error('email')}
+              onBlur={form.onBlur('email')}
+              onChange={(e) => form.set('email', e.target.value)}
             />
             <Input
               id="u-password"
@@ -448,9 +486,10 @@ function StaffForm({ user, onClose }: { user?: StaffAdminDto; onClose: () => voi
               type="password"
               dir="ltr"
               autoComplete="new-password"
-              value={password}
-              error={errors.password}
-              onChange={(e) => setPassword(e.target.value)}
+              value={v.password}
+              error={form.error('password')}
+              onBlur={form.onBlur('password')}
+              onChange={(e) => form.set('password', e.target.value)}
             />
           </div>
         )}
@@ -465,26 +504,32 @@ function StaffForm({ user, onClose }: { user?: StaffAdminDto; onClose: () => voi
             hint={user?.hasPin ? t('staff.keepBlank') : t('staff.pinHint')}
             dir="ltr"
             inputMode="numeric"
-            maxLength={6}
+            normalize="integer"
+            maxDigits={6}
             autoComplete="off"
-            value={pin}
-            error={errors.pin}
+            value={v.pin}
+            error={form.error('pin')}
+            onBlur={form.onBlur('pin')}
             onChange={(e) => {
-              setPin(e.target.value);
-              setRemovePin(false);
+              form.set('pin', e.target.value);
+              form.set('removePin', false);
             }}
           />
-          {user?.hasPin && rule.pin === 'optional' && pin === '' && (
-            <Switch checked={removePin} onChange={setRemovePin} label={t('staff.removePin')} />
+          {user?.hasPin && rule.pin === 'optional' && v.pin === '' && (
+            <Switch
+              checked={v.removePin}
+              onChange={(r) => form.set('removePin', r)}
+              label={t('staff.removePin')}
+            />
           )}
         </div>
-        {!showBranchSelect && errors.branchId && (
-          <p className="text-sm text-danger">{errors.branchId}</p>
+        {!showBranchSelect && form.error('branchId') && (
+          <p className="text-sm text-danger">{form.error('branchId')}</p>
         )}
 
         <Switch
-          checked={isActive}
-          onChange={setIsActive}
+          checked={v.isActive}
+          onChange={(a) => form.set('isActive', a)}
           disabled={self}
           label={t('common.active')}
         />

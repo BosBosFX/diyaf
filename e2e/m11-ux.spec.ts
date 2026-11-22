@@ -238,11 +238,12 @@ for (const [w, h] of [
 
 // ═══════════════ c) install prompt ═══════════════
 test.describe('install prompt', () => {
-  test('phone back office: banner shows; Install calls prompt(); the menu item is in the More sheet', async () => {
+  test('phone back office: banner shows; Install calls prompt(); the menu item is in the user menu', async () => {
     await phone.setViewportSize({ width: 390, height: 844 });
     await open(phone, '/admin', { env: { coarse: true }, native: true });
     await expect(banner(phone)).toBeVisible();
-    await phone.getByTestId('app-tabbar').getByRole('button').last().click();
+    // M15: the install item moved from the More sheet into the user menu
+    await phone.getByTestId('user-menu-trigger').click();
     await expect(menuItem(phone)).toBeVisible();
     await phone.keyboard.press('Escape');
     await expect(phone.getByRole('dialog')).toHaveCount(0);
@@ -266,6 +267,7 @@ test.describe('install prompt', () => {
     await desk.setViewportSize({ width: 1280, height: 800 });
     await open(desk, '/admin', { env: { coarse: false }, native: true });
     await expect(banner(desk)).toHaveCount(0);
+    await desk.getByTestId('user-menu-trigger').click();
     await expect(menuItem(desk)).toBeVisible();
   });
 
@@ -300,7 +302,7 @@ test.describe('install prompt', () => {
     await phone.setViewportSize({ width: 390, height: 844 });
     await open(phone, '/admin', { env: { coarse: true, standalone: true }, native: true });
     await expect(banner(phone)).toHaveCount(0);
-    await phone.getByTestId('app-tabbar').getByRole('button').last().click();
+    await phone.getByTestId('user-menu-trigger').click();
     await expect(phone.getByRole('dialog')).toBeVisible();
     await expect(menuItem(phone)).toHaveCount(0);
     await phone.keyboard.press('Escape');

@@ -30,7 +30,7 @@ export function KpiTile({
       >
         {children}
       </div>
-      {hint && <div className="mt-auto pt-1 text-sm leading-snug text-ink-soft">{hint}</div>}
+      <div className="mt-auto min-h-6 pt-1 text-sm leading-snug text-ink-soft">{hint}</div>
     </div>
   );
 }

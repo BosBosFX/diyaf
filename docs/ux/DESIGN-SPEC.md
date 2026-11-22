@@ -1,6 +1,6 @@
 # Diyaf design spec (M6)
 
-Applies to POS, KDS and back office. It **codifies what already exists** (`apps/web/src/styles/index.css` `@theme`, `components/ui/*`) and adds only the few variants the audit needs. Finding IDs refer to [`AUDIT.md`](AUDIT.md).
+Applies to POS, KDS and back office. **M15 amendments** (back-office shell, form kit, Business settings) are in [`M15-SPEC.md`](M15-SPEC.md), which wins where the two disagree. It **codifies what already exists** (`apps/web/src/styles/index.css` `@theme`, `components/ui/*`) and adds only the few variants the audit needs. Finding IDs refer to [`AUDIT.md`](AUDIT.md).
 Tone: calm and clear, "وضوح في كل تفصيل". One primary action per view, destructive actions quiet until confirmed, numbers always readable.
 
 ---
@@ -21,7 +21,7 @@ Tone: calm and clear, "وضوح في كل تفصيل". One primary action per vi
 | POS / KDS / auth (tablet, landscape) | 1280 × 800 nominal, **design for 1280 × 720** (Android PWA minus status and navigation bars) | Everything essential fits in 720 px with no page scroll; lists scroll internally. |
 | POS portrait (secondary) | 800 × 1280 | No horizontal scroll; header controls reachable (P2-15). |
 | POS / KDS on a handset (M9, #141) | **device screen** short side < 600 (e.g. 390 × 844, 844 × 390); the window size never decides this | **Blocked**: the device-gate block screen only (ARCHITECTURE §17.3). Any other device with a window < 768 wide (tablet upright, split screen, narrow desktop window): the "needs more width" screen on `/pos/**` and `/kds`. Window height never gates. |
-| Back office (tablet/desktop) | 1440 × 900 (works ≥ 768) | Content container `mx-auto max-w-6xl` inside `page-pad`; forms `max-w-3xl`. |
+| Back office (tablet/desktop) | 1440 × 900 (works ≥ 768) | Content container `mx-auto max-w-6xl` inside `page-pad`; forms `max-w-3xl`, **start-aligned** (no `mx-auto`), via `FormLayout`; the sticky save bar spans the scroll area and its row matches the form column (M15-SPEC A1, A5). |
 | **Back office (phone)** (M9) | **360 × 740 minimum**, also 390 × 844, AR + EN | No horizontal scroll of the document or `#app-content`. See §2.1. |
 | Receipt / X / Z | 80 mm paper, 72 mm printable | See §7. |
 
@@ -74,6 +74,7 @@ Additions (add to `@theme`; nothing else is new):
 | `--color-danger-soft` | `#F7E4E2` (≈ `danger/10` on white, as a solid) | danger alert fill, `danger-outline` pressed state |
 | `--color-live` | `#7FD3B5` | "live/connected" dot on the green header (3.2:1 on primary as a graphic) |
 | `--shadow-bar` | `0 -4px 12px rgb(23 42 42 / 0.06)` | sticky bottom bars |
+| `--color-line-strong` (M15) | `#8C8473` | borders of `input`, `select`, `textarea` only: 3.7:1 on white, 3.4:1 on ivory (WCAG 1.4.11). Cards and dividers keep `line`. |
 | focus ring | `ring-2 ring-primary/40 ring-offset-2 ring-offset-ivory` (`focus-visible:` only) | every focusable control |
 
 Radius (existing): `rounded-xl` 16 px (chips, inner boxes), `rounded-2xl` 20 px (buttons, inputs, keys), `rounded-3xl` 28 px (cards, dialogs, tiles), `rounded-full` (pills, badges, avatars).
@@ -99,14 +100,14 @@ Arabic rules:
 - Line height: paragraphs and multi-line labels `leading-relaxed` (1.625); single-line UI labels `leading-snug` (1.375). Avoid `leading-tight` on any Arabic text that can wrap: it clips harakat (أُ, إ).
 - Don't letter-space Arabic. Don't use italics for Arabic (cart line notes use quotes plus ink-soft, not `italic`).
 - Truncate with `truncate` or `line-clamp-2`, never by clipping the box height.
-- **Digits are Latin everywhere** (`0–9`), including inside Arabic sentences and hints: `15 رقمًا`, `من 4 إلى 6 أرقام`, `15%`. No Arabic-Indic digits (٠–٩) in UI strings (P2-16). Inputs keep accepting Arabic-Indic digits and normalise them.
+- **Digits are Latin everywhere** (`0–9`), including inside Arabic sentences and hints: `15 رقمًا`, `من 4 إلى 6 أرقام`, `15%`. No Arabic-Indic digits (٠–٩) in UI strings (P2-16). Inputs accept Arabic-Indic (٠–٩) and Persian (۰–۹) digits and normalise them to 0–9 as you type; ID fields (VAT, CR, address numbers) also drop spaces and dashes, and the length limit applies after normalisation. Rules per field type: M15-SPEC B12 (`lib/digits.ts`).
 - Percent: write `15%` in the source string.
 
 ## 5. Components
 
 ### 5.1 Button (`components/ui/Button.tsx`)
 
-Base: `inline-flex items-center justify-center gap-2 rounded-2xl font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed` + the focus ring.
+Base: `inline-flex items-center justify-center gap-2 rounded-2xl font-medium transition-colors` + the focus ring. No `opacity` for disabled (M15).
 
 | Variant | Classes | When |
 |---|---|---|
@@ -130,7 +131,7 @@ No size below 48 px. Icon-only buttons are `size-12` with an `aria-label`.
 
 Order in a footer or action row: secondary actions first, primary at the **inline-end** (left in RTL, right in LTR). In a row of card actions, destructive goes last with `ms-4` separation.
 
-States: *busy*: keep the width, show a spinner plus the `…ing` label (`جارٍ الحفظ…`), disable the button. *disabled*: 50 % opacity, and explain why nearby when it isn't obvious (helper text, AUDIT P3-23).
+States (M15, details in M15-SPEC B10): *busy* (`busy` prop): keep the variant colours and the width, show a 16 px spinner plus the `…ing` label (`جارٍ الحفظ…`), `aria-busy`, not clickable. *disabled*: a solid neutral look, never opacity: filled variants `bg-line text-ink-soft`, outline variants `border-line bg-white text-ink-soft`, ghost variants `text-ink-soft`; explain why nearby when it isn't obvious (helper text, AUDIT P3-23).
 
 POS cart footer hierarchy (P2-05):
 
@@ -144,13 +145,14 @@ POS cart footer hierarchy (P2-05):
 
 ### 5.2 Inputs (`Input`, `Textarea`, `MoneyInput`, `Select`, `FormField`)
 
-- Control: `min-h-12 rounded-2xl border bg-white px-4 text-lg text-ink`; `border-line` → focus `border-primary ring-2 ring-primary/30`; error `border-danger` (+ `aria-invalid`).
+- Control: `min-h-12 rounded-2xl border bg-white px-4 text-lg text-ink`; `border-line-strong` (M15) → focus `border-primary ring-2 ring-primary/30`; error `border-danger` (+ `aria-invalid`).
 - Label above: `text-base font-medium text-ink mb-1`. Required fields: no asterisk; optional fields say `(اختياري) / (optional)`.
 - Hint below: `text-sm text-ink-soft mt-1`. Error replaces the hint: `text-sm text-danger mt-1`, starting with a 16 px alert icon.
 - LTR content (email, phone, VAT/CR numbers, SKU, prices): `dir="ltr"` and `rtl:text-right`, so it aligns with Arabic labels.
 - Money: currency suffix inside the field, `text-ink-soft` at the inline-end (existing `MoneyInput`).
-- Validation is always in-page (`noValidate` on forms). Show errors on blur or submit, focus the first invalid field. Never use native bubbles (P2-22).
-- Disabled: `bg-ivory text-ink-soft`.
+- Validation is always in-page (`noValidate` on forms). Never use native bubbles (P2-22). **Timing (M15, built by `useForm`; state machine in M15-SPEC B11):** an error appears only on blur of an edited field or on Save, never while typing; once shown, it clears live as soon as the value is valid; Save with errors focuses and scrolls to the first invalid field.
+- Suffixes (`%`, currency) sit inside the field at the inline-end; percent fields are `w-32`. Text areas with a `maxLength` show a live `n/max` counter at the inline-end under the field (M15-SPEC B15).
+- Disabled: `bg-ivory text-ink-soft border-line`.
 
 ### 5.3 Chips and filter chips
 

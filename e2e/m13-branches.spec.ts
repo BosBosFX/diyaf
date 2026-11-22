@@ -145,7 +145,7 @@ test('jeddah@diyaf.demo sees only Jeddah: chip, own staff and devices, read-only
   await expect(page.getByTestId('by-branch')).toHaveCount(0);
 
   const nav = page.getByRole('navigation').first();
-  for (const gone of ['الإعدادات', 'الإضافات', 'محطات المطبخ'])
+  for (const gone of ['إعدادات المنشأة', 'الإضافات', 'محطات المطبخ'])
     await expect(page.getByRole('link', { name: gone, exact: true }), gone).toHaveCount(0);
   await expect(nav).toBeVisible();
 

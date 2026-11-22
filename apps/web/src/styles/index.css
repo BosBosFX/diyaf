@@ -36,6 +36,7 @@
   --color-sand-soft: #f3e8d0;
   --color-ivory: #f8f5ee;
   --color-line: #e6e0d2;
+  --color-line-strong: #8c8473;
   --color-danger: #b3261e;
   --color-danger-soft: #f7e4e2;
   --color-live: #7fd3b5;
@@ -155,5 +156,97 @@
   }
   #root {
     height: auto !important;
+  }
+}
+
+/* Progressive enhancement: brand-styled native select pickers where `appearance: base-select` exists.
+   Elsewhere (and on phones, which keep their OS picker) nothing changes. */
+@supports (appearance: base-select) {
+  @media (min-width: 768px) {
+    select {
+      appearance: base-select;
+      /* Closed trigger = the same box as controlClassFor (48 px, px-4, text-lg, line-strong). */
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      box-sizing: border-box;
+      min-height: 3rem;
+      padding-block: 0;
+      padding-inline: 1rem;
+      font: inherit;
+      font-size: 1.125rem;
+      line-height: 1.5;
+      border: 1px solid var(--color-line-strong);
+      border-radius: 1.25rem;
+      background-color: #fff;
+      color: var(--color-ink);
+    }
+    select[aria-invalid='true'] {
+      border-color: var(--color-danger);
+    }
+    select:focus {
+      border-color: var(--color-primary);
+    }
+    select:disabled {
+      border-color: var(--color-line);
+      background-color: var(--color-ivory);
+      color: var(--color-ink-soft);
+    }
+    select selectedcontent {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    /* One chevron (the UA's black triangle is replaced), at the end side, vertically centred. */
+    select::picker-icon {
+      content: '';
+      flex: none;
+      margin-inline-start: auto;
+      width: 1.25rem;
+      height: 1.25rem;
+      background-color: var(--color-ink-soft);
+      -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")
+        center / contain no-repeat;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")
+        center / contain no-repeat;
+      transition: rotate 150ms;
+    }
+    select:open::picker-icon {
+      rotate: 180deg;
+    }
+    select::picker(select) {
+      appearance: base-select;
+      box-sizing: border-box;
+      margin-block: 0.25rem;
+      padding: 0.5rem;
+      border: 1px solid var(--color-line);
+      border-radius: 1.25rem;
+      background: #fff;
+      color: var(--color-ink);
+      font-family: var(--font-sans);
+      box-shadow: 0 10px 25px rgb(23 42 42 / 0.12);
+    }
+    select option {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      min-height: 44px;
+      padding-inline: 0.75rem;
+      border-radius: 0.75rem;
+      font-size: 1rem;
+    }
+    select option:hover,
+    select option:focus-visible,
+    select option:checked {
+      background: var(--color-primary-soft);
+      color: var(--color-primary);
+    }
+    select option::checkmark {
+      color: var(--color-primary);
+      order: 1;
+      margin-inline-start: auto;
+    }
   }
 }

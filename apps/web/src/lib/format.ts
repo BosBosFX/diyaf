@@ -66,6 +66,17 @@ export function formatBusinessDate(ymd: string, lang: Lang): string {
   return `${Number(m[3])} ${MONTHS_EN[Number(m[2]) - 1] ?? m[2]} ${m[1]}`;
 }
 
+/** 'YYYY-MM-DD' -> 'الاثنين 23 نوفمبر 2026' / 'Monday 23 November 2026' (Latin digits, Gregorian). */
+export function formatLongBusinessDate(ymd: string, lang: Lang): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  if (!m) return ymd;
+  const d = new Date(`${ymd}T00:00:00Z`);
+  const loc = lang === 'en' ? 'en-GB' : 'ar-SA-u-ca-gregory-nu-latn';
+  const part = (o: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(loc, { ...o, timeZone: 'UTC' }).format(d);
+  return `${part({ weekday: 'long' })} ${part({ day: 'numeric', month: 'long', year: 'numeric' })}`;
+}
+
 /**
  * Riyadh-time wall clock of an instant, 12-hour, no seconds (ARCHITECTURE 15.1.4).
  * `period` is already translated (ص/م or AM/PM). Returns empty strings for an invalid instant.

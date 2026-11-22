@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router';
@@ -197,16 +197,50 @@ describe('branch switcher', () => {
     signIn();
     mockApi([branches([row(B1, 'B01'), row(B2, 'B02')])]);
     renderSwitcher();
-    const sel = (await screen.findByTestId('branch-switcher')) as HTMLSelectElement;
-    expect(sel.value).toBe('all');
-    expect([...sel.options].map((o) => o.textContent)).toEqual([
+    const trigger = await screen.findByTestId('branch-switcher');
+    expect(trigger).toHaveAttribute('aria-haspopup', 'listbox');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(trigger);
+    const list = screen.getByRole('listbox');
+    const opts = within(list).getAllByRole('option');
+    expect(opts.map((o) => o.textContent)).toEqual([
       i18n.t('branchScope.all'),
       'فرع B01',
       'فرع B02',
     ]);
-    fireEvent.change(sel, { target: { value: B2 } });
+    expect(opts[0]).toHaveAttribute('aria-selected', 'true');
+    expect(opts[0]).toHaveFocus();
+    fireEvent.keyDown(opts[0]!, { key: 'ArrowDown' });
+    fireEvent.keyDown(opts[1]!, { key: 'ArrowDown' });
+    expect(opts[2]).toHaveFocus();
+    fireEvent.keyDown(opts[2]!, { key: 'Enter' });
     await waitFor(() => expect(readStoredScope(ME.id)?.scope).toBe(B2));
-    expect((screen.getByTestId('branch-switcher') as HTMLSelectElement).value).toBe(B2);
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.getByTestId('branch-switcher')).toHaveFocus();
+    expect(screen.getByTestId('branch-switcher')).toHaveTextContent('فرع B02');
+  });
+
+  it('Escape closes the list and restores focus; typeahead and outside click work', async () => {
+    signIn();
+    mockApi([branches([row(B1, 'B01', { city: 'الرياض' }), row(B2, 'B02')])]);
+    renderSwitcher();
+    const trigger = await screen.findByTestId('branch-switcher');
+    fireEvent.click(trigger);
+    const opts = within(screen.getByRole('listbox')).getAllByRole('option');
+    expect(opts[1]).toHaveTextContent('الرياض');
+    fireEvent.keyDown(opts[0]!, { key: 'End' });
+    expect(opts[2]).toHaveFocus();
+    fireEvent.keyDown(opts[2]!, { key: 'ف' });
+    expect(opts[1]).toHaveFocus();
+    fireEvent.keyDown(opts[1]!, { key: 'Escape' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(trigger).toHaveFocus();
+    fireEvent.click(trigger);
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('listbox')).toBeNull();
+    fireEvent.click(trigger);
+    fireEvent.keyDown(screen.getAllByRole('option')[0]!, { key: 'Tab' });
+    expect(screen.queryByRole('listbox')).toBeNull();
   });
 
   it('shows a read-only chip (no switcher) for a branch-bound user', async () => {

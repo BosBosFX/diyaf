@@ -261,7 +261,7 @@ test('collapsed rail at 1024x600 still reaches its last item (Settings) and the 
   await p.setViewportSize({ width: 1440, height: 900 });
 });
 
-test('phone back office: tab bar per role, More sheet lists the rest + language + logout', async ({
+test('phone back office: tab bar per role, More sheet lists the rest; user menu has language + logout', async ({
   browser,
 }) => {
   const p = phone.admin;
@@ -273,9 +273,13 @@ test('phone back office: tab bar per role, More sheet lists the rest + language 
   await bar.getByRole('button', { name: 'المزيد' }).click();
   const d = dialog(p);
   await expect(d).toBeVisible();
+  // M15: the More sheet lists pages only (grouped); language + logout live in the user menu
+  await expect(d.getByText('إعدادات المنشأة')).toBeVisible();
+  await expect(d.getByRole('button', { name: 'تسجيل الخروج' })).toHaveCount(0);
+  await p.keyboard.press('Escape');
+  await p.getByTestId('user-menu-trigger').click();
   await expect(d.getByRole('button', { name: 'تسجيل الخروج' })).toBeVisible();
-  await expect(d.getByRole('button', { name: /English|اللغة/ })).toBeVisible();
-  await expect(d.getByRole('button', { name: /الإعدادات/ })).toBeVisible();
+  await expect(d.getByRole('button', { name: /English/ })).toBeVisible();
   await p.keyboard.press('Escape');
   // manager: 3 tabs + More
   const ctx = await browser.newContext({

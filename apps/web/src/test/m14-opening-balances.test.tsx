@@ -224,6 +224,11 @@ describe('opening balances page', () => {
       await screen.findByRole('button', { name: T('openingBalances.saveChanges') }),
     ).toBeInTheDocument();
     expect((document.querySelector('#ob-amount-0') as HTMLInputElement).value).toBe('1000.00');
+    // Clean form: Save is disabled until something changes (M15 B9).
+    expect(screen.getByRole('button', { name: T('openingBalances.saveChanges') })).toBeDisabled();
+    fireEvent.change(document.querySelector('#ob-amount-0') as HTMLInputElement, {
+      target: { value: '1200.00' },
+    });
     fireEvent.click(screen.getByRole('button', { name: T('openingBalances.saveChanges') }));
     await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
     expect(calls.find((c) => c.method === 'PUT')!.body).toMatchObject({
@@ -249,7 +254,10 @@ describe('opening balances page', () => {
     expect(screen.getByText(T('openingBalances.correctionNotice'))).toBeInTheDocument();
     expect(screen.getByLabelText(T('openingBalances.date'))).toBeDisabled();
 
-    // No reason: refused locally, nothing sent.
+    // No reason: refused locally, nothing sent (an amount edit makes the form dirty).
+    fireEvent.change(document.querySelector('#ob-amount-0') as HTMLInputElement, {
+      target: { value: '1200.00' },
+    });
     fireEvent.click(screen.getByRole('button', { name: T('openingBalances.saveCorrection') }));
     expect(await screen.findByText(T('openingBalances.errors.reasonRequired'))).toBeInTheDocument();
     expect(calls.some((c) => c.method === 'PUT')).toBe(false);

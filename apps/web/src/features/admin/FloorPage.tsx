@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { MAX_TABLE_CAPACITY, createTableBodySchema, updateTableBodySchema } from '@diyaf/shared';
+import { useForm } from '../../components/form/useForm';
+import { useUnsavedGuard } from '../../components/form/unsaved-guard';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Dialog } from '../../components/ui/Dialog';
@@ -201,6 +203,19 @@ export function FloorPage() {
   );
 }
 
+interface TableValues extends Record<string, unknown> {
+  name: string;
+  capacity: string;
+  areaId: string;
+  isActive: boolean;
+}
+const tableBase = (v: TableValues) => ({
+  name: v.name,
+  capacity: /^\d{1,3}$/.test(v.capacity.trim()) ? Number(v.capacity) : Number.NaN,
+  areaId: v.areaId,
+  isActive: v.isActive,
+});
+
 function TableForm({
   table,
   areaId: initialArea,
@@ -216,36 +231,44 @@ function TableForm({
   const nameOf = useName();
   const qc = useQueryClient();
   const writes = useTableWrites();
-  const [name, setName] = useState(table?.name ?? '');
-  const [capacity, setCapacity] = useState(String(table?.capacity ?? 4));
-  const [areaId, setAreaId] = useState(table?.areaId ?? initialArea);
-  const [isActive, setIsActive] = useState(table?.isActive ?? true);
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const [saveError, setSaveError] = useState<unknown>(null);
+  const form = useForm<TableValues>({
+    initial: {
+      name: table?.name ?? '',
+      capacity: String(table?.capacity ?? 4),
+      areaId: table?.areaId ?? initialArea,
+      isActive: table?.isActive ?? true,
+    },
+    validate: (v) =>
+      fieldErrors(
+        t,
+        (table
+          ? updateTableBodySchema.safeParse({ ...tableBase(v), version: table.version })
+          : createTableBodySchema.safeParse(tableBase(v))
+        ).error?.issues ?? [],
+      ),
+  });
+  const { formRef } = form;
+  const guard = useUnsavedGuard(form.dirty);
+  const v = form.values;
   const busy = writes.create.isPending || writes.update.isPending;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setSaveError(null);
-    const cap = /^\d{1,3}$/.test(capacity.trim()) ? Number(capacity) : Number.NaN;
-    const base = { name, capacity: cap, areaId, isActive };
+    if (!form.submit()) return;
     try {
       if (table) {
-        const p = updateTableBodySchema.safeParse({ ...base, version: table.version });
-        if (!p.success) return void setErrors(fieldErrors(t, p.error.issues));
-        setErrors({});
-        await writes.update.mutateAsync({ id: table.id, body: p.data });
+        const p = updateTableBodySchema.parse({ ...tableBase(v), version: table.version });
+        await writes.update.mutateAsync({ id: table.id, body: p });
       } else {
-        const p = createTableBodySchema.safeParse(base);
-        if (!p.success) return void setErrors(fieldErrors(t, p.error.issues));
-        setErrors({});
-        await writes.create.mutateAsync(p.data);
+        await writes.create.mutateAsync(createTableBodySchema.parse(tableBase(v)));
       }
       toast.success({ key: table ? 'floor.tableUpdated' : 'floor.tableCreated' });
       onClose();
     } catch (err) {
       setSaveError(err);
-      setErrors(serverFieldErrors(t, err));
+      form.setServerErrors(serverFieldErrors(t, err));
     }
   };
 
@@ -254,13 +277,14 @@ function TableForm({
       open
       variant="sheet"
       onClose={onClose}
+      guard={guard}
       title={t(table ? 'floor.editTable' : 'floor.newTable')}
       footer={
         <>
           <Button variant="outline" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" form="table-form" disabled={busy}>
+          <Button type="submit" form="table-form" busy={busy}>
             {busy ? t('common.saving') : t('common.save')}
           </Button>
         </>
@@ -268,6 +292,7 @@ function TableForm({
     >
       <form
         id="table-form"
+        ref={formRef}
         onSubmit={(e) => void submit(e)}
         noValidate
         className="flex flex-col gap-4"
@@ -286,27 +311,32 @@ function TableForm({
           dir="ltr"
           maxLength={20}
           autoFocus
-          value={name}
-          error={errors.name}
-          onChange={(e) => setName(e.target.value)}
+          value={v.name}
+          error={form.error('name')}
+          onBlur={form.onBlur('name')}
+          onChange={(e) => form.set('name', e.target.value)}
         />
         <Input
           id="t-capacity"
+          normalize="integer"
+          maxDigits={3}
           label={t('floor.capacity')}
           hint={t('floor.capacityHint', { max: MAX_TABLE_CAPACITY })}
           dir="ltr"
           inputMode="numeric"
           wrapperClassName="max-w-40"
-          value={capacity}
-          error={errors.capacity}
-          onChange={(e) => setCapacity(e.target.value)}
+          value={v.capacity}
+          error={form.error('capacity')}
+          onBlur={form.onBlur('capacity')}
+          onChange={(e) => form.set('capacity', e.target.value)}
         />
         <Select
           id="t-area"
           label={t('floor.area')}
-          value={areaId}
-          error={errors.areaId}
-          onChange={(e) => setAreaId(e.target.value)}
+          value={v.areaId}
+          error={form.error('areaId')}
+          onBlur={form.onBlur('areaId')}
+          onChange={(e) => form.set('areaId', e.target.value)}
         >
           {areas.map((a) => (
             <option key={a.id} value={a.id}>
@@ -314,7 +344,11 @@ function TableForm({
             </option>
           ))}
         </Select>
-        <Switch checked={isActive} onChange={setIsActive} label={t('common.active')} />
+        <Switch
+          checked={v.isActive}
+          onChange={(a) => form.set('isActive', a)}
+          label={t('common.active')}
+        />
       </form>
     </Dialog>
   );

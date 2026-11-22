@@ -16,6 +16,8 @@ import { Button } from '../../components/ui/Button';
 import { Dialog } from '../../components/ui/Dialog';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Input } from '../../components/ui/Input';
+import { useForm } from '../../components/form/useForm';
+import { useUnsavedGuard } from '../../components/form/unsaved-guard';
 import { MoneyInput } from '../../components/ui/MoneyInput';
 import { Card, PageHeader } from '../../components/ui/PageHeader';
 import { Switch } from '../../components/ui/Switch';
@@ -214,6 +216,37 @@ function ModifierRow({ modifier: m, onDelete }: { modifier: ModifierDto; onDelet
   );
 }
 
+interface ModifierValues extends Record<string, unknown> {
+  nameAr: string;
+  nameEn: string;
+  priceDelta: number | null;
+  isDefault: boolean;
+  isActive: boolean;
+}
+const modBase = (v: ModifierValues) => ({
+  nameAr: v.nameAr,
+  nameEn: v.nameEn,
+  priceDelta: v.priceDelta ?? Number.NaN,
+  isDefault: v.isDefault,
+  isActive: v.isActive,
+});
+
+interface GroupValues extends Record<string, unknown> {
+  nameAr: string;
+  nameEn: string;
+  selection: ModifierSelection;
+  minSelect: string;
+  maxSelect: string;
+}
+const num = (s: string) => (/^\d{1,2}$/.test(s.trim()) ? Number(s) : Number.NaN);
+const groupBase = (v: GroupValues) => ({
+  nameAr: v.nameAr,
+  nameEn: v.nameEn,
+  selection: v.selection,
+  minSelect: num(v.minSelect),
+  maxSelect: num(v.maxSelect),
+});
+
 /** Inline create/edit form for one modifier. */
 function ModifierEditor({
   modifier,
@@ -229,13 +262,27 @@ function ModifierEditor({
   const { t } = useTranslation();
   const qc = useQueryClient();
   const writes = useModifierWrites();
-  const [nameAr, setNameAr] = useState(modifier?.nameAr ?? '');
-  const [nameEn, setNameEn] = useState(modifier?.nameEn ?? '');
-  const [delta, setDelta] = useState<number | null>(modifier?.priceDelta ?? 0);
-  const [isDefault, setIsDefault] = useState(modifier?.isDefault ?? false);
-  const [isActive, setIsActive] = useState(modifier?.isActive ?? true);
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const [saveError, setSaveError] = useState<unknown>(null);
+  const form = useForm<ModifierValues>({
+    initial: {
+      nameAr: modifier?.nameAr ?? '',
+      nameEn: modifier?.nameEn ?? '',
+      priceDelta: modifier?.priceDelta ?? 0,
+      isDefault: modifier?.isDefault ?? false,
+      isActive: modifier?.isActive ?? true,
+    },
+    validate: (v) =>
+      fieldErrors(
+        t,
+        (modifier
+          ? updateModifierBodySchema.safeParse({ ...modBase(v), version: modifier.version })
+          : createModifierBodySchema.safeParse({ ...modBase(v), sortOrder: nextSort })
+        ).error?.issues ?? [],
+      ),
+  });
+  const { formRef } = form;
+  useUnsavedGuard(form.dirty);
+  const v = form.values;
   const idp = modifier?.id ?? `new-${groupId}`;
   const busy = writes.create.isPending || writes.update.isPending;
 
@@ -243,29 +290,25 @@ function ModifierEditor({
     e.preventDefault();
     e.stopPropagation();
     setSaveError(null);
-    const base = { nameAr, nameEn, priceDelta: delta ?? Number.NaN, isDefault, isActive };
+    if (!form.submit()) return;
     try {
       if (modifier) {
-        const parsed = updateModifierBodySchema.safeParse({ ...base, version: modifier.version });
-        if (!parsed.success) return void setErrors(fieldErrors(t, parsed.error.issues));
-        setErrors({});
-        await writes.update.mutateAsync({ id: modifier.id, body: parsed.data });
+        const parsed = updateModifierBodySchema.parse({ ...modBase(v), version: modifier.version });
+        await writes.update.mutateAsync({ id: modifier.id, body: parsed });
       } else {
-        const parsed = createModifierBodySchema.safeParse({ ...base, sortOrder: nextSort });
-        if (!parsed.success) return void setErrors(fieldErrors(t, parsed.error.issues));
-        setErrors({});
-        await writes.create.mutateAsync({ groupId: groupId!, body: parsed.data });
+        const parsed = createModifierBodySchema.parse({ ...modBase(v), sortOrder: nextSort });
+        await writes.create.mutateAsync({ groupId: groupId!, body: parsed });
       }
       toast.success({ key: modifier ? 'modifiers.optionUpdated' : 'modifiers.optionCreated' });
       onDone();
     } catch (err) {
       setSaveError(err);
-      setErrors(serverFieldErrors(t, err));
+      form.setServerErrors(serverFieldErrors(t, err));
     }
   };
 
   return (
-    <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-3">
+    <form ref={formRef} onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-3">
       <SaveError
         error={saveError}
         onReload={() => {
@@ -275,33 +318,43 @@ function ModifierEditor({
       />
       <NameFields
         idPrefix={idp}
-        nameAr={nameAr}
-        nameEn={nameEn}
-        errors={errors}
+        nameAr={v.nameAr}
+        nameEn={v.nameEn}
+        errors={{ nameAr: form.error('nameAr') ?? '', nameEn: form.error('nameEn') ?? '' }}
         autoFocus
+        onBlur={(f) => form.onBlur(f)()}
         onChange={(p) => {
-          if (p.nameAr !== undefined) setNameAr(p.nameAr);
-          if (p.nameEn !== undefined) setNameEn(p.nameEn);
+          if (p.nameAr !== undefined) form.set('nameAr', p.nameAr);
+          if (p.nameEn !== undefined) form.set('nameEn', p.nameEn);
         }}
       />
       <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,12rem)_1fr]">
         <MoneyInput
           id={`${idp}-delta`}
           label={t('modifiers.priceDelta')}
-          value={delta}
-          onChange={setDelta}
-          error={errors.priceDelta}
+          value={v.priceDelta}
+          onChange={(d) => form.set('priceDelta', d)}
+          onBlur={form.onBlur('priceDelta')}
+          error={form.error('priceDelta')}
         />
         <div className="flex flex-wrap gap-x-6">
-          <Switch checked={isDefault} onChange={setIsDefault} label={t('modifiers.default')} />
-          <Switch checked={isActive} onChange={setIsActive} label={t('common.active')} />
+          <Switch
+            checked={v.isDefault}
+            onChange={(d) => form.set('isDefault', d)}
+            label={t('modifiers.default')}
+          />
+          <Switch
+            checked={v.isActive}
+            onChange={(a) => form.set('isActive', a)}
+            label={t('common.active')}
+          />
         </div>
       </div>
       <div className="flex justify-end gap-3">
         <Button variant="outline" onClick={onDone}>
           {t('common.cancel')}
         </Button>
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" busy={busy}>
           {busy ? t('common.saving') : t('common.save')}
         </Button>
       </div>
@@ -321,59 +374,64 @@ function GroupForm({
   const { t } = useTranslation();
   const qc = useQueryClient();
   const writes = useGroupWrites();
-  const [nameAr, setNameAr] = useState(group?.nameAr ?? '');
-  const [nameEn, setNameEn] = useState(group?.nameEn ?? '');
-  const [selection, setSelection] = useState<ModifierSelection>(group?.selection ?? 'single');
-  const [minSelect, setMin] = useState(String(group?.minSelect ?? 0));
-  const [maxSelect, setMax] = useState(String(group?.maxSelect ?? 1));
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const [saveError, setSaveError] = useState<unknown>(null);
   const busy = writes.create.isPending || writes.update.isPending;
 
-  const num = (s: string) => (/^\d{1,2}$/.test(s.trim()) ? Number(s) : Number.NaN);
-  // Live rule check using the shared function.
-  const issue = modifierGroupSelectionIssue({
-    selection,
-    minSelect: num(minSelect),
-    maxSelect: num(maxSelect),
+  const form = useForm<GroupValues>({
+    initial: {
+      nameAr: group?.nameAr ?? '',
+      nameEn: group?.nameEn ?? '',
+      selection: group?.selection ?? 'single',
+      minSelect: String(group?.minSelect ?? 0),
+      maxSelect: String(group?.maxSelect ?? 1),
+    },
+    validate: (v) => {
+      const issue = modifierGroupSelectionIssue({
+        selection: v.selection,
+        minSelect: num(v.minSelect),
+        maxSelect: num(v.maxSelect),
+      });
+      const base = groupBase(v);
+      const parsed = group
+        ? updateModifierGroupBodySchema.safeParse({ ...base, version: group.version })
+        : createModifierGroupBodySchema.safeParse({ ...base, sortOrder: nextSort });
+      const fe = fieldErrors(t, parsed.error?.issues ?? []);
+      // The shared selection rule wins; on a single group the max field is disabled, so it points at min.
+      if (issue)
+        fe[v.selection === 'single' ? 'minSelect' : 'maxSelect'] = t(`adminErrors.issue.${issue}`);
+      return fe;
+    },
   });
+  const { formRef } = form;
+  const guard = useUnsavedGuard(form.dirty);
+  const v = form.values;
 
   const pick = (s: ModifierSelection) => {
-    setSelection(s);
+    form.set('selection', s);
     if (s === 'single') {
-      setMax('1');
-      if (num(minSelect) > 1) setMin('1');
+      form.set('maxSelect', '1');
+      if (num(v.minSelect) > 1) form.set('minSelect', '1');
     }
   };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setSaveError(null);
-    const base = {
-      nameAr,
-      nameEn,
-      selection,
-      minSelect: num(minSelect),
-      maxSelect: num(maxSelect),
-    };
-    if (issue) return void setErrors({ maxSelect: t(`adminErrors.issue.${issue}`) });
+    if (!form.submit()) return;
+    const base = groupBase(v);
     try {
       if (group) {
-        const parsed = updateModifierGroupBodySchema.safeParse({ ...base, version: group.version });
-        if (!parsed.success) return void setErrors(fieldErrors(t, parsed.error.issues));
-        setErrors({});
-        await writes.update.mutateAsync({ id: group.id, body: parsed.data });
+        const parsed = updateModifierGroupBodySchema.parse({ ...base, version: group.version });
+        await writes.update.mutateAsync({ id: group.id, body: parsed });
       } else {
-        const parsed = createModifierGroupBodySchema.safeParse({ ...base, sortOrder: nextSort });
-        if (!parsed.success) return void setErrors(fieldErrors(t, parsed.error.issues));
-        setErrors({});
-        await writes.create.mutateAsync(parsed.data);
+        const parsed = createModifierGroupBodySchema.parse({ ...base, sortOrder: nextSort });
+        await writes.create.mutateAsync(parsed);
       }
       toast.success({ key: group ? 'modifiers.updated' : 'modifiers.created' });
       onClose();
     } catch (err) {
       setSaveError(err);
-      setErrors(serverFieldErrors(t, err));
+      form.setServerErrors(serverFieldErrors(t, err));
     }
   };
 
@@ -382,13 +440,14 @@ function GroupForm({
       open
       variant="sheet"
       onClose={onClose}
+      guard={guard}
       title={t(group ? 'modifiers.editGroup' : 'modifiers.newGroup')}
       footer={
         <>
           <Button variant="outline" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" form="group-form" disabled={busy}>
+          <Button type="submit" form="group-form" busy={busy}>
             {busy ? t('common.saving') : t('common.save')}
           </Button>
         </>
@@ -396,6 +455,7 @@ function GroupForm({
     >
       <form
         id="group-form"
+        ref={formRef}
         onSubmit={(e) => void submit(e)}
         noValidate
         className="flex flex-col gap-4"
@@ -409,13 +469,14 @@ function GroupForm({
         />
         <NameFields
           idPrefix="g"
-          nameAr={nameAr}
-          nameEn={nameEn}
-          errors={errors}
+          nameAr={v.nameAr}
+          nameEn={v.nameEn}
+          errors={{ nameAr: form.error('nameAr') ?? '', nameEn: form.error('nameEn') ?? '' }}
           autoFocus
+          onBlur={(f) => form.onBlur(f)()}
           onChange={(p) => {
-            if (p.nameAr !== undefined) setNameAr(p.nameAr);
-            if (p.nameEn !== undefined) setNameEn(p.nameEn);
+            if (p.nameAr !== undefined) form.set('nameAr', p.nameAr);
+            if (p.nameEn !== undefined) form.set('nameEn', p.nameEn);
           }}
         />
         <div>
@@ -426,10 +487,10 @@ function GroupForm({
                 key={s}
                 type="button"
                 role="radio"
-                aria-checked={selection === s}
+                aria-checked={v.selection === s}
                 onClick={() => pick(s)}
                 className={`min-h-14 rounded-2xl border px-4 text-start ${
-                  selection === s
+                  v.selection === s
                     ? 'border-primary bg-primary-soft'
                     : 'border-line bg-white active:bg-primary-soft'
                 }`}
@@ -445,23 +506,29 @@ function GroupForm({
         <div className="grid grid-cols-2 gap-4">
           <Input
             id="g-min"
+            normalize="integer"
+            maxDigits={2}
             label={t('modifiers.min')}
             hint={t('modifiers.minHint')}
             dir="ltr"
             inputMode="numeric"
-            value={minSelect}
-            error={errors.minSelect}
-            onChange={(e) => setMin(e.target.value)}
+            value={v.minSelect}
+            error={form.error('minSelect')}
+            onBlur={form.onBlur('minSelect')}
+            onChange={(e) => form.set('minSelect', e.target.value)}
           />
           <Input
             id="g-max"
+            normalize="integer"
+            maxDigits={2}
             label={t('modifiers.max')}
             dir="ltr"
             inputMode="numeric"
-            disabled={selection === 'single'}
-            value={maxSelect}
-            error={errors.maxSelect ?? (issue ? t(`adminErrors.issue.${issue}`) : null)}
-            onChange={(e) => setMax(e.target.value)}
+            disabled={v.selection === 'single'}
+            value={v.maxSelect}
+            error={form.error('maxSelect')}
+            onBlur={form.onBlur('maxSelect')}
+            onChange={(e) => form.set('maxSelect', e.target.value)}
           />
         </div>
       </form>

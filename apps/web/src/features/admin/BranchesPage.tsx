@@ -16,6 +16,7 @@ import { request } from '../../lib/api-client';
 import { setBranchScope, useBranches, useIsTenantWide } from '../../lib/branch-scope';
 import { branchErrorMessage, errorMessage } from '../../lib/errors';
 import { toast } from '../../stores/toast-store';
+import { FormLayout } from '../../components/layout/FormLayout';
 import { BranchForm } from './BranchForm';
 import { useBranchWrites } from './data';
 import { LoadState, useName, useOtherName } from './shared';
@@ -132,19 +133,28 @@ export function BranchesPage() {
   const { t } = useTranslation();
   const tenantWide = useIsTenantWide();
   const q = useBranches();
+  const [epoch, setEpoch] = useState(0);
 
   if (!tenantWide) {
     const own = q.data?.[0];
     return (
-      <div>
-        <div className="mx-auto max-w-3xl">
-          <PageHeader title={t('branches.ownTitle')} subtitle={t('branches.ownSubtitle')} />
-          <LoadState isPending={q.isPending} error={q.error} onRetry={() => void q.refetch()} />
-          {own && (
-            <BranchForm key={`${own.id}-${own.version}`} branch={own} inline onClose={() => {}} />
-          )}
-        </div>
-      </div>
+      <FormLayout kind="form">
+        <PageHeader title={t('branches.ownTitle')} subtitle={t('branches.ownSubtitle')} />
+        <LoadState
+          isPending={q.isPending}
+          error={q.error}
+          skeleton="form"
+          onRetry={() => void q.refetch()}
+        />
+        {own && (
+          <BranchForm
+            key={`${own.id}-${epoch}`}
+            branch={own}
+            inline
+            onClose={() => setEpoch((n) => n + 1)}
+          />
+        )}
+      </FormLayout>
     );
   }
   return <TenantBranches />;

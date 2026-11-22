@@ -7,7 +7,7 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { KpiTile } from '../../components/ui/KpiTile';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { useBreakpoint } from '../../lib/breakpoints';
-import { formatBusinessDate } from '../../lib/format';
+import { formatLongBusinessDate } from '../../lib/format';
 import { useBranchScope } from '../../lib/branch-scope';
 import { LoadState } from '../admin/shared';
 import { useDashboardSummary } from './data';
@@ -76,16 +76,21 @@ function Trend({ trend }: { trend: DashboardSummary['trend'] }) {
             key={d.businessDate}
             className="flex h-full min-w-0 flex-1 flex-col justify-end gap-1"
           >
-            <div className="text-center text-sm text-ink-soft">
-              <Amount halalas={d.netSales} currency={false} />
-            </div>
-            <div className="relative min-h-0 flex-1">
-              <div
-                role="img"
-                aria-label={`${d.businessDate}: ${d.orders}`}
-                className={`absolute inset-x-0 bottom-0 rounded-t-xl ${last ? 'bg-primary' : 'bg-sand'}`}
-                style={{ height: `${Math.max(pct, 2)}%` }}
-              />
+            <div className="min-h-0 flex-1 pt-6">
+              <div className="relative h-full">
+                <div
+                  className="absolute inset-x-0 text-center text-sm text-ink-soft"
+                  style={{ bottom: `calc(${Math.max(pct, 2)}% + 4px)` }}
+                >
+                  <Amount halalas={d.netSales} currency={false} />
+                </div>
+                <div
+                  role="img"
+                  aria-label={`${d.businessDate}: ${d.orders}`}
+                  className={`absolute inset-x-0 bottom-0 rounded-t-xl ${last ? 'bg-primary' : 'bg-sand'}`}
+                  style={{ height: `${Math.max(pct, 2)}%` }}
+                />
+              </div>
             </div>
             <div className="text-center text-sm text-ink">{weekday(d.businessDate)}</div>
           </li>
@@ -142,8 +147,7 @@ export function DashboardPage() {
         subtitle={
           q.data
             ? t('dashboard.subtitle', {
-                // LTR isolate keeps "2026-11-20" in one piece inside the RTL sentence.
-                date: `\u2066${formatBusinessDate(q.data.businessDate, i18n.language)}\u2069`,
+                date: formatLongBusinessDate(q.data.businessDate, i18n.language),
                 branch: q.data.branch ? name(q.data.branch) : t('reports.allBranches'),
               })
             : undefined
@@ -156,7 +160,7 @@ export function DashboardPage() {
         skeleton="kpis"
       />
       {q.data && (
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-3 sm:gap-4">
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <KpiTile
               label={t('dashboard.todaySales')}
@@ -190,20 +194,28 @@ export function DashboardPage() {
             <ByBranch rows={q.data.byBranch ?? []} />
           )}
 
-          <div className="grid gap-6 lg:grid-cols-5">
-            <section className="min-w-0 rounded-3xl border border-line bg-white p-4 sm:p-5 lg:col-span-3">
-              <h2 className="mb-4 flex flex-wrap items-baseline gap-2 text-xl font-bold text-ink">
-                {t('dashboard.trend')}
-                <span className="text-base font-normal text-ink-soft">
-                  {t('dashboard.trendUnit')} · <CurrencySign />
-                </span>
-              </h2>
+          <div className="grid gap-3 sm:gap-4 lg:grid-cols-4">
+            <section className="min-w-0 rounded-3xl border border-line bg-white p-4 sm:p-5 lg:col-span-2">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <h2 className="flex flex-wrap items-baseline gap-2 text-xl font-bold text-ink">
+                  {t('dashboard.trend')}
+                  <span className="text-base font-normal text-ink-soft">
+                    {t('dashboard.trendUnit')} · <CurrencySign />
+                  </span>
+                </h2>
+                <Link
+                  to="/admin/reports"
+                  className="inline-flex min-h-12 items-center rounded-2xl px-2 font-medium text-primary active:bg-primary-soft"
+                >
+                  {t('dashboard.viewReports')}
+                </Link>
+              </div>
               <Trend trend={q.data.trend} />
             </section>
-            <section className="min-w-0 rounded-3xl border border-line bg-white p-4 sm:p-5 lg:col-span-2">
+            <section className="flex min-w-0 flex-col rounded-3xl border border-line bg-white p-4 sm:p-5 lg:col-span-2">
               <h2 className="mb-4 text-xl font-bold text-ink">{t('dashboard.topItems')}</h2>
               {q.data.topItems.length === 0 ? (
-                <EmptyState title={t('dashboard.noSales')} />
+                <EmptyState fill title={t('dashboard.noSales')} />
               ) : (
                 <ol className="flex flex-col divide-y divide-line">
                   {q.data.topItems.map((i, idx) => (
@@ -221,15 +233,6 @@ export function DashboardPage() {
                 </ol>
               )}
             </section>
-          </div>
-
-          <div>
-            <Link
-              to="/admin/reports"
-              className="inline-flex min-h-12 items-center rounded-2xl px-2 font-medium text-primary active:bg-primary-soft"
-            >
-              {t('dashboard.viewReports')}
-            </Link>
           </div>
         </div>
       )}

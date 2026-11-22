@@ -79,7 +79,8 @@ test('client demo script, steps 1-6', async ({ browser, baseURL, request }) => {
     await expect(admin.getByText('تم حفظ الصنف')).toBeVisible();
     await expect(admin.getByText('37.00').first()).toBeVisible();
     await noOverflow(admin);
-    await admin.getByRole('button', { name: 'اللغة' }).click();
+    await admin.getByTestId('user-menu-trigger').click();
+    await admin.getByTestId('user-menu').getByRole('menuitem').first().click();
     await expect(admin.locator('html')).toHaveAttribute('dir', 'ltr');
     await expect(admin.getByRole('heading', { name: 'Menu' })).toBeVisible();
     await expect(admin.getByText('37.00').first()).toBeVisible();
@@ -359,7 +360,8 @@ test('client demo script, steps 1-6', async ({ browser, baseURL, request }) => {
     );
     await shot(admin, 'owner-pnl-ar');
     await noRawKeys(admin);
-    await admin.getByRole('button', { name: 'اللغة' }).click();
+    await admin.getByTestId('user-menu-trigger').click();
+    await admin.getByTestId('user-menu').getByRole('menuitem').first().click();
     await shot(admin, 'owner-pnl-en');
     await admin.getByRole('button', { name: 'Language' }).click();
   });

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { I18nextProvider } from 'react-i18next';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { createMemoryRouter, Route, RouterProvider, Routes, useLocation } from 'react-router';
 import i18n from '../i18n';
 import { AdminLayout } from '../components/layout/AdminLayout';
 import { RequireOwnerAdmin } from '../app/guards';
@@ -77,20 +77,32 @@ function renderAt(path: string) {
   return render(
     <QueryClientProvider client={client}>
       <I18nextProvider i18n={i18n}>
-        <MemoryRouter initialEntries={[path]}>
-          <Loc />
-          <Routes>
-            <Route path="/admin" element={<AdminLayout />}>
-              <Route index element={<DashboardPage />} />
-              <Route path="reports" element={<ReportsListPage />} />
-              <Route path="reports/:report" element={<ReportPage />} />
-              <Route path="expenses" element={<ExpensesPage />} />
-              <Route element={<RequireOwnerAdmin />}>
-                <Route path="menu" element={<div>menu-page</div>} />
-              </Route>
-            </Route>
-          </Routes>
-        </MemoryRouter>
+        <RouterProvider
+          router={createMemoryRouter(
+            [
+              {
+                path: '*',
+                element: (
+                  <>
+                    <Loc />
+                    <Routes>
+                      <Route path="/admin" element={<AdminLayout />}>
+                        <Route index element={<DashboardPage />} />
+                        <Route path="reports" element={<ReportsListPage />} />
+                        <Route path="reports/:report" element={<ReportPage />} />
+                        <Route path="expenses" element={<ExpensesPage />} />
+                        <Route element={<RequireOwnerAdmin />}>
+                          <Route path="menu" element={<div>menu-page</div>} />
+                        </Route>
+                      </Route>
+                    </Routes>
+                  </>
+                ),
+              },
+            ],
+            { initialEntries: [path] },
+          )}
+        />
       </I18nextProvider>
     </QueryClientProvider>,
   );

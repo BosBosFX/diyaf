@@ -61,7 +61,9 @@ test('owner: dashboard, VAT return, trial balance (balanced), P&L, expense with 
     String(dash.today.orders),
   );
   await expect(page.getByTestId('trend').getByRole('img')).toHaveCount(7);
-  await expect(page.locator('body')).toContainText(dash.businessDate);
+  // M15.6: the business date shows as a localised long date ("الاثنين 23 نوفمبر 2026")
+  const [by, , bd] = dash.businessDate.split('-').map(Number);
+  await expect(page.locator('body')).toContainText(new RegExp(`${bd}\\s+\\S+\\s+${by}`));
   await noRawKeys(page);
   await noOverflow(page, 'm4-dashboard-ar');
 
@@ -226,13 +228,15 @@ test('owner: dashboard, VAT return, trial balance (balanced), P&L, expense with 
   await expect(page.getByRole('combobox', { name: 'الفرع' })).toHaveCount(1); // header switcher only
 
   // ── English: LTR, no raw keys, no overflow on the trial balance ──
-  await page.getByRole('button', { name: 'اللغة' }).click();
+  await page.getByTestId('user-menu-trigger').click();
+  await page.getByTestId('user-menu').getByRole('menuitem').first().click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
   await expect(page.getByRole('heading', { name: 'Trial balance' })).toBeVisible();
   await expect(page.locator('#root').getByTestId('balance-banner')).toContainText(/balanced/i);
   await noRawKeys(page);
   await noOverflow(page, 'm4-trial-balance-en');
-  await page.getByRole('button', { name: 'Language' }).click();
+  await page.getByTestId('user-menu-trigger').click();
+  await page.getByTestId('user-menu').getByRole('menuitem').first().click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
 });
 
@@ -246,7 +250,14 @@ test('manager: only Dashboard / Reports / Expenses; journal, trial balance, P&L 
   for (const n of ['لوحة التحكم', 'التقارير', 'المصروفات']) {
     await expect(nav.getByText(n, { exact: true })).toBeVisible();
   }
-  for (const n of ['قائمة الطعام', 'الإضافات', 'الطاولات', 'الموظفون', 'الأجهزة', 'الإعدادات']) {
+  for (const n of [
+    'قائمة الطعام',
+    'الإضافات',
+    'الطاولات',
+    'الموظفون',
+    'الأجهزة',
+    'إعدادات المنشأة',
+  ]) {
     await expect(nav.getByText(n, { exact: true })).toHaveCount(0);
   }
   await expect(page.getByRole('heading', { name: 'لوحة التحكم' })).toBeVisible();

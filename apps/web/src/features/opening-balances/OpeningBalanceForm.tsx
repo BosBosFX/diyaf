@@ -7,6 +7,9 @@ import {
   summarizeOpeningBalance,
   type OpeningBalanceState,
 } from '@diyaf/shared';
+import { SaveBar } from '../../components/form/SaveBar';
+import { useFieldErrors } from '../../components/form/useForm';
+import { useUnsavedGuard } from '../../components/form/unsaved-guard';
 import { Alert } from '../../components/ui/Alert';
 import { Amount } from '../../components/ui/Amount';
 import { Button } from '../../components/ui/Button';
@@ -14,7 +17,6 @@ import { Input } from '../../components/ui/Input';
 import { MoneyInput } from '../../components/ui/MoneyInput';
 import { Select } from '../../components/ui/Select';
 import { Card } from '../../components/ui/PageHeader';
-import { StickyActionBar } from '../../components/ui/StickyActionBar';
 import { ApiError } from '../../lib/api-client';
 import { errorMessage } from '../../lib/errors';
 import { toast } from '../../stores/toast-store';
@@ -39,6 +41,16 @@ function initialRows(state: OpeningBalanceState): Row[] {
   }));
   return rows.length > 0 ? rows : [newRow()];
 }
+
+/** Comparable content of the form (row keys are ignored). */
+const snapshot = (rows: Row[], date: string, memo: string) =>
+  JSON.stringify({
+    rows: rows.map((r) => ({ accountId: r.accountId, amount: r.amount, side: r.side })),
+    date,
+    memo,
+  });
+const rowsFromBaseline = (baseline: string): Row[] =>
+  (JSON.parse(baseline) as { rows: Omit<Row, 'key'>[] }).rows.map((r) => ({ ...r, key: newId() }));
 
 /** Server issue codes → `openingBalances.issue.<code>`; keyed by field ('entryDate' | 'memo' | 'lines' | 'line:<i>'). */
 function serverIssues(err: unknown): Record<string, string> {
@@ -88,8 +100,17 @@ export function OpeningBalanceForm({
   const [rows, setRows] = useState<Row[]>(() => initialRows(state));
   const [date, setDate] = useState(current?.entryDate ?? `${state.maxEntryDate.slice(0, 8)}01`);
   const [memo, setMemo] = useState(current?.memo ?? '');
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState<string | null>(null);
+  // Last saved (or loaded) content: dirty = the form differs from it.
+  const [baseline, setBaseline] = useState(() =>
+    snapshot(
+      initialRows(state),
+      current?.entryDate ?? `${state.maxEntryDate.slice(0, 8)}01`,
+      current?.memo ?? '',
+    ),
+  );
+  const dirty = snapshot(rows, date, memo) !== baseline;
+  useUnsavedGuard(dirty);
 
   const accounts = state.accounts;
   const lang = i18n.language === 'en' ? 'en' : 'ar';
@@ -118,33 +139,48 @@ export function OpeningBalanceForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows]);
 
+  // Live validation (shown on blur / submit, B11). Row errors sit on the row's account Select.
+  const body = {
+    id: docId,
+    replacesEntryId: current?.entryId ?? null,
+    entryDate: date,
+    memo: memo.trim() === '' ? null : memo.trim(),
+    lines,
+  };
+  const parsedBody = putOpeningBalanceBodySchema.safeParse(body);
+  const live: Record<string, string> = {};
+  rows.forEach((r, i) => {
+    if (r.accountId === '' && (r.amount ?? 0) > 0)
+      live[`line:${i}`] = t('openingBalances.errors.accountRequired');
+  });
+  if (locked && memo.trim().length < 3) live.memo = t('openingBalances.errors.reasonRequired');
+  if (!date) live.entryDate = t('openingBalances.errors.dateRequired');
+  else if (date > state.maxEntryDate) {
+    live.entryDate = t('openingBalances.issue.future_date', { date: state.maxEntryDate });
+  }
+  if (!parsedBody.success && Object.keys(live).length === 0) {
+    live.lines = t('openingBalances.issue.duplicate_account');
+  }
+  const fe = useFieldErrors(live);
+  const { formRef } = fe;
+
+  const discard = () => {
+    setRows(rowsFromBaseline(baseline));
+    const b = JSON.parse(baseline) as { date: string; memo: string };
+    setDate(b.date);
+    setMemo(b.memo);
+    setServerError(null);
+    fe.reset();
+  };
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setServerError(null);
-    const errs: Record<string, string> = {};
-    if (rows.some((r) => r.accountId === '' && (r.amount ?? 0) > 0)) {
-      errs.lines = t('openingBalances.errors.accountRequired');
-    }
-    if (locked && memo.trim().length < 3) errs.memo = t('openingBalances.errors.reasonRequired');
-    if (!date) errs.entryDate = t('openingBalances.errors.dateRequired');
-    else if (date > state.maxEntryDate) {
-      errs.entryDate = t('openingBalances.issue.future_date', { date: state.maxEntryDate });
-    }
-    const body = {
-      id: docId,
-      replacesEntryId: current?.entryId ?? null,
-      entryDate: date,
-      memo: memo.trim() === '' ? null : memo.trim(),
-      lines,
-    };
-    const parsed = putOpeningBalanceBodySchema.safeParse(body);
-    if (!parsed.success && Object.keys(errs).length === 0) {
-      errs.lines = t('openingBalances.issue.duplicate_account');
-    }
-    setErrors(errs);
-    if (Object.keys(errs).length > 0 || !parsed.success) return;
+    if (!dirty || !fe.submit() || !parsedBody.success) return;
     try {
-      await put.mutateAsync(parsed.data);
+      await put.mutateAsync(parsedBody.data);
+      setBaseline(snapshot(rows, date, memo));
+      fe.reset();
       toast.success({ key: 'openingBalances.saved' });
       onSaved?.();
     } catch (err) {
@@ -161,7 +197,7 @@ export function OpeningBalanceForm({
         const msg = (c: string) => t(`openingBalances.issue.${c}`, { defaultValue: '' });
         const next: Record<string, string> = {};
         for (const [k, c] of Object.entries(issues)) next[k] = msg(c) || t('validation.required');
-        setErrors(next);
+        fe.setServerErrors(next);
         if (
           !next.entryDate &&
           !next.memo &&
@@ -179,9 +215,14 @@ export function OpeningBalanceForm({
   const clearing = current !== null && counted.length === 0;
 
   return (
-    <form noValidate onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
+    <form
+      id="ob-form"
+      ref={formRef}
+      noValidate
+      onSubmit={(e) => void submit(e)}
+      className="flex flex-col gap-4"
+    >
       {locked && <Alert tone="warn">{t('openingBalances.correctionNotice')}</Alert>}
-      {serverError && <Alert>{serverError}</Alert>}
       <Card>
         <div className="grid gap-4 md:grid-cols-2">
           <Input
@@ -193,16 +234,24 @@ export function OpeningBalanceForm({
             max={state.maxEntryDate}
             disabled={dateFixed}
             hint={dateFixed ? t('openingBalances.dateFixed') : undefined}
-            error={errors.entryDate}
-            onChange={(e) => setDate(e.target.value)}
+            error={fe.error('entryDate')}
+            onBlur={fe.onBlur('entryDate')}
+            onChange={(e) => {
+              fe.change('entryDate');
+              setDate(e.target.value);
+            }}
           />
           <Input
             id="ob-memo"
             label={t(locked ? 'openingBalances.reason' : 'openingBalances.memo')}
             value={memo}
             maxLength={200}
-            error={errors.memo}
-            onChange={(e) => setMemo(e.target.value)}
+            error={fe.error('memo')}
+            onBlur={fe.onBlur('memo')}
+            onChange={(e) => {
+              fe.change('memo');
+              setMemo(e.target.value);
+            }}
           />
         </div>
       </Card>
@@ -222,8 +271,12 @@ export function OpeningBalanceForm({
                   label={t('openingBalances.account')}
                   wrapperClassName="min-w-0 basis-full md:basis-72 md:flex-1"
                   value={r.accountId}
-                  error={errors[`line:${i}`]}
-                  onChange={(e) => pickAccount(r.key, e.target.value)}
+                  error={fe.error(`line:${i}`)}
+                  onBlur={fe.onBlur(`line:${i}`)}
+                  onChange={(e) => {
+                    fe.change(`line:${i}`);
+                    pickAccount(r.key, e.target.value);
+                  }}
                 >
                   <option value="">{t('openingBalances.chooseAccount')}</option>
                   {accounts
@@ -239,7 +292,11 @@ export function OpeningBalanceForm({
                   label={t('openingBalances.amount')}
                   wrapperClassName="min-w-0 flex-1 basis-40"
                   value={r.amount}
-                  onChange={(amount) => patch(r.key, { amount })}
+                  onBlur={fe.onBlur(`line:${i}`)}
+                  onChange={(amount) => {
+                    fe.change(`line:${i}`);
+                    patch(r.key, { amount });
+                  }}
                 />
                 <div
                   role="group"
@@ -275,9 +332,9 @@ export function OpeningBalanceForm({
             );
           })}
         </ul>
-        {errors.lines && (
-          <p role="alert" className="mt-3 text-base text-danger">
-            {errors.lines}
+        {fe.error('lines') && (
+          <p role="alert" tabIndex={-1} aria-invalid="true" className="mt-3 text-base text-danger">
+            {fe.error('lines')}
           </p>
         )}
         <Button
@@ -326,24 +383,28 @@ export function OpeningBalanceForm({
         )}
       </Card>
 
-      <StickyActionBar>
-        {onCancel && (
-          <Button variant="outline" disabled={put.isPending} onClick={onCancel}>
-            {t('common.cancel')}
-          </Button>
+      <SaveBar
+        formId="ob-form"
+        layout="full"
+        dirty={dirty}
+        saving={put.isPending}
+        onDiscard={discard}
+        error={serverError ? <Alert>{serverError}</Alert> : undefined}
+        saveLabel={t(
+          locked
+            ? 'openingBalances.saveCorrection'
+            : current
+              ? 'openingBalances.saveChanges'
+              : 'openingBalances.save',
         )}
-        <Button type="submit" disabled={put.isPending}>
-          {put.isPending
-            ? t('common.saving')
-            : t(
-                locked
-                  ? 'openingBalances.saveCorrection'
-                  : current
-                    ? 'openingBalances.saveChanges'
-                    : 'openingBalances.save',
-              )}
-        </Button>
-      </StickyActionBar>
+        secondary={
+          onCancel ? (
+            <Button variant="outline" disabled={put.isPending} onClick={onCancel}>
+              {t('common.cancel')}
+            </Button>
+          ) : undefined
+        }
+      />
     </form>
   );
 }

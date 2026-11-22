@@ -13,6 +13,8 @@ import {
   type PaidFrom,
   type ReportsMeta,
 } from '@diyaf/shared';
+import { useForm } from '../../components/form/useForm';
+import { useUnsavedGuard } from '../../components/form/unsaved-guard';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { Dialog } from '../../components/ui/Dialog';
@@ -55,6 +57,19 @@ const FIELD_MESSAGES: Record<string, string> = {
   expenseDate: 'expenses.errors.date',
 };
 
+interface ExpenseValues extends Record<string, unknown> {
+  expenseDate: string;
+  accountId: string;
+  description: string;
+  total: number | null;
+  vatIncluded: boolean;
+  paidFrom: PaidFrom;
+  supplierName: string;
+  supplierVatNumber: string;
+  reference: string;
+  branchId: string;
+}
+
 export function ExpenseForm({
   open,
   meta,
@@ -68,29 +83,61 @@ export function ExpenseForm({
   const categories = useExpenseCategories();
   const create = useCreateExpense();
   const [id] = useState(newId);
-  const [date, setDate] = useState(meta.today);
-  const [accountId, setAccountId] = useState('');
-  const [description, setDescription] = useState('');
-  const [total, setTotal] = useState<number | null>(null);
-  const [vatIncluded, setVatIncluded] = useState(true);
-  const [paidFrom, setPaidFrom] = useState<PaidFrom>('cash');
-  const [supplierName, setSupplierName] = useState('');
-  const [supplierVat, setSupplierVat] = useState('');
-  const [reference, setReference] = useState('');
   const scope = useBranchScope();
   const activeBranches = useActiveBranches();
-  // Default: the scope branch, else the first by code (= the API default branch).
-  const [branchId, setBranchId] = useState(
-    scope.kind === 'branch' ? scope.branchId : (activeBranches[0]?.id ?? ''),
-  );
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const chooseBranch = scope.kind !== 'locked' && activeBranches.length > 1;
   const [serverError, setServerError] = useState<string | null>(null);
 
-  const chooseBranch = scope.kind !== 'locked' && activeBranches.length > 1;
+  const buildBody = (v: ExpenseValues): CreateExpenseBody => ({
+    id,
+    ...(chooseBranch && v.branchId ? { branchId: v.branchId } : {}),
+    expenseDate: v.expenseDate,
+    accountId: v.accountId,
+    description: v.description,
+    total: v.total ?? 0,
+    vatIncluded: v.vatIncluded,
+    paidFrom: v.paidFrom,
+    supplierName: v.supplierName,
+    supplierVatNumber: v.supplierVatNumber,
+    reference: v.reference,
+  });
+
+  const form = useForm<ExpenseValues>({
+    initial: {
+      expenseDate: meta.today,
+      accountId: '',
+      description: '',
+      total: null,
+      vatIncluded: true,
+      paidFrom: 'cash',
+      supplierName: '',
+      supplierVatNumber: '',
+      reference: '',
+      // Default: the scope branch, else the first by code (= the API default branch).
+      branchId: scope.kind === 'branch' ? scope.branchId : (activeBranches[0]?.id ?? ''),
+    },
+    validate: (v) => {
+      const out: Record<string, string> = {};
+      const parsed = createExpenseBodySchema.safeParse(buildBody(v));
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) {
+          const field = String(issue.path[0] ?? '_');
+          if (out[field]) continue;
+          out[field] = t(FIELD_MESSAGES[field] ?? 'validation.required');
+        }
+      }
+      return out;
+    },
+  });
+  const { formRef } = form;
+  const guard = useUnsavedGuard(form.dirty);
+  const v = form.values;
+
   // Live preview only: the server recomputes the real figures (computeExpenseAmounts).
+  const total = v.total;
   const preview =
     total !== null && total > 0
-      ? vatIncluded
+      ? v.vatIncluded
         ? splitVatInclusive(total)
         : { gross: total, net: total, vat: 0 }
       : null;
@@ -98,33 +145,9 @@ export function ExpenseForm({
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setServerError(null);
-    const body: CreateExpenseBody = {
-      id,
-      ...(chooseBranch && branchId ? { branchId } : {}),
-      expenseDate: date,
-      accountId,
-      description,
-      total: total ?? 0,
-      vatIncluded,
-      paidFrom,
-      supplierName,
-      supplierVatNumber: supplierVat,
-      reference,
-    };
-    const parsed = createExpenseBodySchema.safeParse(body);
-    if (!parsed.success) {
-      const out: Record<string, string> = {};
-      for (const issue of parsed.error.issues) {
-        const field = String(issue.path[0] ?? '_');
-        if (out[field]) continue;
-        out[field] = t(FIELD_MESSAGES[field] ?? 'validation.required');
-      }
-      setErrors(out);
-      return;
-    }
-    setErrors({});
+    if (!form.submit()) return;
     try {
-      await create.mutateAsync(body);
+      await create.mutateAsync(buildBody(v));
       toast.success({ key: 'expenses.created' });
       onClose();
     } catch (err) {
@@ -139,6 +162,7 @@ export function ExpenseForm({
     <Dialog
       open={open}
       onClose={onClose}
+      guard={guard}
       variant="sheet"
       title={t('expenses.new')}
       footer={
@@ -146,7 +170,7 @@ export function ExpenseForm({
           <Button variant="outline" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" form="expense-form" disabled={create.isPending}>
+          <Button type="submit" form="expense-form" busy={create.isPending}>
             {create.isPending ? t('common.saving') : t('common.save')}
           </Button>
         </>
@@ -154,6 +178,7 @@ export function ExpenseForm({
     >
       <form
         id="expense-form"
+        ref={formRef}
         noValidate
         onSubmit={(e) => void submit(e)}
         className="flex flex-col gap-4"
@@ -165,17 +190,19 @@ export function ExpenseForm({
             type="date"
             dir="ltr"
             label={t('expenses.date')}
-            value={date}
+            value={v.expenseDate}
             max={meta.today}
-            error={errors.expenseDate}
-            onChange={(e) => setDate(e.target.value)}
+            error={form.error('expenseDate')}
+            onBlur={form.onBlur('expenseDate')}
+            onChange={(e) => form.set('expenseDate', e.target.value)}
           />
           <Select
             id="exp-category"
             label={t('expenses.category')}
-            value={accountId}
-            error={errors.accountId}
-            onChange={(e) => setAccountId(e.target.value)}
+            value={v.accountId}
+            error={form.error('accountId')}
+            onBlur={form.onBlur('accountId')}
+            onChange={(e) => form.set('accountId', e.target.value)}
           >
             <option value="">{t('expenses.chooseCategory')}</option>
             {categories.data?.map((a) => (
@@ -189,9 +216,10 @@ export function ExpenseForm({
           <Select
             id="exp-branch"
             label={t('reports.branch')}
-            value={branchId}
-            error={errors.branchId}
-            onChange={(e) => setBranchId(e.target.value)}
+            value={v.branchId}
+            error={form.error('branchId')}
+            onBlur={form.onBlur('branchId')}
+            onChange={(e) => form.set('branchId', e.target.value)}
           >
             {activeBranches.map((b) => (
               <option key={b.id} value={b.id}>
@@ -203,23 +231,25 @@ export function ExpenseForm({
         <Input
           id="exp-description"
           label={t('expenses.description')}
-          value={description}
+          value={v.description}
           maxLength={EXPENSE_DESCRIPTION_MAX}
-          error={errors.description}
-          onChange={(e) => setDescription(e.target.value)}
+          error={form.error('description')}
+          onBlur={form.onBlur('description')}
+          onChange={(e) => form.set('description', e.target.value)}
         />
         <MoneyInput
           id="exp-total"
           label={t('expenses.total')}
           hint={t('expenses.totalHint')}
-          value={total}
-          error={errors.total}
-          onChange={setTotal}
+          value={v.total}
+          error={form.error('total')}
+          onBlur={form.onBlur('total')}
+          onChange={(a) => form.set('total', a)}
         />
         <Switch
           id="exp-vat"
-          checked={vatIncluded}
-          onChange={setVatIncluded}
+          checked={v.vatIncluded}
+          onChange={(x) => form.set('vatIncluded', x)}
           label={t('expenses.vatIncluded')}
         />
         <div
@@ -248,10 +278,10 @@ export function ExpenseForm({
               key={p}
               type="button"
               role="radio"
-              aria-checked={paidFrom === p}
-              onClick={() => setPaidFrom(p)}
+              aria-checked={v.paidFrom === p}
+              onClick={() => form.set('paidFrom', p)}
               className={`min-h-12 flex-1 rounded-2xl border px-6 text-lg font-medium ${
-                paidFrom === p
+                v.paidFrom === p
                   ? 'border-primary bg-primary text-white'
                   : 'border-line bg-white text-ink active:bg-primary-soft'
               }`}
@@ -264,9 +294,9 @@ export function ExpenseForm({
           <Input
             id="exp-supplier"
             label={t('expenses.supplier')}
-            value={supplierName}
+            value={v.supplierName}
             maxLength={SUPPLIER_NAME_MAX}
-            onChange={(e) => setSupplierName(e.target.value)}
+            onChange={(e) => form.set('supplierName', e.target.value)}
           />
           <Input
             id="exp-supplier-vat"
@@ -274,18 +304,20 @@ export function ExpenseForm({
             hint={t('settings.vatHint')}
             dir="ltr"
             inputMode="numeric"
-            value={supplierVat}
-            maxLength={15}
-            error={errors.supplierVatNumber}
-            onChange={(e) => setSupplierVat(e.target.value)}
+            normalize="id"
+            maxDigits={15}
+            value={v.supplierVatNumber}
+            error={form.error('supplierVatNumber')}
+            onBlur={form.onBlur('supplierVatNumber')}
+            onChange={(e) => form.set('supplierVatNumber', e.target.value)}
           />
         </div>
         <Input
           id="exp-reference"
           label={t('expenses.reference')}
-          value={reference}
+          value={v.reference}
           maxLength={EXPENSE_REFERENCE_MAX}
-          onChange={(e) => setReference(e.target.value)}
+          onChange={(e) => form.set('reference', e.target.value)}
         />
       </form>
     </Dialog>

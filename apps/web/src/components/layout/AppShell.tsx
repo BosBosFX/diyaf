@@ -6,6 +6,8 @@ import { ScrollArea } from '../ui/ScrollArea';
 export interface AppShellProps {
   /** Inner content of the fixed top bar (the layout chooses per tier). */
   header: ReactNode;
+  /** Full-height cell before the padded header row (tablet/desktop only), e.g. the brand lockup. */
+  headerStart?: ReactNode;
   /** Header surface: back office white, POS primary. */
   tone?: 'white' | 'primary';
   /** Fixed strip under the header (POS offline strip). */
@@ -29,6 +31,7 @@ const TABBAR = '5rem';
  */
 export function AppShell({
   header,
+  headerStart,
   tone = 'white',
   banner,
   sidebar,
@@ -54,11 +57,16 @@ export function AppShell({
     <div className="flex h-dvh flex-col bg-ivory" style={vars}>
       <header
         data-testid="app-header"
-        className={`relative z-20 shrink-0 px-safe pt-safe ${
+        className={`relative z-20 shrink-0 pt-safe ${
           tone === 'primary' ? 'bg-primary text-white' : 'border-b border-line bg-white'
         }`}
       >
-        <div className="flex min-h-14 items-center gap-3 md:min-h-16">{header}</div>
+        <div className="flex min-h-14 items-stretch md:min-h-16">
+          {!phone && headerStart}
+          <div className="flex min-w-0 flex-1 items-center gap-3 px-safe max-md:gap-2">
+            {header}
+          </div>
+        </div>
       </header>
       {banner && <div className="shrink-0">{banner}</div>}
       <div className="flex min-h-0 flex-1">

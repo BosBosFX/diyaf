@@ -18,6 +18,7 @@ export function ConfirmDialog({
   error,
   onConfirm,
   onClose,
+  'data-testid': testId,
 }: {
   open: boolean;
   title: string;
@@ -29,6 +30,7 @@ export function ConfirmDialog({
   error?: string | null;
   onConfirm: () => void;
   onClose: () => void;
+  'data-testid'?: string;
 }) {
   const { t } = useTranslation();
   return (
@@ -37,6 +39,7 @@ export function ConfirmDialog({
       onClose={onClose}
       title={title}
       busy={busy}
+      data-testid={testId}
       footer={
         <>
           <Button variant="outline" disabled={busy} onClick={onClose}>

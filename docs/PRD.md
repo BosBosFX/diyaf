@@ -91,6 +91,12 @@ branch switching come after the MVP.
 - **Monitoring**: an external uptime alert on the health endpoint; readable error logs. (Backups moved to the backlog by the user on 2026-11-22.)
 - **Branch deactivation blocks access**: deactivating a branch blocks its branch-bound staff logins and its device tokens with a clear error.
 
+### 13. Back-office UX polish 3 (added 2026-11-22, user-approved for M15)
+- Back-office forms never lose unsaved edits silently, show a clear saved/unsaved state with Discard, report errors on blur or save (jumping to the first one), and accept Arabic-Indic digits and pasted spaces in numeric fields.
+- The shell gets one brand lockup, a user menu, a grouped sidebar with distinct icons, a full-width save bar aligned with the form, start-aligned form pages and loading skeletons.
+- Business settings is split into four sections and gets a live 80 mm receipt preview.
+- Details: `docs/features/backoffice-ux-polish-3.md`.
+
 ## Out of scope (post-MVP)
 Subscriptions/billing, self-serve signup, inventory/recipes/COGS, payment terminal integration,
 delivery-app integrations, loyalty, per-branch prices, ZATCA Phase 2 API, native apps, hardware printers via ESC/POS (browser printing only).

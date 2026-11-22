@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { OpeningBalanceEntryDto, OpeningBalanceState } from '@diyaf/shared';
+import { FormLayout } from '../../components/layout/FormLayout';
 import { Alert } from '../../components/ui/Alert';
 import { Amount } from '../../components/ui/Amount';
 import { Badge } from '../../components/ui/Badge';
@@ -32,7 +33,7 @@ export function OpeningBalancesPage() {
   const [stale, setStale] = useState(false);
 
   return (
-    <div>
+    <FormLayout kind="full">
       <PageHeader
         title={t('openingBalances.title')}
         subtitle={
@@ -45,7 +46,12 @@ export function OpeningBalancesPage() {
         <ChooseBranch hint={t('openingBalances.chooseHint')} />
       ) : (
         <>
-          <LoadState isPending={q.isPending} error={q.error} onRetry={() => void q.refetch()} />
+          <LoadState
+            isPending={q.isPending}
+            error={q.error}
+            skeleton="form"
+            onRetry={() => void q.refetch()}
+          />
           {stale && (
             <div className="mb-4">
               <Alert tone="warn">{t('openingBalances.errors.stale')}</Alert>
@@ -70,7 +76,7 @@ export function OpeningBalancesPage() {
           )}
         </>
       )}
-    </div>
+    </FormLayout>
   );
 }
 

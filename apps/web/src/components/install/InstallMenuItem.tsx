@@ -1,20 +1,19 @@
 import { useTranslation } from 'react-i18next';
 import { useInstallPrompt } from '../../lib/install-prompt';
-import { Button } from '../ui/Button';
 import { Icon } from '../ui/icons';
 
 const FOCUS = 'focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none';
 
 /**
  * Permanent "Install app" entry of the back office. Null when installed. `row`: a 56 px row for
- * the phone More sheet; `header`: a ghost button for the tablet/desktop header. `onActivate`
+ * the phone More sheet; `menu`: an item of the user-menu popover. `onActivate`
  * runs after install() was called (e.g. to close the More sheet).
  */
 export function InstallMenuItem({
   variant,
   onActivate,
 }: {
-  variant: 'row' | 'header';
+  variant: 'row' | 'menu';
   onActivate?: () => void;
 }) {
   const { t } = useTranslation();
@@ -38,15 +37,15 @@ export function InstallMenuItem({
     );
   }
   return (
-    <Button
-      variant="ghost"
+    <button
+      type="button"
+      role="menuitem"
       data-testid="install-menu-item"
-      aria-label={t('install.menu')}
       onClick={go}
-      className="px-4"
+      className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-base font-medium text-ink focus-visible:bg-primary-soft focus-visible:outline-none active:bg-primary-soft"
     >
-      <Icon name="install" className="size-5" />
-      {t('install.menu')}
-    </Button>
+      <Icon name="install" className="size-5 text-ink-soft" />
+      <span className="truncate">{t('install.menu')}</span>
+    </button>
   );
 }

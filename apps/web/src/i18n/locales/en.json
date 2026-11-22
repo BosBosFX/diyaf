@@ -221,13 +221,19 @@
     "tables": "Tables",
     "staff": "Staff",
     "devices": "Devices",
-    "settings": "Settings",
+    "settings": "Business settings",
     "stations": "Stations",
     "reports": "Reports",
     "expenses": "Expenses",
     "help": "Help",
     "branches": "Branches",
-    "openingBalances": "Opening balances"
+    "openingBalances": "Opening balances",
+    "groups": {
+      "overview": "Overview",
+      "finance": "Finance",
+      "menu": "Menu",
+      "operations": "Operations"
+    }
   },
   "dashboard": {
     "title": "Dashboard",
@@ -600,7 +606,12 @@
     "upload": "Upload image",
     "change": "Change image",
     "remove": "Remove",
-    "hint": "JPEG, PNG or WebP, up to 2 MB"
+    "hint": "JPEG, PNG or WebP, up to 2 MB",
+    "dropPrompt": "Drag an image here or click to choose",
+    "dropActive": "Drop the image to upload it",
+    "logoHint": "JPEG, PNG or WebP, up to 2 MB, transparent PNG prints best",
+    "saveNote": "The image is saved when you press Save",
+    "logoSaveNote": "The logo is saved when you press Save"
   },
   "install": {
     "banner": {
@@ -630,7 +641,8 @@
     "expand": "Expand menu",
     "more": "More",
     "moreTitle": "More",
-    "navLabel": "Main navigation"
+    "navLabel": "Main navigation",
+    "appliesToAllBranches": "Applies to all branches"
   },
   "ui": {
     "deleteDigit": "Delete digit",
@@ -730,7 +742,7 @@
     "logo": "Business logo",
     "footerAr": "Receipt footer (Arabic)",
     "footerEn": "Receipt footer (English)",
-    "discountThreshold": "Discount needing manager approval (%)",
+    "discountThreshold": "Discount needing manager approval",
     "discountHint": "Any discount above this needs the manager PIN",
     "branchNameAr": "Branch name (Arabic)",
     "branchNameEn": "Branch name (English)",
@@ -743,7 +755,26 @@
     "phone": "Phone",
     "branchesTitle": "Branches",
     "branchMoved": "A branch's name, address and phone now live on the Branches page. The CR number stays here, for the whole business.",
-    "branchLink": "Open Branches"
+    "branchLink": "Open Branches",
+    "identityTitle": "Business identity",
+    "identityDesc": "Your name and logo, as shown at the top of the receipt",
+    "taxTitle": "Tax registration",
+    "taxDesc": "Your VAT and CR numbers are printed on every invoice",
+    "receiptTitle": "Receipt",
+    "receiptDesc": "A thank-you note or contact details for your receipts",
+    "rulesTitle": "Cashier rules",
+    "rulesDesc": "When a cashier needs a manager's approval",
+    "footerHint": "Printed at the bottom of the receipt",
+    "previewTitle": "Preview",
+    "previewOpen": "Preview receipt",
+    "previewSheetTitle": "Receipt preview",
+    "previewNote": "A sample order, not a real invoice. It updates as you type.",
+    "sample": {
+      "shawarma": "Chicken shawarma",
+      "cheese": "Extra cheese",
+      "coffee": "Arabic coffee",
+      "kunafa": "Kunafa"
+    }
   },
   "menu": {
     "subtitle": "Your restaurant items and their categories",
@@ -1522,5 +1553,19 @@
     "column": "Available in {{branch}}",
     "categoryOff": "Its category is off",
     "pickBranch": "Pick a branch at the top of the screen to set which items and categories are available there. The menu itself is shared by all branches."
+  },
+  "userMenu": {
+    "open": "Account menu: {{name}}",
+    "title": "My account"
+  },
+  "form": {
+    "allSaved": "All changes saved",
+    "unsaved": "You have unsaved changes",
+    "discard": "Discard",
+    "leaveTitle": "Unsaved changes",
+    "leaveBody": "You have unsaved changes. Leave without saving?",
+    "leave": "Leave",
+    "stay": "Stay",
+    "counterLabel": "{{count}} of {{max}} characters"
   }
 }

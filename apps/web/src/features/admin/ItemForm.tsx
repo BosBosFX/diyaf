@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { createItemBodySchema, updateItemBodySchema } from '@diyaf/shared';
+import { useForm } from '../../components/form/useForm';
+import { useUnsavedGuard } from '../../components/form/unsaved-guard';
 import { Button } from '../../components/ui/Button';
 import { Dialog } from '../../components/ui/Dialog';
 import { ImageUpload } from '../../components/ui/ImageUpload';
@@ -32,6 +34,45 @@ const sameLinks = (a: ItemModifierGroupLink[], b: ItemModifierGroupLink[]) => {
   return k(a) === k(b);
 };
 
+interface ItemValues extends Record<string, unknown> {
+  categoryId: string;
+  nameAr: string;
+  nameEn: string;
+  descriptionAr: string;
+  descriptionEn: string;
+  price: number | null;
+  imageUrl: string | null;
+  stationId: string;
+  sku: string;
+  isActive: boolean;
+  links: ItemModifierGroupLink[];
+}
+
+const commonPayload = (v: ItemValues) => ({
+  categoryId: v.categoryId,
+  nameAr: v.nameAr,
+  nameEn: v.nameEn,
+  price: v.price ?? Number.NaN,
+  stationId: v.stationId || null,
+});
+const createPayload = (v: ItemValues) => ({
+  ...commonPayload(v),
+  descriptionAr: v.descriptionAr || undefined,
+  descriptionEn: v.descriptionEn || undefined,
+  imageUrl: v.imageUrl ?? undefined,
+  sku: v.sku || undefined,
+  isActive: v.isActive,
+});
+const updatePayload = (v: ItemValues, current: ItemAdminDto) => ({
+  ...commonPayload(v),
+  version: current.version,
+  descriptionAr: v.descriptionAr,
+  descriptionEn: v.descriptionEn,
+  imageUrl: v.imageUrl,
+  sku: v.sku,
+  isActive: v.isActive,
+});
+
 export function ItemForm({
   item,
   defaultCategoryId,
@@ -56,77 +97,60 @@ export function ItemForm({
 
   // After a create whose group link step failed we keep the new row so a retry updates it.
   const [current, setCurrent] = useState<ItemAdminDto | undefined>(item);
-  const [categoryId, setCategoryId] = useState(
-    item?.categoryId ?? defaultCategoryId ?? categories[0]?.id ?? '',
-  );
-  const [nameAr, setNameAr] = useState(item?.nameAr ?? '');
-  const [nameEn, setNameEn] = useState(item?.nameEn ?? '');
-  const [descAr, setDescAr] = useState(item?.descriptionAr ?? '');
-  const [descEn, setDescEn] = useState(item?.descriptionEn ?? '');
-  const [price, setPrice] = useState<number | null>(item?.price ?? null);
-  const [imageUrl, setImageUrl] = useState<string | null>(item?.imageUrl ?? null);
-  const [stationId, setStationId] = useState(item?.stationId ?? '');
-  const [sku, setSku] = useState(item?.sku ?? '');
-  const [isActive, setIsActive] = useState(item?.isActive ?? true);
-  const [links, setLinks] = useState<ItemModifierGroupLink[]>(item?.modifierGroups ?? []);
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const [saveError, setSaveError] = useState<unknown>(null);
 
-  const busy = writes.create.isPending || writes.update.isPending || setGroups.isPending;
+  const form = useForm<ItemValues>({
+    initial: {
+      categoryId: item?.categoryId ?? defaultCategoryId ?? categories[0]?.id ?? '',
+      nameAr: item?.nameAr ?? '',
+      nameEn: item?.nameEn ?? '',
+      descriptionAr: item?.descriptionAr ?? '',
+      descriptionEn: item?.descriptionEn ?? '',
+      price: item?.price ?? null,
+      imageUrl: item?.imageUrl ?? null,
+      stationId: item?.stationId ?? '',
+      sku: item?.sku ?? '',
+      isActive: item?.isActive ?? true,
+      links: item?.modifierGroups ?? [],
+    },
+    validate: (v) => {
+      const fe: Record<string, string> = {};
+      const parsed = current
+        ? updateItemBodySchema.safeParse(updatePayload(v, current))
+        : createItemBodySchema.safeParse(createPayload(v));
+      if (!parsed.success) Object.assign(fe, fieldErrors(t, parsed.error.issues));
+      if (!v.categoryId) fe.categoryId = t('validation.required');
+      return fe;
+    },
+  });
+  const { formRef } = form;
+  const guard = useUnsavedGuard(form.dirty);
+  const v = form.values;
 
-  const showInvalid = (fe: Record<string, string>) => {
-    if (!categoryId) fe.categoryId = t('validation.required');
-    setErrors(fe);
-  };
+  const busy = writes.create.isPending || writes.update.isPending || setGroups.isPending;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setSaveError(null);
-    if (!categoryId) return void showInvalid({});
-    const common = {
-      categoryId,
-      nameAr,
-      nameEn,
-      price: price ?? Number.NaN,
-      stationId: stationId || null,
-    };
+    if (!form.submit()) return;
     let saved: ItemAdminDto;
     try {
       if (current) {
-        const parsed = updateItemBodySchema.safeParse({
-          ...common,
-          version: current.version,
-          descriptionAr: descAr,
-          descriptionEn: descEn,
-          imageUrl,
-          sku,
-          isActive,
-        });
-        if (!parsed.success) return void showInvalid(fieldErrors(t, parsed.error.issues));
-        setErrors({});
-        saved = await writes.update.mutateAsync({ id: current.id, body: parsed.data });
+        const parsed = updateItemBodySchema.parse(updatePayload(v, current));
+        saved = await writes.update.mutateAsync({ id: current.id, body: parsed });
       } else {
-        const parsed = createItemBodySchema.safeParse({
-          ...common,
-          descriptionAr: descAr || undefined,
-          descriptionEn: descEn || undefined,
-          imageUrl: imageUrl ?? undefined,
-          sku: sku || undefined,
-          isActive,
-        });
-        if (!parsed.success) return void showInvalid(fieldErrors(t, parsed.error.issues));
-        setErrors({});
-        saved = await writes.create.mutateAsync(parsed.data);
+        const parsed = createItemBodySchema.parse(createPayload(v));
+        saved = await writes.create.mutateAsync(parsed);
         setCurrent(saved);
       }
-      if (!sameLinks(links, saved.modifierGroups)) {
-        await setGroups.mutateAsync({ id: saved.id, groups: links });
+      if (!sameLinks(v.links, saved.modifierGroups)) {
+        await setGroups.mutateAsync({ id: saved.id, groups: v.links });
       }
       toast.success({ key: item ? 'items.updated' : 'items.created' });
       onClose();
     } catch (err) {
       setSaveError(err);
-      setErrors(serverFieldErrors(t, err));
+      form.setServerErrors(serverFieldErrors(t, err));
     }
   };
 
@@ -140,13 +164,14 @@ export function ItemForm({
       open
       variant="sheet"
       onClose={onClose}
+      guard={guard}
       title={t(item ? 'items.edit' : 'items.new')}
       footer={
         <>
           <Button variant="outline" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" form="item-form" disabled={busy}>
+          <Button type="submit" form="item-form" busy={busy}>
             {busy ? t('common.saving') : t('common.save')}
           </Button>
         </>
@@ -154,6 +179,7 @@ export function ItemForm({
     >
       <form
         id="item-form"
+        ref={formRef}
         onSubmit={(e) => void submit(e)}
         noValidate
         className="flex flex-col gap-4"
@@ -162,9 +188,10 @@ export function ItemForm({
         <Select
           id="i-category"
           label={t('items.category')}
-          value={categoryId}
-          error={errors.categoryId}
-          onChange={(e) => setCategoryId(e.target.value)}
+          value={v.categoryId}
+          error={form.error('categoryId')}
+          onBlur={form.onBlur('categoryId')}
+          onChange={(e) => form.set('categoryId', e.target.value)}
         >
           {categories.map((c) => (
             <option key={c.id} value={c.id}>
@@ -179,9 +206,10 @@ export function ItemForm({
             dir="rtl"
             lang="ar"
             maxLength={80}
-            value={nameAr}
-            error={errors.nameAr}
-            onChange={(e) => setNameAr(e.target.value)}
+            value={v.nameAr}
+            error={form.error('nameAr')}
+            onBlur={form.onBlur('nameAr')}
+            onChange={(e) => form.set('nameAr', e.target.value)}
           />
           <Input
             id="i-nameEn"
@@ -189,9 +217,10 @@ export function ItemForm({
             dir="ltr"
             lang="en"
             maxLength={80}
-            value={nameEn}
-            error={errors.nameEn}
-            onChange={(e) => setNameEn(e.target.value)}
+            value={v.nameEn}
+            error={form.error('nameEn')}
+            onBlur={form.onBlur('nameEn')}
+            onChange={(e) => form.set('nameEn', e.target.value)}
           />
           <Textarea
             id="i-descAr"
@@ -199,9 +228,10 @@ export function ItemForm({
             dir="rtl"
             lang="ar"
             maxLength={500}
-            value={descAr}
-            error={errors.descriptionAr}
-            onChange={(e) => setDescAr(e.target.value)}
+            value={v.descriptionAr}
+            error={form.error('descriptionAr')}
+            onBlur={form.onBlur('descriptionAr')}
+            onChange={(e) => form.set('descriptionAr', e.target.value)}
           />
           <Textarea
             id="i-descEn"
@@ -209,9 +239,10 @@ export function ItemForm({
             dir="ltr"
             lang="en"
             maxLength={500}
-            value={descEn}
-            error={errors.descriptionEn}
-            onChange={(e) => setDescEn(e.target.value)}
+            value={v.descriptionEn}
+            error={form.error('descriptionEn')}
+            onBlur={form.onBlur('descriptionEn')}
+            onChange={(e) => form.set('descriptionEn', e.target.value)}
           />
         </div>
         <div className="grid gap-4 md:grid-cols-2">
@@ -219,26 +250,29 @@ export function ItemForm({
             id="i-price"
             label={t('items.price')}
             hint={t('items.priceHint')}
-            value={price}
-            onChange={setPrice}
-            error={errors.price}
+            value={v.price}
+            onChange={(p) => form.set('price', p)}
+            onBlur={form.onBlur('price')}
+            error={form.error('price')}
           />
           <Input
             id="i-sku"
             label={t('items.sku')}
             dir="ltr"
             maxLength={40}
-            value={sku}
-            error={errors.sku}
-            onChange={(e) => setSku(e.target.value)}
+            value={v.sku}
+            error={form.error('sku')}
+            onBlur={form.onBlur('sku')}
+            onChange={(e) => form.set('sku', e.target.value)}
           />
         </div>
         <Select
           id="i-station"
           label={t('items.station')}
-          value={stationId}
-          error={errors.stationId}
-          onChange={(e) => setStationId(e.target.value)}
+          value={v.stationId}
+          error={form.error('stationId')}
+          onBlur={form.onBlur('stationId')}
+          onChange={(e) => form.set('stationId', e.target.value)}
         >
           <option value="">{t('items.noStation')}</option>
           {stations.map((s) => (
@@ -247,9 +281,18 @@ export function ItemForm({
             </option>
           ))}
         </Select>
-        <ImageUpload label={t('items.image')} value={imageUrl} onChange={setImageUrl} />
-        <GroupPicker groups={groups} value={links} onChange={setLinks} />
-        <Switch checked={isActive} onChange={setIsActive} label={t('common.active')} />
+        <ImageUpload
+          label={t('items.image')}
+          value={v.imageUrl}
+          onChange={(u) => form.set('imageUrl', u)}
+          note={v.imageUrl !== (item?.imageUrl ?? null) ? t('image.saveNote') : undefined}
+        />
+        <GroupPicker groups={groups} value={v.links} onChange={(l) => form.set('links', l)} />
+        <Switch
+          checked={v.isActive}
+          onChange={(a) => form.set('isActive', a)}
+          label={t('common.active')}
+        />
       </form>
     </Dialog>
   );

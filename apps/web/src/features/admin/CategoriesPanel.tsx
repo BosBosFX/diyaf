@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createCategoryBodySchema, updateCategoryBodySchema } from '@diyaf/shared';
+import { useForm } from '../../components/form/useForm';
+import { useUnsavedGuard } from '../../components/form/unsaved-guard';
 import { PrimaryAction } from '../../components/ui/Fab';
 import { Button } from '../../components/ui/Button';
 import { Dialog } from '../../components/ui/Dialog';
@@ -181,6 +183,29 @@ export function CategoriesPanel() {
   );
 }
 
+interface CategoryValues extends Record<string, unknown> {
+  nameAr: string;
+  nameEn: string;
+  color: string | null;
+  imageUrl: string | null;
+  sortOrder: string;
+  isActive: boolean;
+}
+
+const basePayload = (v: CategoryValues) => ({
+  nameAr: v.nameAr,
+  nameEn: v.nameEn,
+  color: v.color,
+  imageUrl: v.imageUrl,
+  sortOrder: /^\d{1,7}$/.test(v.sortOrder.trim()) ? Number(v.sortOrder) : Number.NaN,
+  isActive: v.isActive,
+});
+const createPayload = (v: CategoryValues) => ({
+  ...basePayload(v),
+  color: v.color ?? undefined,
+  imageUrl: v.imageUrl ?? undefined,
+});
+
 function CategoryForm({
   category,
   nextSort,
@@ -193,42 +218,49 @@ function CategoryForm({
   const { t } = useTranslation();
   const qc = useQueryClient();
   const writes = useCategoryWrites();
-  const [nameAr, setNameAr] = useState(category?.nameAr ?? '');
-  const [nameEn, setNameEn] = useState(category?.nameEn ?? '');
-  const [color, setColor] = useState<string | null>(category?.color ?? null);
-  const [imageUrl, setImageUrl] = useState<string | null>(category?.imageUrl ?? null);
-  const [sortOrder, setSortOrder] = useState(String(category?.sortOrder ?? nextSort));
-  const [isActive, setIsActive] = useState(category?.isActive ?? true);
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const [saveError, setSaveError] = useState<unknown>(null);
+  const form = useForm<CategoryValues>({
+    initial: {
+      nameAr: category?.nameAr ?? '',
+      nameEn: category?.nameEn ?? '',
+      color: category?.color ?? null,
+      imageUrl: category?.imageUrl ?? null,
+      sortOrder: String(category?.sortOrder ?? nextSort),
+      isActive: category?.isActive ?? true,
+    },
+    validate: (v) =>
+      fieldErrors(
+        t,
+        (category
+          ? updateCategoryBodySchema.safeParse({ ...basePayload(v), version: category.version })
+          : createCategoryBodySchema.safeParse(createPayload(v))
+        ).error?.issues ?? [],
+      ),
+  });
+  const { formRef } = form;
+  const guard = useUnsavedGuard(form.dirty);
+  const v = form.values;
   const busy = writes.create.isPending || writes.update.isPending;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setSaveError(null);
-    const sort = /^\d{1,7}$/.test(sortOrder.trim()) ? Number(sortOrder) : Number.NaN;
-    const base = { nameAr, nameEn, color, imageUrl, sortOrder: sort, isActive };
+    if (!form.submit()) return;
     try {
       if (category) {
-        const parsed = updateCategoryBodySchema.safeParse({ ...base, version: category.version });
-        if (!parsed.success) return void setErrors(fieldErrors(t, parsed.error.issues));
-        setErrors({});
-        await writes.update.mutateAsync({ id: category.id, body: parsed.data });
-      } else {
-        const parsed = createCategoryBodySchema.safeParse({
-          ...base,
-          color: color ?? undefined,
-          imageUrl: imageUrl ?? undefined,
+        const parsed = updateCategoryBodySchema.parse({
+          ...basePayload(v),
+          version: category.version,
         });
-        if (!parsed.success) return void setErrors(fieldErrors(t, parsed.error.issues));
-        setErrors({});
-        await writes.create.mutateAsync(parsed.data);
+        await writes.update.mutateAsync({ id: category.id, body: parsed });
+      } else {
+        await writes.create.mutateAsync(createCategoryBodySchema.parse(createPayload(v)));
       }
       toast.success({ key: category ? 'categories.updated' : 'categories.created' });
       onClose();
     } catch (err) {
       setSaveError(err);
-      setErrors(serverFieldErrors(t, err));
+      form.setServerErrors(serverFieldErrors(t, err));
     }
   };
 
@@ -237,13 +269,14 @@ function CategoryForm({
       open
       variant="sheet"
       onClose={onClose}
+      guard={guard}
       title={t(category ? 'categories.edit' : 'categories.new')}
       footer={
         <>
           <Button variant="outline" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" form="category-form" disabled={busy}>
+          <Button type="submit" form="category-form" busy={busy}>
             {busy ? t('common.saving') : t('common.save')}
           </Button>
         </>
@@ -251,6 +284,7 @@ function CategoryForm({
     >
       <form
         id="category-form"
+        ref={formRef}
         onSubmit={(e) => void submit(e)}
         noValidate
         className="flex flex-col gap-4"
@@ -264,13 +298,14 @@ function CategoryForm({
         />
         <NameFields
           idPrefix="c"
-          nameAr={nameAr}
-          nameEn={nameEn}
-          errors={errors}
+          nameAr={v.nameAr}
+          nameEn={v.nameEn}
+          errors={{ nameAr: form.error('nameAr') ?? '', nameEn: form.error('nameEn') ?? '' }}
           autoFocus
+          onBlur={(f) => form.onBlur(f)()}
           onChange={(p) => {
-            if (p.nameAr !== undefined) setNameAr(p.nameAr);
-            if (p.nameEn !== undefined) setNameEn(p.nameEn);
+            if (p.nameAr !== undefined) form.set('nameAr', p.nameAr);
+            if (p.nameEn !== undefined) form.set('nameEn', p.nameEn);
           }}
         />
         <div>
@@ -285,32 +320,48 @@ function CategoryForm({
                 key={c}
                 type="button"
                 role="radio"
-                aria-checked={color === c}
+                aria-checked={v.color === c}
                 aria-label={c}
-                onClick={() => setColor(c)}
+                onClick={() => form.set('color', c)}
                 style={{ background: c }}
-                className={`size-12 rounded-full border-4 ${color === c ? 'border-ink' : 'border-white shadow'}`}
+                className={`size-12 rounded-full border-4 ${v.color === c ? 'border-ink' : 'border-white shadow'}`}
               />
             ))}
-            <Button variant="ghost" onClick={() => setColor(null)} disabled={color === null}>
+            <Button
+              variant="ghost"
+              onClick={() => form.set('color', null)}
+              disabled={v.color === null}
+            >
               {t('common.clear')}
             </Button>
           </div>
-          {errors.color && <p className="mt-1 text-sm text-danger">{errors.color}</p>}
+          {form.error('color') && <p className="mt-1 text-sm text-danger">{form.error('color')}</p>}
         </div>
-        <ImageUpload label={t('categories.image')} value={imageUrl} onChange={setImageUrl} />
+        <ImageUpload
+          label={t('categories.image')}
+          value={v.imageUrl}
+          onChange={(u) => form.set('imageUrl', u)}
+          note={v.imageUrl !== (category?.imageUrl ?? null) ? t('image.saveNote') : undefined}
+        />
         <Input
           id="c-sort"
+          normalize="integer"
+          maxDigits={7}
           label={t('fields.sortOrder')}
           hint={t('fields.sortOrderHint')}
           dir="ltr"
           inputMode="numeric"
           wrapperClassName="max-w-40"
-          value={sortOrder}
-          error={errors.sortOrder}
-          onChange={(e) => setSortOrder(e.target.value)}
+          value={v.sortOrder}
+          error={form.error('sortOrder')}
+          onBlur={form.onBlur('sortOrder')}
+          onChange={(e) => form.set('sortOrder', e.target.value)}
         />
-        <Switch checked={isActive} onChange={setIsActive} label={t('common.active')} />
+        <Switch
+          checked={v.isActive}
+          onChange={(a) => form.set('isActive', a)}
+          label={t('common.active')}
+        />
       </form>
     </Dialog>
   );

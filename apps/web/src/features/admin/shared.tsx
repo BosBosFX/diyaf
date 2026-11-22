@@ -2,12 +2,15 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { UseMutationResult } from '@tanstack/react-query';
 import { nameSchema, sortOrderSchema } from '@diyaf/shared';
+import { useForm, type FieldErrors } from '../../components/form/useForm';
+import { useUnsavedGuard } from '../../components/form/unsaved-guard';
 import { Dialog } from '../../components/ui/Dialog';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Input } from '../../components/ui/Input';
-import { Skeleton } from '../../components/ui/Skeleton';
+import { FormSkeleton, Skeleton } from '../../components/ui/Skeleton';
+import { useBreakpoint } from '../../lib/breakpoints';
 import { errorMessage, isVersionConflict } from '../../lib/errors';
 import { toast } from '../../stores/toast-store';
 
@@ -31,6 +34,7 @@ export function NameFields({
   onChange,
   errors,
   autoFocus,
+  onBlur,
 }: {
   idPrefix: string;
   nameAr: string;
@@ -38,6 +42,7 @@ export function NameFields({
   onChange: (patch: { nameAr?: string; nameEn?: string }) => void;
   errors: Record<string, string>;
   autoFocus?: boolean;
+  onBlur?: (field: 'nameAr' | 'nameEn') => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -51,6 +56,7 @@ export function NameFields({
         maxLength={80}
         autoFocus={autoFocus}
         error={errors.nameAr}
+        onBlur={() => onBlur?.('nameAr')}
         onChange={(e) => onChange({ nameAr: e.target.value })}
       />
       <Input
@@ -61,6 +67,7 @@ export function NameFields({
         value={nameEn}
         maxLength={80}
         error={errors.nameEn}
+        onBlur={() => onBlur?.('nameEn')}
         onChange={(e) => onChange({ nameEn: e.target.value })}
       />
     </div>
@@ -180,25 +187,31 @@ export function RowActions({
 }
 
 /** Loading placeholder shaped like the content (P3-05). `kpis` mirrors the KpiTile grid. */
-export function LoadSkeleton({ skeleton = 'rows' }: { skeleton?: 'kpis' | 'rows' | 'cards' }) {
+export type LoadSkeletonKind = 'kpis' | 'rows' | 'cards' | 'form';
+
+/** Default shape: cards on phones, rows elsewhere. */
+export function LoadSkeleton({ skeleton }: { skeleton?: LoadSkeletonKind }) {
   const { t } = useTranslation();
+  const phone = useBreakpoint() === 'phone';
+  const kind = skeleton ?? (phone ? 'cards' : 'rows');
+  if (kind === 'form') return <FormSkeleton />;
   return (
     <div role="status" aria-label={t('app.loading')}>
-      {skeleton === 'kpis' && (
+      {kind === 'kpis' && (
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-28 rounded-3xl" />
           ))}
         </div>
       )}
-      {skeleton === 'rows' && (
+      {kind === 'rows' && (
         <div className="flex flex-col gap-3 rounded-3xl border border-line bg-white p-4">
           {[0, 1, 2, 3, 4, 5].map((i) => (
             <Skeleton key={i} className="h-10" />
           ))}
         </div>
       )}
-      {skeleton === 'cards' && (
+      {kind === 'cards' && (
         <div className="flex flex-col gap-3">
           {[0, 1, 2, 3, 4, 5].map((i) => (
             <Skeleton key={i} className="h-20 rounded-3xl" />
@@ -213,12 +226,12 @@ export function LoadState({
   isPending,
   error,
   onRetry,
-  skeleton = 'rows',
+  skeleton,
 }: {
   isPending: boolean;
   error: unknown;
   onRetry: () => void;
-  skeleton?: 'kpis' | 'rows' | 'cards';
+  skeleton?: LoadSkeletonKind;
 }) {
   const { t } = useTranslation();
   if (isPending) return <LoadSkeleton skeleton={skeleton} />;
@@ -249,6 +262,8 @@ export interface NameSortValues {
   sortOrder: number;
 }
 
+const toSort = (s: string) => (/^\d{1,7}$/.test(s.trim()) ? Number(s) : Number.NaN);
+
 /** Sheet with the bilingual name + sort order, shared by stations and floor areas. */
 export function NameSortDialog({
   title,
@@ -267,26 +282,38 @@ export function NameSortDialog({
   onReload: () => void;
 }) {
   const { t } = useTranslation();
-  const [nameAr, setNameAr] = useState(record?.nameAr ?? '');
-  const [nameEn, setNameEn] = useState(record?.nameEn ?? '');
-  const [sort, setSort] = useState(String(record?.sortOrder ?? nextSort));
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const [saveError, setSaveError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  const form = useForm({
+    initial: {
+      nameAr: record?.nameAr ?? '',
+      nameEn: record?.nameEn ?? '',
+      sortOrder: String(record?.sortOrder ?? nextSort),
+    },
+    validate: (v) => {
+      const fe: FieldErrors<{ nameAr: string; nameEn: string; sortOrder: string }> = {};
+      if (!nameSchema.safeParse(v.nameAr).success) fe.nameAr = t('validation.required');
+      if (!nameSchema.safeParse(v.nameEn).success) fe.nameEn = t('validation.required');
+      if (!sortOrderSchema.safeParse(toSort(v.sortOrder)).success)
+        fe.sortOrder = t('validation.invalid');
+      return fe;
+    },
+  });
+  const { formRef } = form;
+  const guard = useUnsavedGuard(form.dirty);
+  const v = form.values;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setSaveError(null);
-    const fe: Record<string, string> = {};
-    if (!nameSchema.safeParse(nameAr).success) fe.nameAr = t('validation.required');
-    if (!nameSchema.safeParse(nameEn).success) fe.nameEn = t('validation.required');
-    const sortOrder = /^\d{1,7}$/.test(sort.trim()) ? Number(sort) : Number.NaN;
-    if (!sortOrderSchema.safeParse(sortOrder).success) fe.sortOrder = t('validation.invalid');
-    setErrors(fe);
-    if (Object.keys(fe).length) return;
+    if (!form.submit()) return;
     setBusy(true);
     try {
-      await onSave({ nameAr: nameAr.trim(), nameEn: nameEn.trim(), sortOrder });
+      await onSave({
+        nameAr: v.nameAr.trim(),
+        nameEn: v.nameEn.trim(),
+        sortOrder: toSort(v.sortOrder),
+      });
       onClose();
     } catch (err) {
       setSaveError(err);
@@ -300,13 +327,14 @@ export function NameSortDialog({
       open
       variant="sheet"
       onClose={onClose}
+      guard={guard}
       title={title}
       footer={
         <>
           <Button variant="outline" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" form="name-sort-form" disabled={busy}>
+          <Button type="submit" form="name-sort-form" busy={busy}>
             {busy ? t('common.saving') : t('common.save')}
           </Button>
         </>
@@ -314,6 +342,7 @@ export function NameSortDialog({
     >
       <form
         id="name-sort-form"
+        ref={formRef}
         onSubmit={(e) => void submit(e)}
         noValidate
         className="flex flex-col gap-4"
@@ -327,25 +356,29 @@ export function NameSortDialog({
         />
         <NameFields
           idPrefix="ns"
-          nameAr={nameAr}
-          nameEn={nameEn}
-          errors={errors}
+          nameAr={v.nameAr}
+          nameEn={v.nameEn}
+          errors={{ nameAr: form.error('nameAr') ?? '', nameEn: form.error('nameEn') ?? '' }}
           autoFocus
+          onBlur={(f) => form.onBlur(f)()}
           onChange={(p) => {
-            if (p.nameAr !== undefined) setNameAr(p.nameAr);
-            if (p.nameEn !== undefined) setNameEn(p.nameEn);
+            if (p.nameAr !== undefined) form.set('nameAr', p.nameAr);
+            if (p.nameEn !== undefined) form.set('nameEn', p.nameEn);
           }}
         />
         <Input
           id="ns-sort"
+          normalize="integer"
+          maxDigits={7}
           label={t('fields.sortOrder')}
           hint={t('fields.sortOrderHint')}
           dir="ltr"
           inputMode="numeric"
           wrapperClassName="max-w-40"
-          value={sort}
-          error={errors.sortOrder}
-          onChange={(e) => setSort(e.target.value)}
+          value={v.sortOrder}
+          error={form.error('sortOrder')}
+          onBlur={form.onBlur('sortOrder')}
+          onChange={(e) => form.set('sortOrder', e.target.value)}
         />
       </form>
     </Dialog>

@@ -32,7 +32,8 @@ test('owner signs in to the Arabic RTL back office, then toggles to English', as
   );
   await page.screenshot({ path: 'test-results/admin-ar.png' });
 
-  await page.getByRole('button', { name: 'اللغة' }).click();
+  await page.getByTestId('user-menu-trigger').click();
+  await page.getByTestId('user-menu').getByRole('menuitem').first().click();
   await expect(html).toHaveAttribute('dir', 'ltr');
   await expect(html).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('navigation').getByText('Dashboard')).toBeVisible();

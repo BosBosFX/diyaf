@@ -1,6 +1,7 @@
 import { GateBlockedContext } from '../../app/device-gate/blocked-context';
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useId,
@@ -10,6 +11,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import type { UnsavedGuard } from '../form/unsaved-guard';
 
 /** Open dialogs, oldest first: only the last (topmost) reacts to Escape and traps Tab. */
 /**
@@ -68,6 +70,8 @@ export function Dialog({
   variant = 'center',
   busy = false,
   bare = false,
+  guard,
+  'data-testid': testId,
 }: {
   open: boolean;
   onClose: () => void;
@@ -79,6 +83,9 @@ export function Dialog({
   busy?: boolean;
   /** No body padding or scrolling: a child with its own scroll region (cart sheet) fills it. */
   bare?: boolean;
+  /** Dirty form: backdrop, Escape and × ask "Leave without saving?" first (M15-SPEC B8). */
+  guard?: UnsavedGuard;
+  'data-testid'?: string;
 }) {
   const { t } = useTranslation();
   const titleId = useId();
@@ -89,10 +96,19 @@ export function Dialog({
   // Hidden by the device gate: a portaled dialog must not trap focus or handle keys behind the overlay.
   const gateBlocked = useContext(GateBlockedContext);
 
+  const guardRef = useRef(guard);
   useEffect(() => {
     onCloseRef.current = onClose;
     busyRef.current = busy;
+    guardRef.current = guard;
   });
+
+  /** Backdrop / Escape / ×: a dirty guarded form asks first; the explicit Cancel button does not. */
+  const requestClose = useCallback(() => {
+    const g = guardRef.current;
+    if (g?.dirty) void g.confirmLeave().then((ok) => ok && onCloseRef.current());
+    else onCloseRef.current();
+  }, []);
 
   // The opener is remembered when the dialog opens (not when the trap re-arms after a gate block)
   // and gets focus back on close, if it is still in the document.
@@ -113,7 +129,7 @@ export function Dialog({
     const onKey = (e: KeyboardEvent) => {
       if (!isTop(token)) return;
       if (e.key === 'Escape') {
-        if (!busyRef.current) onCloseRef.current();
+        if (!busyRef.current) requestClose();
         return;
       }
       if (e.key !== 'Tab' || !panel.current) return;
@@ -142,7 +158,7 @@ export function Dialog({
       active.delete(token);
       emit();
     };
-  }, [open, gateBlocked, titleId, parent]);
+  }, [open, gateBlocked, titleId, parent, requestClose]);
 
   if (!open) return null;
   const sheet = variant === 'sheet';
@@ -153,9 +169,14 @@ export function Dialog({
         sheet ? 'md:justify-end' : 'md:items-center md:justify-center md:p-4'
       }`}
     >
-      <div className="absolute inset-0 bg-ink/40" aria-hidden onClick={() => !busy && onClose()} />
+      <div
+        className="absolute inset-0 bg-ink/40"
+        aria-hidden
+        onClick={() => !busy && requestClose()}
+      />
       <div
         ref={panel}
+        data-testid={testId}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -177,7 +198,7 @@ export function Dialog({
           <button
             type="button"
             aria-label={t('common.close')}
-            onClick={onClose}
+            onClick={requestClose}
             className="grid size-12 place-items-center rounded-2xl text-2xl text-ink-soft focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none active:bg-primary-soft"
           >
             ×

@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import i18n from '../i18n';
 import { LangToggle } from '../components/LangToggle';
 import { SettingsPage } from '../features/admin/SettingsPage';
@@ -51,30 +51,80 @@ describe('Settings page', () => {
     await act(() => i18n.changeLanguage('ar'));
   });
 
-  it('validates the VAT number live', async () => {
+  it('renders the four sections, the preview and the matching title', async () => {
+    mockApi([getSettings]);
+    renderAdmin(<SettingsPage />);
+    await screen.findByLabelText(i18n.t('settings.vatNumber'));
+    for (const k of ['identityTitle', 'taxTitle', 'receiptTitle', 'rulesTitle']) {
+      expect(screen.getByRole('heading', { name: i18n.t(`settings.${k}`) })).toBeInTheDocument();
+    }
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(i18n.t('settings.title'));
+    expect(i18n.t('settings.title')).toBe(i18n.t('nav.settings'));
+    expect(screen.getByTestId('receipt-preview')).toBeInTheDocument();
+    expect(screen.getByText(i18n.t('form.allSaved'))).toBeInTheDocument();
+    expect(screen.queryByTestId('discard-button')).toBeNull();
+  });
+
+  it('shows a VAT error only after blur, and accepts Arabic digits and pasted spaces', async () => {
     mockApi([getSettings]);
     renderAdmin(<SettingsPage />);
     const vat = await screen.findByLabelText(i18n.t('settings.vatNumber'));
-    expect(screen.queryByText(i18n.t('validation.vat'))).toBeNull();
-
     fireEvent.change(vat, { target: { value: '123' } });
+    expect(screen.queryByText(i18n.t('validation.vat'))).toBeNull(); // not while typing
+    fireEvent.blur(vat);
     expect(screen.getByText(i18n.t('validation.vat'))).toBeInTheDocument();
 
-    fireEvent.change(vat, { target: { value: '400000000000003' } }); // must start with 3
-    expect(screen.getByText(i18n.t('validation.vat'))).toBeInTheDocument();
-
-    fireEvent.change(vat, { target: { value: '300000000000003' } });
+    fireEvent.change(vat, { target: { value: '٣٠٠ ٠٠٠ ٠٠٠ ٠٠٠ ٠٠٣' } });
+    expect(vat).toHaveValue('300000000000003');
     expect(screen.queryByText(i18n.t('validation.vat'))).toBeNull();
   });
 
-  it('validates the CR number (10 digits)', async () => {
+  it('limits the CR number to 10 digits and flags a short one on blur', async () => {
     mockApi([getSettings]);
     renderAdmin(<SettingsPage />);
     const cr = await screen.findByLabelText(new RegExp(i18n.t('settings.crNumber')));
     fireEvent.change(cr, { target: { value: '12345' } });
+    fireEvent.blur(cr);
     expect(screen.getByText(i18n.t('validation.cr'))).toBeInTheDocument();
-    fireEvent.change(cr, { target: { value: '1234567890' } });
+    fireEvent.change(cr, { target: { value: '12345678901234' } });
+    expect(cr).toHaveValue('1234567890');
     expect(screen.queryByText(i18n.t('validation.cr'))).toBeNull();
+  });
+
+  it('rejects a comma in the discount threshold after blur and accepts Arabic digits', async () => {
+    mockApi([getSettings]);
+    renderAdmin(<SettingsPage />);
+    const d = await screen.findByLabelText(new RegExp(i18n.t('settings.discountThreshold')));
+    fireEvent.change(d, { target: { value: '1,5' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.blur(d);
+    expect(d).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.change(d, { target: { value: '١٠' } });
+    expect(d).not.toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('dirty shows Discard; Discard restores the saved values', async () => {
+    mockApi([getSettings]);
+    renderAdmin(<SettingsPage />);
+    const nameEn = await screen.findByLabelText(i18n.t('fields.nameEn'));
+    fireEvent.change(nameEn, { target: { value: 'Changed' } });
+    expect(screen.getByText(i18n.t('form.unsaved'))).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('discard-button'));
+    expect(nameEn).toHaveValue('Diyaf');
+    expect(screen.getByText(i18n.t('form.allSaved'))).toBeInTheDocument();
+    expect(screen.queryByTestId('discard-button')).toBeNull();
+  });
+
+  it('the preview reflects a typed footer, and is labelled as a sample', async () => {
+    mockApi([getSettings]);
+    renderAdmin(<SettingsPage />);
+    const footer = await screen.findByLabelText(i18n.t('settings.footerEn'));
+    fireEvent.change(footer, { target: { value: 'See you soon' } });
+    const preview = screen.getByTestId('receipt-preview');
+    expect(within(preview).getByText('See you soon')).toBeInTheDocument();
+    expect(within(preview).getAllByText(i18n.t('settings.previewTitle')).length).toBeGreaterThan(0);
+    expect(within(preview).getByText(i18n.t('settings.previewNote'))).toBeInTheDocument();
+    expect(within(preview).getByText(/P00-000001/)).toBeInTheDocument();
   });
 
   it('sends only the tenant section with its version (the branch section moved to Branches)', async () => {

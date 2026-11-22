@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { parseSarToHalalas } from '@diyaf/shared';
+import { normalizeDigits } from '../../lib/digits';
 import { halalasToInput } from '../../lib/format';
 import { CurrencySign } from './CurrencySign';
-import { FormField, controlClass, describedBy } from './FormField';
+import { FormField, controlClassFor, describedBy } from './FormField';
 
 /**
  * SAR amount typed as "35.50", reported as integer halalas (3550). Parsing is the shared
@@ -18,6 +19,7 @@ export function MoneyInput({
   error,
   hint,
   wrapperClassName,
+  onBlur,
 }: {
   id: string;
   label: string;
@@ -26,6 +28,7 @@ export function MoneyInput({
   error?: string | null;
   hint?: string;
   wrapperClassName?: string;
+  onBlur?: () => void;
 }) {
   const { t } = useTranslation();
   const [text, setText] = useState(value === null ? '' : halalasToInput(value));
@@ -43,8 +46,9 @@ export function MoneyInput({
           autoComplete="off"
           value={text}
           placeholder="0.00"
+          onBlur={onBlur}
           onChange={(e) => {
-            const v = e.target.value;
+            const v = normalizeDigits(e.target.value, 'decimal');
             setText(v);
             if (v.trim() === '') {
               setInvalid(false);
@@ -55,7 +59,7 @@ export function MoneyInput({
             setInvalid(parsed === null);
             onChange(parsed);
           }}
-          className={`${controlClass} pe-16 text-start rtl:text-end ${shown ? 'border-danger' : 'border-line'}`}
+          className={`${controlClassFor({ error: shown })} pe-16 text-start rtl:text-end`}
           {...describedBy(id, shown, hint)}
         />
         <span

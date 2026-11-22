@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { I18nextProvider } from 'react-i18next';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { createMemoryRouter, Route, RouterProvider, Routes } from 'react-router';
 import i18n from '../i18n';
 import { AdminLayout } from '../components/layout/AdminLayout';
 import { DevicesPage } from '../features/admin/DevicesPage';
@@ -224,18 +224,30 @@ describe('phone shell: tab bar and More sheet per role', () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <I18nextProvider i18n={i18n}>
-          <MemoryRouter initialEntries={['/admin/menu']}>
-            <Routes>
-              <Route path="/admin" element={<AdminLayout />}>
-                <Route path="menu" element={<div>menu-page</div>} />
-              </Route>
-            </Routes>
-          </MemoryRouter>
+          <RouterProvider
+            router={createMemoryRouter(
+              [
+                {
+                  path: '*',
+                  element: (
+                    <>
+                      <Routes>
+                        <Route path="/admin" element={<AdminLayout />}>
+                          <Route path="menu" element={<div>menu-page</div>} />
+                        </Route>
+                      </Routes>
+                    </>
+                  ),
+                },
+              ],
+              { initialEntries: ['/admin/menu'] },
+            )}
+          />
         </I18nextProvider>
       </QueryClientProvider>,
     );
 
-  it('owner: four tabs + More listing the other six, language and logout', () => {
+  it('owner: four tabs + More listing the other pages (grouped), account actions in the user menu', () => {
     me('owner');
     open();
     const bar = screen.getByTestId('app-tabbar');
@@ -249,15 +261,20 @@ describe('phone shell: tab bar and More sheet per role', () => {
     const sheet = screen.getByRole('dialog');
     for (const k of ['modifiers', 'stations', 'tables', 'staff', 'devices', 'settings'])
       expect(within(sheet).getByText(T(`nav.${k}`))).toBeInTheDocument();
-    expect(within(sheet).getByRole('button', { name: T('common.logout') })).toBeInTheDocument();
-    expect(
-      within(sheet).getByRole('button', { name: T('common.languageLabel') }),
-    ).toBeInTheDocument();
+    // language / logout moved out of the More sheet into the user menu (M15)
+    expect(within(sheet).queryByRole('button', { name: T('common.logout') })).toBeNull();
+    expect(within(sheet).getByTestId('more-group-operations')).toBeInTheDocument();
+    expect(within(sheet).getByText(T('nav.groups.operations'))).toBeInTheDocument();
+    fireEvent.click(within(sheet).getByRole('button', { name: T('common.close') }));
+    fireEvent.click(screen.getByTestId('user-menu-trigger'));
+    const menu = screen.getByTestId('user-menu');
+    expect(within(menu).getByRole('button', { name: T('common.logout') })).toBeInTheDocument();
+    expect(within(menu).getByText(T('common.language'))).toBeInTheDocument();
     // no sidebar on a phone
     expect(screen.queryByTestId('app-sidebar')).toBeNull();
   });
 
-  it('manager: three tabs + More with only language, user and logout', () => {
+  it('manager: three tabs + More with only Help; account actions in the user menu', () => {
     me('manager');
     open();
     const bar = screen.getByTestId('app-tabbar');
@@ -266,6 +283,7 @@ describe('phone shell: tab bar and More sheet per role', () => {
     fireEvent.click(within(bar).getByRole('button', { name: T('shell.more') }));
     const sheet = screen.getByRole('dialog');
     expect(within(sheet).queryByText(T('nav.settings'))).toBeNull();
-    expect(within(sheet).getByRole('button', { name: T('common.logout') })).toBeInTheDocument();
+    expect(within(sheet).getByText(T('nav.help'))).toBeInTheDocument();
+    expect(within(sheet).queryByRole('button', { name: T('common.logout') })).toBeNull();
   });
 });

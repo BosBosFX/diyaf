@@ -18,6 +18,12 @@ async function login(page: Page) {
 const nav = (page: Page, name: string) =>
   page.getByRole('navigation').getByText(name, { exact: true });
 
+/** M15: the language switch lives in the user menu (avatar button in the header). */
+async function toggleLang(page: Page) {
+  await page.getByTestId('user-menu-trigger').click();
+  await page.getByTestId('user-menu').getByRole('menuitem').first().click();
+}
+
 // loginSlot() may wait up to ~60 s for a free login slot.
 test.setTimeout(120_000);
 
@@ -77,7 +83,7 @@ test('edit Chicken Kabsa price, persists after reload, switch to English, images
   await page.screenshot({ path: 'test-results/menu-ar.png', fullPage: true });
 
   // switch to English
-  await page.getByRole('button', { name: 'اللغة' }).click();
+  await toggleLang(page);
   await expect(html).toHaveAttribute('dir', 'ltr');
   await expect(html).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('heading', { name: 'Menu' })).toBeVisible();
@@ -93,7 +99,7 @@ test('edit Chicken Kabsa price, persists after reload, switch to English, images
 
 test('invalid VAT number shows the inline error and is not saved', async ({ page }) => {
   await login(page);
-  await nav(page, 'الإعدادات').click();
+  await nav(page, 'إعدادات المنشأة').click();
   const vat = page.getByLabel('الرقم الضريبي');
   await expect(vat).toHaveValue('300000000000003');
   await vat.fill('123');
@@ -103,7 +109,7 @@ test('invalid VAT number shows the inline error and is not saved', async ({ page
   await page.screenshot({ path: 'test-results/settings-vat-error-ar.png' });
 
   // English message too
-  await page.getByRole('button', { name: 'اللغة' }).click();
+  await toggleLang(page);
   await expect(
     page.getByText('VAT number must be 15 digits, starting and ending with 3'),
   ).toBeVisible();

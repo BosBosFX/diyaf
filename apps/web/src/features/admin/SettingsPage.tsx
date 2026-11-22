@@ -1,21 +1,31 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { updateTenantSettingsSchema, vatNumberSchema, crNumberSchema } from '@diyaf/shared';
+import { updateTenantSettingsSchema } from '@diyaf/shared';
+import { SaveBar } from '../../components/form/SaveBar';
+import { useForm } from '../../components/form/useForm';
+import { useUnsavedGuard } from '../../components/form/unsaved-guard';
+import { FormLayout } from '../../components/layout/FormLayout';
 import { Button } from '../../components/ui/Button';
-import { StickyActionBar } from '../../components/ui/StickyActionBar';
+import { Dialog } from '../../components/ui/Dialog';
+import { Icon } from '../../components/ui/icons';
 import { ImageUpload } from '../../components/ui/ImageUpload';
 import { Input, Textarea } from '../../components/ui/Input';
 import { Card, PageHeader } from '../../components/ui/PageHeader';
+import { SectionCard } from '../../components/ui/SectionCard';
+import { useBranches, useBranchScope, useActiveBranches } from '../../lib/branch-scope';
+import { useBreakpoint } from '../../lib/breakpoints';
 import { bpToPercentInput, parsePercentToBp } from '../../lib/format';
-import { fieldErrors, validateField } from '../../lib/validation';
+import { fieldErrors } from '../../lib/validation';
 import type { SettingsDto } from '../../lib/types';
+import { useAuthStore } from '../../stores/auth-store';
 import { toast } from '../../stores/toast-store';
 import { useSettings, useUpdateSettings } from './data';
+import { buildSampleReceipt } from './settings/sample-receipt';
+import { SettingsPreview, SettingsPreviewSheetBody } from './settings/SettingsPreview';
 import { LoadState, SaveError } from './shared';
 
-interface FormState {
-  // tenant
+interface FormState extends Record<string, unknown> {
   nameAr: string;
   nameEn: string;
   vatNumber: string;
@@ -26,16 +36,6 @@ interface FormState {
   discountPct: string;
 }
 
-const TENANT_FIELDS = [
-  'nameAr',
-  'nameEn',
-  'vatNumber',
-  'crNumber',
-  'logoUrl',
-  'receiptFooterAr',
-  'receiptFooterEn',
-  'discountPct',
-] as const;
 function toForm(d: SettingsDto): FormState {
   const { tenant: te } = d;
   return {
@@ -64,77 +64,64 @@ function tenantPayload(f: FormState, version: number) {
   };
 }
 
-const differs = (a: FormState, b: FormState, keys: readonly (keyof FormState)[]) =>
-  keys.some((k) => a[k] !== b[k]);
-
 export function SettingsPage() {
   const { t } = useTranslation();
   const q = useSettings();
   const [epoch, setEpoch] = useState(0);
 
-  return (
-    <div>
-      <div className="mx-auto max-w-3xl">
-        <PageHeader title={t('settings.title')} subtitle={t('settings.subtitle')} />
+  if (!q.data) {
+    return (
+      <div>
+        <FormLayout kind="form">
+          <PageHeader title={t('settings.title')} subtitle={t('settings.subtitle')} />
+          <LoadState
+            isPending={q.isPending}
+            error={q.error}
+            onRetry={() => void q.refetch()}
+            skeleton="form"
+          />
+        </FormLayout>
       </div>
-      <LoadState isPending={q.isPending} error={q.error} onRetry={() => void q.refetch()} />
-      {q.data && (
-        <SettingsForm
-          key={`${q.data.tenant.version}-${epoch}`}
-          data={q.data}
-          onReload={async () => {
-            await q.refetch();
-            setEpoch((n) => n + 1);
-          }}
-        />
-      )}
-    </div>
+    );
+  }
+  return (
+    <SettingsForm
+      key={epoch}
+      data={q.data}
+      onReload={async () => {
+        await q.refetch();
+        setEpoch((n) => n + 1);
+      }}
+    />
   );
 }
 
 function SettingsForm({ data, onReload }: { data: SettingsDto; onReload: () => Promise<void> }) {
   const { t } = useTranslation();
   const save = useUpdateSettings();
-  const initial = useMemo(() => toForm(data), [data]);
-  const [f, setF] = useState<FormState>(initial);
-  const [touched, setTouched] = useState<Set<string>>(new Set());
-  const [submitted, setSubmitted] = useState(false);
+  const bp = useBreakpoint();
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [issuedAt] = useState(() => new Date(Math.floor(Date.now() / 1000) * 1000));
 
-  const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setF((s) => ({ ...s, [k]: v }));
-  const touch = (k: string) => setTouched((s) => new Set(s).add(k));
-
-  const tenantDirty = differs(f, initial, TENANT_FIELDS);
-
-  // Run both section schemas on every render so VAT/CR errors appear while typing.
-  const allErrors = useMemo(() => {
-    const out: Record<string, string> = {};
-    const te = tenantDirty
-      ? updateTenantSettingsSchema.safeParse(tenantPayload(f, data.tenant.version))
-      : null;
-    if (te && !te.success) Object.assign(out, fieldErrors(t, te.error.issues));
-    if (out.discountApprovalBp) out.discountPct = out.discountApprovalBp;
-    return out;
-  }, [f, data, t, tenantDirty]);
-
-  const err = (field: string, live = false) =>
-    submitted || touched.has(field) || (live && f[field as keyof FormState] !== '')
-      ? (allErrors[field] ?? null)
-      : null;
-
-  // Standalone checks keep the message identical to what the shared schema enforces.
-  const vatError =
-    f.vatNumber !== '' || touched.has('vatNumber') || submitted
-      ? validateField(t, 'vatNumber', vatNumberSchema, f.vatNumber)
-      : null;
-  const crError =
-    f.crNumber !== '' ? validateField(t, 'crNumber', crNumberSchema, f.crNumber) : null;
+  const form = useForm<FormState>({
+    initial: useMemo(() => toForm(data), [data]),
+    validate: (v) => {
+      const out: Record<string, string> = {};
+      const r = updateTenantSettingsSchema.safeParse(tenantPayload(v, data.tenant.version));
+      if (!r.success) Object.assign(out, fieldErrors(t, r.error.issues));
+      if (out.discountApprovalBp) out.discountPct = out.discountApprovalBp;
+      return out;
+    },
+  });
+  const { formRef } = form;
+  const { values: f } = form;
+  useUnsavedGuard(form.dirty);
 
   const doSave = async () => {
-    setSubmitted(true);
-    if (Object.keys(allErrors).length > 0) return;
-    if (!tenantDirty) return;
+    if (!form.submit() || !form.dirty) return;
     try {
       await save.mutateAsync({ tenant: tenantPayload(f, data.tenant.version) });
+      form.commit();
       toast.success({ key: 'settings.saved' });
     } catch {
       /* shown by the Alert inside the save bar */
@@ -145,13 +132,57 @@ function SettingsForm({ data, onReload }: { data: SettingsDto; onReload: () => P
     void doSave();
   };
 
-  const dirty = tenantDirty;
+  // Live preview data: the branch the owner is looking at, else the first active one.
+  const scope = useBranchScope();
+  const allBranches = useBranches().data;
+  const active = useActiveBranches();
+  const user = useAuthStore((s) => s.user);
+  const branch =
+    (scope.kind === 'branch' ? allBranches?.find((b) => b.id === scope.branchId) : undefined) ??
+    active[0] ??
+    null;
+  const model = buildSampleReceipt({
+    nameAr: f.nameAr,
+    nameEn: f.nameEn,
+    vatNumber: f.vatNumber,
+    crNumber: f.crNumber,
+    logoUrl: f.logoUrl,
+    footerAr: f.receiptFooterAr,
+    footerEn: f.receiptFooterEn,
+    timezone: data.tenant.timezone,
+    branch,
+    cashier: user ? { nameAr: user.nameAr, nameEn: user.nameEn } : null,
+    issuedAt,
+  });
 
   return (
-    <form onSubmit={submit} noValidate>
-      <div className="mx-auto flex max-w-3xl flex-col gap-6 ">
-        <Card title={t('settings.business')}>
-          <div className="flex flex-col gap-4">
+    <div>
+      <PageHeader
+        title={t('settings.title')}
+        subtitle={t('settings.subtitle')}
+        scopeNote={active.length >= 2 ? t('shell.appliesToAllBranches') : undefined}
+        actions={
+          bp !== 'desktop' ? (
+            <Button variant="outline" data-testid="preview-open" onClick={() => setSheetOpen(true)}>
+              <Icon name="receipt" className="size-5" />
+              {t('settings.previewOpen')}
+            </Button>
+          ) : undefined
+        }
+      />
+      <FormLayout kind="form-with-aside" aside={<SettingsPreview model={model} />}>
+        <form
+          id="settings-form"
+          ref={formRef}
+          onSubmit={submit}
+          noValidate
+          className="flex flex-col gap-6"
+        >
+          <SectionCard
+            icon="idCard"
+            title={t('settings.identityTitle')}
+            description={t('settings.identityDesc')}
+          >
             <div className="grid gap-4 md:grid-cols-2">
               <Input
                 id="s-nameAr"
@@ -159,9 +190,9 @@ function SettingsForm({ data, onReload }: { data: SettingsDto; onReload: () => P
                 dir="rtl"
                 lang="ar"
                 value={f.nameAr}
-                error={err('nameAr')}
-                onChange={(e) => set('nameAr', e.target.value)}
-                onBlur={() => touch('nameAr')}
+                error={form.error('nameAr')}
+                onChange={(e) => form.set('nameAr', e.target.value)}
+                onBlur={form.onBlur('nameAr')}
               />
               <Input
                 id="s-nameEn"
@@ -169,21 +200,39 @@ function SettingsForm({ data, onReload }: { data: SettingsDto; onReload: () => P
                 dir="ltr"
                 lang="en"
                 value={f.nameEn}
-                error={err('nameEn')}
-                onChange={(e) => set('nameEn', e.target.value)}
-                onBlur={() => touch('nameEn')}
+                error={form.error('nameEn')}
+                onChange={(e) => form.set('nameEn', e.target.value)}
+                onBlur={form.onBlur('nameEn')}
               />
+            </div>
+            <ImageUpload
+              label={t('settings.logo')}
+              value={f.logoUrl}
+              onChange={(url) => form.set('logoUrl', url)}
+              shape="wide"
+              hint={t('image.logoHint')}
+              note={t('image.logoSaveNote')}
+            />
+          </SectionCard>
+
+          <SectionCard
+            icon="taxDoc"
+            title={t('settings.taxTitle')}
+            description={t('settings.taxDesc')}
+          >
+            <div className="grid gap-4 md:grid-cols-2">
               <Input
                 id="s-vat"
                 label={t('settings.vatNumber')}
                 hint={t('settings.vatHint')}
                 dir="ltr"
                 inputMode="numeric"
-                maxLength={15}
+                normalize="id"
+                maxDigits={15}
                 value={f.vatNumber}
-                error={vatError}
-                onChange={(e) => set('vatNumber', e.target.value)}
-                onBlur={() => touch('vatNumber')}
+                error={form.error('vatNumber')}
+                onChange={(e) => form.set('vatNumber', e.target.value)}
+                onBlur={form.onBlur('vatNumber')}
               />
               <Input
                 id="s-cr"
@@ -191,84 +240,114 @@ function SettingsForm({ data, onReload }: { data: SettingsDto; onReload: () => P
                 hint={t('settings.crHint')}
                 dir="ltr"
                 inputMode="numeric"
-                maxLength={10}
+                normalize="id"
+                maxDigits={10}
                 value={f.crNumber}
-                error={crError}
-                onChange={(e) => set('crNumber', e.target.value)}
-                onBlur={() => touch('crNumber')}
+                error={form.error('crNumber')}
+                onChange={(e) => form.set('crNumber', e.target.value)}
+                onBlur={form.onBlur('crNumber')}
               />
             </div>
-            <ImageUpload
-              label={t('settings.logo')}
-              value={f.logoUrl}
-              onChange={(url) => set('logoUrl', url)}
-              shape="wide"
-            />
+          </SectionCard>
+
+          <SectionCard
+            icon="receipt"
+            title={t('settings.receiptTitle')}
+            description={t('settings.receiptDesc')}
+          >
             <div className="grid gap-4 md:grid-cols-2">
               <Textarea
                 id="s-footerAr"
                 label={t('settings.footerAr')}
+                hint={t('settings.footerHint')}
                 dir="rtl"
                 lang="ar"
+                rows={2}
                 maxLength={300}
                 value={f.receiptFooterAr}
-                error={err('receiptFooterAr')}
-                onChange={(e) => set('receiptFooterAr', e.target.value)}
+                error={form.error('receiptFooterAr')}
+                onChange={(e) => form.set('receiptFooterAr', e.target.value)}
+                onBlur={form.onBlur('receiptFooterAr')}
               />
               <Textarea
                 id="s-footerEn"
                 label={t('settings.footerEn')}
+                hint={t('settings.footerHint')}
                 dir="ltr"
                 lang="en"
+                rows={2}
                 maxLength={300}
                 value={f.receiptFooterEn}
-                error={err('receiptFooterEn')}
-                onChange={(e) => set('receiptFooterEn', e.target.value)}
+                error={form.error('receiptFooterEn')}
+                onChange={(e) => form.set('receiptFooterEn', e.target.value)}
+                onBlur={form.onBlur('receiptFooterEn')}
               />
             </div>
+          </SectionCard>
+
+          <SectionCard
+            icon="shieldCheck"
+            title={t('settings.rulesTitle')}
+            description={t('settings.rulesDesc')}
+          >
             <Input
               id="s-discount"
               label={t('settings.discountThreshold')}
               hint={t('settings.discountHint')}
               dir="ltr"
               inputMode="decimal"
-              wrapperClassName="md:max-w-xs"
+              normalize="decimal"
+              suffix="%"
+              width="xs"
               value={f.discountPct}
-              error={err('discountPct')}
-              onChange={(e) => set('discountPct', e.target.value)}
-              onBlur={() => touch('discountPct')}
+              error={form.error('discountPct')}
+              onChange={(e) => form.set('discountPct', e.target.value)}
+              onBlur={form.onBlur('discountPct')}
             />
-          </div>
-        </Card>
+          </SectionCard>
+        </form>
 
-        <Card title={t('settings.branchesTitle')}>
-          <p className="mb-3 text-ink-soft">{t('settings.branchMoved')}</p>
-          <Link
-            to="/admin/branches"
-            className="inline-flex min-h-12 items-center rounded-2xl px-2 font-medium text-primary active:bg-primary-soft"
-          >
-            {t('settings.branchLink')}
-          </Link>
-        </Card>
-      </div>
+        <div className="mt-6">
+          <Card title={t('settings.branchesTitle')}>
+            <p className="mb-3 text-ink-soft">{t('settings.branchMoved')}</p>
+            <Link
+              to="/admin/branches"
+              className="inline-flex min-h-12 items-center rounded-2xl px-2 font-medium text-primary active:bg-primary-soft"
+            >
+              {t('settings.branchLink')}
+            </Link>
+          </Card>
+        </div>
+      </FormLayout>
 
-      <StickyActionBar data-testid="save-bar">
-        <div className="flex w-full flex-col gap-3">
+      <SaveBar
+        formId="settings-form"
+        layout="form-with-aside"
+        dirty={form.dirty}
+        saving={save.isPending}
+        onDiscard={() => {
+          form.reset();
+          save.reset();
+        }}
+        error={
           <SaveError
             error={save.error}
             onReload={() => void onReload()}
             onRetry={() => void doSave()}
           />
-          <div className="flex items-center gap-4">
-            <p className="min-w-0 flex-1 text-base text-ink-soft">
-              {dirty ? t('settings.unsaved') : ''}
-            </p>
-            <Button type="submit" disabled={!dirty || save.isPending} className="min-w-40">
-              {save.isPending ? t('common.saving') : t('common.save')}
-            </Button>
-          </div>
-        </div>
-      </StickyActionBar>
-    </form>
+        }
+      />
+
+      {bp !== 'desktop' && (
+        <Dialog
+          open={sheetOpen}
+          onClose={() => setSheetOpen(false)}
+          title={t('settings.previewSheetTitle')}
+          variant="sheet"
+        >
+          <SettingsPreviewSheetBody model={model} />
+        </Dialog>
+      )}
+    </div>
   );
 }

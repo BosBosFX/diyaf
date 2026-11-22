@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useBreakpoint } from '../../lib/breakpoints';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/icons';
-import type { NavItem } from './Sidebar';
+import { groupNav, type NavItem } from './Sidebar';
 
 const FOCUS = 'focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none';
 const TAB =
@@ -35,7 +35,7 @@ function TabBody({
 
 /**
  * Phone navigation (null on tablet/desktop). 3-5 tabs; `more` adds a last "More" tab that opens a
- * bottom sheet with `more.items` as 56 px rows followed by `more.extra` (language, user, logout).
+ * bottom sheet with `more.items` as 56 px rows grouped like the sidebar, then optional `more.extra`.
  */
 export function BottomTabBar({
   items,
@@ -93,28 +93,47 @@ export function BottomTabBar({
       </nav>
       {more && (
         <Dialog open={open} onClose={() => setOpen(false)} title={t('shell.moreTitle')}>
-          <ul className="flex flex-col gap-1">
-            {more.items.map((it) => (
-              <li key={it.to}>
-                <button
-                  type="button"
-                  aria-current={matches(it) ? 'page' : undefined}
-                  onClick={() => {
-                    setOpen(false);
-                    navigate(it.to);
-                  }}
-                  className={`flex min-h-14 w-full items-center gap-3 rounded-2xl px-4 text-lg font-medium ${FOCUS} ${
-                    matches(it)
-                      ? 'bg-primary-soft text-primary-dark'
-                      : 'text-ink active:bg-primary-soft'
-                  }`}
+          {groupNav(more.items).map((g, gi) => (
+            <div
+              key={g.id}
+              role="group"
+              aria-labelledby={g.id === 'pinned' ? undefined : `more-group-${g.id}`}
+              data-testid={`more-group-${g.id}`}
+            >
+              {g.id === 'pinned' ? (
+                gi > 0 && <div aria-hidden className="my-2 h-px bg-line" />
+              ) : (
+                <div
+                  id={`more-group-${g.id}`}
+                  className={`px-4 pb-1 text-sm font-medium text-ink-soft ${gi === 0 ? 'pt-0' : 'pt-3'}`}
                 >
-                  <Icon name={it.icon} />
-                  <span className="truncate">{it.label}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+                  {t(`nav.groups.${g.id}`)}
+                </div>
+              )}
+              <ul className="flex flex-col gap-1">
+                {g.items.map((it) => (
+                  <li key={it.to}>
+                    <button
+                      type="button"
+                      aria-current={matches(it) ? 'page' : undefined}
+                      onClick={() => {
+                        setOpen(false);
+                        navigate(it.to);
+                      }}
+                      className={`flex min-h-14 w-full items-center gap-3 rounded-2xl px-4 text-lg font-medium ${FOCUS} ${
+                        matches(it)
+                          ? 'bg-primary-soft text-primary-dark'
+                          : 'text-ink active:bg-primary-soft'
+                      }`}
+                    >
+                      <Icon name={it.icon} />
+                      <span className="truncate">{it.label}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
           {more.extra && (
             <div className="mt-4 border-t border-line pt-4">
               {typeof more.extra === 'function' ? more.extra(() => setOpen(false)) : more.extra}
