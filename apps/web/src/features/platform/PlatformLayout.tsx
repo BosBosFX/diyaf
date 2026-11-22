@@ -75,7 +75,10 @@ export function PlatformLayout() {
     }`;
 
   return (
-    <div className="min-h-dvh bg-ivory text-ink" data-testid="platform-shell">
+    <div
+      className="h-dvh overflow-y-auto overscroll-contain bg-ivory text-ink"
+      data-testid="platform-shell"
+    >
       <DemoRibbon env={admin.deployEnv} />
       <header className="border-b border-line bg-white">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2">
