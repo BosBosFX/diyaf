@@ -225,7 +225,9 @@ test('owner: dashboard, VAT return, trial balance (balanced), P&L, expense with 
   expect(perBranch.every((t) => t.balanced)).toBe(true);
   expect(bAll.totals.debit).toBe(perBranch.reduce((s, t) => s + t.totals.debit, 0));
   await page.goto(`/admin/reports/trial-balance?${range}`);
-  await expect(page.getByRole('combobox', { name: 'الفرع' })).toHaveCount(1); // header switcher only
+  // the header switcher is the only branch control (a listbox button since M15); the report has no own select
+  await expect(page.getByTestId('branch-switcher')).toHaveCount(1);
+  await expect(page.getByRole('combobox', { name: 'الفرع' })).toHaveCount(0);
 
   // ── English: LTR, no raw keys, no overflow on the trial balance ──
   await page.getByTestId('user-menu-trigger').click();

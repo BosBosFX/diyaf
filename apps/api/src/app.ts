@@ -9,11 +9,13 @@ import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastif
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import type { Db } from './db/client';
 import { parseEnv, type Env } from './env';
+import aiPlugin from './ai/plugin';
 import authPlugin from './plugins/auth';
 import dbPlugin from './plugins/db';
 import platformAuthPlugin from './plugins/platform-auth';
 import errorsPlugin from './plugins/errors';
 import accountsRoutes from './routes/accounts';
+import aiRoutes from './routes/ai';
 import authRoutes from './routes/auth';
 import areasRoutes from './routes/areas';
 import branchesRoutes from './routes/branches';
@@ -51,7 +53,23 @@ export interface BuildAppOpts {
 export async function buildApp(opts: BuildAppOpts = {}): Promise<FastifyInstance> {
   const env = opts.env ?? parseEnv();
   const app = Fastify({
-    logger: opts.logger === false ? false : { level: env.LOG_LEVEL },
+    logger:
+      opts.logger === false
+        ? false
+        : {
+            level: env.LOG_LEVEL,
+            // §21.2: a provider key must never reach a log line.
+            redact: {
+              paths: [
+                'req.headers.authorization',
+                'req.headers.cookie',
+                '*.apiKey',
+                '*.api_key',
+                '*.key',
+              ],
+              censor: '[redacted]',
+            },
+          },
     requestIdHeader: 'x-request-id',
     genReqId: () => randomUUID(),
     trustProxy: env.TRUST_PROXY as FastifyServerOptions['trustProxy'],
@@ -80,6 +98,7 @@ export async function buildApp(opts: BuildAppOpts = {}): Promise<FastifyInstance
     },
   });
   await app.register(dbPlugin, { databaseUrl: env.DATABASE_URL, db: opts.db });
+  await app.register(aiPlugin, { env });
   await app.register(authPlugin, { jwtSecret: env.JWT_SECRET });
   await app.register(platformAuthPlugin, {
     secret: env.PLATFORM_JWT_SECRET,
@@ -138,6 +157,7 @@ export async function buildApp(opts: BuildAppOpts = {}): Promise<FastifyInstance
       await api.register(expensesRoutes);
       await api.register(reportsRoutes);
       await api.register(dashboardRoutes);
+      await api.register(aiRoutes);
       await api.register(openingBalancesRoutes);
     },
     { prefix: '/api/v1' },

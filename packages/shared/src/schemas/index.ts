@@ -20,3 +20,6 @@ export * from './reports';
 export * from './dashboard';
 export * from './platform';
 export * from './opening-balances';
+export * from './ai-tools';
+export * from './ai';
+export * from './platform-ai';

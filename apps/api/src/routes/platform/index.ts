@@ -2,9 +2,10 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { Env } from '../../env';
 import { writeAudit } from '../../lib/platform-audit';
 import { AppError } from '../../plugins/errors';
-import type { PlatformAuditAction } from '@diyaf/shared';
+import type { PlatformAuditAction, PlatformAuditTargetType } from '@diyaf/shared';
 import platformAuthRoutes from './auth';
 import auditRoutes from './audit';
+import platformAiRoutes from './ai';
 import tenantsRoutes from './tenants';
 
 interface Opts {
@@ -33,7 +34,7 @@ const platformRoutes: FastifyPluginAsyncZod<Opts> = async (app, opts) => {
       await writeAudit(app.db, request, {
         action: draft.action as PlatformAuditAction,
         tenantId: draft.tenantId,
-        targetType: draft.targetType as 'tenant' | null | undefined,
+        targetType: draft.targetType as PlatformAuditTargetType | null | undefined,
         targetId: draft.targetId,
         after: draft.after,
       });
@@ -45,6 +46,7 @@ const platformRoutes: FastifyPluginAsyncZod<Opts> = async (app, opts) => {
   await app.register(platformAuthRoutes, { env, rateLimit });
   await app.register(tenantsRoutes, { env, uploadDir });
   await app.register(auditRoutes);
+  await app.register(platformAiRoutes);
 };
 
 export default platformRoutes;

@@ -11,3 +11,4 @@ export * from './receipt';
 export * from './posting';
 export * from './reports';
 export * from './menu/availability';
+export * from './ai';

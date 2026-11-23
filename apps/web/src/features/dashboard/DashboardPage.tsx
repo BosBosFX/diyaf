@@ -11,6 +11,7 @@ import { formatLongBusinessDate } from '../../lib/format';
 import { useBranchScope } from '../../lib/branch-scope';
 import { LoadState } from '../admin/shared';
 import { useDashboardSummary } from './data';
+import { InsightCard } from './InsightCard';
 
 const Num = ({ n }: { n: number }) => (
   <bdi dir="ltr" className="tabular-nums">
@@ -153,6 +154,9 @@ export function DashboardPage() {
             : undefined
         }
       />
+      <div className="mb-3 empty:hidden sm:mb-4">
+        <InsightCard scope={scope} />
+      </div>
       <LoadState
         isPending={q.isPending}
         error={q.error}

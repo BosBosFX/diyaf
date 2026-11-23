@@ -46,5 +46,50 @@ export const PLATFORM_AUDIT_ACTIONS = [
   'tenant.reactivate',
   'tenant.owner_password_reset',
   'audit.list',
+  // M16 (§21.5, #186)
+  'ai.config_view',
+  'ai.settings_update',
+  'ai.provider_create',
+  'ai.provider_update',
+  'ai.provider_delete',
+  'ai.provider_key_set',
+  'ai.provider_key_clear',
+  'ai.provider_verify',
+  'ai.model_create',
+  'ai.model_update',
+  'ai.model_delete',
+  'ai.usage_view',
+  'ai.master_key_rotate',
+  'tenant.ai_view',
+  'tenant.ai_update',
 ] as const;
-export const PLATFORM_AUDIT_TARGET_TYPES = ['tenant', 'user', 'platform_admin'] as const;
+export const PLATFORM_AUDIT_TARGET_TYPES = [
+  'tenant',
+  'user',
+  'platform_admin',
+  'ai_provider',
+  'ai_model',
+  'ai_settings',
+] as const;
+/** M16 (§21.6): mirror the shared AI_* lists. */
+export const AI_ADAPTERS = ['openai', 'fake'] as const;
+export const AI_REASONING_EFFORTS = ['minimal', 'low', 'medium', 'high'] as const;
+export const AI_USAGE_KINDS = ['ask', 'insight'] as const;
+export const AI_USAGE_OUTCOMES = ['ok', 'error', 'cancelled'] as const;
+export const AI_INSIGHT_STATUSES = ['generating', 'ready', 'failed'] as const;
+export const AI_ERROR_KINDS = [
+  'auth',
+  'permission',
+  'rate_limited',
+  'quota_exhausted',
+  'unavailable',
+  'timeout',
+  'content_filtered',
+  'refusal',
+  'context_too_long',
+  'bad_request',
+  'model_not_found',
+  'not_configured',
+  'cancelled',
+  'unknown',
+] as const;

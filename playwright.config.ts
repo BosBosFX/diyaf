@@ -84,6 +84,11 @@ export default defineConfig({
               JWT_SECRET: 'e2e-only-jwt-secret-0123456789-abcdefghij',
               LOG_LEVEL: 'warn',
               LOGIN_RATE_LIMIT: '1000',
+              // M16: the fake provider, a test-only master key (so a platform key can be stored), no ask throttle
+              AI_MASTER_KEYS: `e2e:${Buffer.alloc(32, 9).toString('base64')}`,
+              AI_MASTER_KEY_ACTIVE: 'e2e',
+              AI_ASK_RATE_LIMIT: '1000',
+              PLATFORM_LOGIN_RATE_LIMIT: '1000',
               UPLOAD_DIR,
             },
           },

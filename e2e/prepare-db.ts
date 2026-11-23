@@ -29,6 +29,10 @@ const env = {
   SEED_MANAGER_PIN: pick('MANAGER_PIN', '2468'),
   SEED_CASHIER_PIN: pick('CASHIER_PIN', '1234'),
   SEED_KITCHEN_PIN: pick('KITCHEN_PIN', '5678'),
+  // M16 platform-console specs sign in with these (seed runs the platform bootstrap)
+  PLATFORM_ADMIN_EMAIL: 'e2e-admin@diyaf.test',
+  PLATFORM_ADMIN_PASSWORD: 'E2e-platform-admin-2026',
+  PLATFORM_ADMIN_RESET_PASSWORD: 'yes',
 };
 execFileSync('npm', ['run', 'db:migrate', '-w', '@diyaf/api'], { env, stdio: 'inherit' });
 execFileSync('npm', ['run', 'db:seed', '-w', '@diyaf/api'], { env, stdio: 'inherit' });

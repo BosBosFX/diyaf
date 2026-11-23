@@ -182,8 +182,35 @@ export const PLATFORM_AUDIT_ACTIONS = [
   'tenant.reactivate',
   'tenant.owner_password_reset',
   'audit.list',
+  // M16 (ARCHITECTURE §21.5, #186): AI console. Reads audited in onSend, writes in their txn.
+  'ai.config_view',
+  'ai.settings_update',
+  'ai.provider_create',
+  'ai.provider_update',
+  'ai.provider_delete',
+  'ai.provider_key_set', // after: { keySet, last4, fingerprint } only, never the key
+  'ai.provider_key_clear',
+  'ai.provider_verify',
+  'ai.model_create',
+  'ai.model_update', // before/after include the three prices
+  'ai.model_delete',
+  'ai.usage_view',
+  'ai.master_key_rotate', // CLI (actor 'cli'): re-encrypt every stored key under the active master key
+  'tenant.ai_view',
+  'tenant.ai_update',
 ] as const;
 export type PlatformAuditAction = (typeof PLATFORM_AUDIT_ACTIONS)[number];
+
+/** platform_audit_log.target_type (mirrored in _enums.ts). M16 adds the three ai_* values. */
+export const PLATFORM_AUDIT_TARGET_TYPES = [
+  'tenant',
+  'user',
+  'platform_admin',
+  'ai_provider',
+  'ai_model',
+  'ai_settings',
+] as const;
+export type PlatformAuditTargetType = (typeof PLATFORM_AUDIT_TARGET_TYPES)[number];
 
 /** Defaults written by tenant provisioning (POST /platform/tenants, #156). Not editable here. */
 export const NEW_TENANT_DEFAULTS = {
@@ -200,3 +227,113 @@ export const NEW_TENANT_DEFAULTS = {
 
 /** Lifetime of a console-issued temporary tenant password (create tenant / owner reset, #156). */
 export const TEMP_PASSWORD_TTL_HOURS = 72;
+
+// ───────────────────────────── M16 AI assistant «اسأل ضياف» (ARCHITECTURE §21) ─────────────────────────────
+// The value lists marked (enum) are mirrored in apps/api/src/db/schema/_enums.ts (enums.test.ts).
+
+/** Who may use the assistant and the insight card (amr=pwd). Same as reports (#98, #144); #181. */
+export const AI_ROLES = REPORT_ROLES;
+
+/** (enum) ai_providers.adapter: which adapter in the gateway registry serves the provider (#175). */
+export const AI_ADAPTERS = ['openai', 'fake'] as const;
+export type AiAdapter = (typeof AI_ADAPTERS)[number];
+
+/** (enum) ai_models.reasoning_effort; null = the provider default. */
+export const AI_REASONING_EFFORTS = ['minimal', 'low', 'medium', 'high'] as const;
+export type AiReasoningEffort = (typeof AI_REASONING_EFFORTS)[number];
+
+/** (enum) ai_usage.kind. */
+export const AI_USAGE_KINDS = ['ask', 'insight'] as const;
+export type AiUsageKind = (typeof AI_USAGE_KINDS)[number];
+
+/** (enum) ai_usage.outcome: one row per provider call (= one gateway step, #184). */
+export const AI_USAGE_OUTCOMES = ['ok', 'error', 'cancelled'] as const;
+export type AiUsageOutcome = (typeof AI_USAGE_OUTCOMES)[number];
+
+/** (enum) ai_insights.status. */
+export const AI_INSIGHT_STATUSES = ['generating', 'ready', 'failed'] as const;
+export type AiInsightStatus = (typeof AI_INSIGHT_STATUSES)[number];
+
+/**
+ * (enum) Gateway error taxonomy (#177), stored in ai_usage.error_kind and
+ * ai_providers.last_error_kind. Mirrors `AiErrorKind` in packages/ai-gateway/src/types.ts.
+ */
+export const AI_ERROR_KINDS = [
+  'auth', // key missing/invalid/revoked at the provider
+  'permission', // key valid but not allowed for this model/feature
+  'rate_limited', // provider 429 (requests or tokens per minute)
+  'quota_exhausted', // provider billing quota / credit exhausted
+  'unavailable', // provider 5xx, network failure, overloaded
+  'timeout', // first byte, idle or total timeout
+  'content_filtered', // provider safety system stopped the output
+  'refusal', // the model refused (refusal content part)
+  'context_too_long', // input over the model's context window
+  'bad_request', // our request was rejected (schema, params): a bug
+  'model_not_found', // the configured model id does not exist for this key
+  'not_configured', // no credentials / adapter unknown / provider disabled
+  'cancelled', // the caller aborted (client disconnected)
+  'unknown',
+] as const;
+export type AiErrorKindValue = (typeof AI_ERROR_KINDS)[number];
+
+/** Hard limits of the assistant (server-enforced; the web mirrors the input ones). §21.3, #180. */
+export const AI_LIMITS = {
+  /** Question text, after trim. */
+  questionMaxChars: 500,
+  /** History messages sent by the client (= 6 user/assistant turns). Older ones are dropped by the client. */
+  historyMaxMessages: 12,
+  historyTextMaxChars: 2000,
+  /** Provider calls per ask (tool rounds + the final answer). The last allowed step runs with toolChoice 'none'. */
+  maxSteps: 5,
+  /** Tool calls executed per step; extra calls get a `too_many_calls` tool error. */
+  maxToolCallsPerStep: 4,
+  maxToolCallsPerAsk: 8,
+  maxChartsPerAsk: 2,
+  /** Per tool execution (read-only transaction with statement_timeout). */
+  toolTimeoutMs: 5_000,
+  /** Whole ask, wall clock, from the first byte of the response. */
+  askTimeoutMs: 60_000,
+  /** Gateway: no first event from the provider within this → timeout (retryable). */
+  stepFirstByteTimeoutMs: 20_000,
+  /** Gateway: gap between two provider stream events. */
+  stepIdleTimeoutMs: 30_000,
+  /** JSON string of one tool result sent to the model; rows are trimmed to fit (`truncated: true`). */
+  toolResultMaxChars: 8_000,
+  chartMaxPoints: 31,
+  /** Gateway retries before the first streamed event only (never after text started). */
+  providerRetries: 2,
+  maxConcurrentAsksPerUser: 1,
+  maxConcurrentAsksPerTenant: 3,
+  /** SSE heartbeat comment interval on POST /ai/ask. */
+  pingIntervalMs: 15_000,
+  /** Insight text sizes (zod-validated model output). */
+  insightTitleMaxChars: 80,
+  insightBodyMaxChars: 320,
+} as const;
+
+/** USD money (platform side only, never shown to tenants): integer micro-dollars, µUSD (#183). */
+export const USD_MICROS_PER_USD = 1_000_000;
+/** Token prices are integer µUSD per 1,000,000 tokens. */
+export const AI_PRICE_TOKENS_UNIT = 1_000_000;
+
+/** Seeded / fallback platform AI settings (#183, #185). */
+export const AI_DEFAULTS = {
+  /** $5.00 per tenant per month. */
+  monthlyCapMicros: 5_000_000,
+  /** Owner-facing "warning" from 80 % of the cap. */
+  warnThresholdBp: 8_000,
+  maxOutputTokens: 1_200,
+  /** A failed insight is retried on a later GET after this delay. */
+  insightRetryMinutes: 15,
+  /** Poll interval the web uses while an insight is `pending`. */
+  insightPendingPollMs: 3_000,
+} as const;
+
+/** Bump whenever the system prompt, tool descriptions or the insight prompt change (#188). */
+export const AI_PROMPT_VERSION = 1;
+
+/** Weeks start on Sunday in KSA: `this_week` / `last_week` periods (#179). 0 = Sunday … 6 = Saturday. */
+export const AI_WEEK_START_DAY = 0;
+
+/** The insight needs at least this many days with any invoice in scope, else `no_data` (#185). */
+export const AI_INSIGHT_MIN_HISTORY_DAYS = 7;

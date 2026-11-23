@@ -257,6 +257,10 @@ describe('schema guard: tenancy columns', () => {
       'platform_admins',
       'platform_refresh_tokens',
       'platform_audit_log',
+      // M16 (§21.6): the AI platform realm (providers, models, defaults) is not tenant-scoped.
+      'ai_providers',
+      'ai_models',
+      'ai_platform_settings',
     ]);
     const tables = await ctx.db.execute(publicTables);
     const names = (tables.rows as { relname: string }[]).map((r) => r.relname);

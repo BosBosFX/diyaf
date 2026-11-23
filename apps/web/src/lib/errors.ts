@@ -1,5 +1,7 @@
 import type { TFunction } from 'i18next';
+import type { AiProviderErrorDetails, AiQuotaDetails } from '@diyaf/shared';
 import { ApiError } from './api-client';
+import { formatBusinessDate } from './format';
 
 interface Issue {
   path?: (string | number)[];
@@ -21,6 +23,11 @@ function reasonOf(details: unknown): string | undefined {
     return typeof r === 'string' ? r : undefined;
   }
   return undefined;
+}
+
+/** 'YYYY-MM-DD' in the UI language (the html lang, as the console does). */
+function aiDate(ymd: string): string {
+  return formatBusinessDate(ymd, document.documentElement.lang === 'en' ? 'en' : 'ar');
 }
 
 export function isVersionConflict(err: unknown): boolean {
@@ -115,6 +122,43 @@ export function errorMessage(t: TFunction, err: unknown): string {
       // M14 (#165): the console's temporary password lapsed (only after the password matched).
       if (reasonOf(d) === 'temp_password_expired') return t('login.errors.tempPasswordExpired');
       return t('errors.INVALID_CREDENTIALS');
+    // M16 (§21.4.7): the assistant and the platform AI console.
+    case 'AI_DISABLED':
+      return t('assistant.errors.disabled');
+    case 'AI_NOT_CONFIGURED':
+      return reasonOf(d) === 'master_key_missing'
+        ? t('platform.ai.errors.master_key_missing')
+        : t('assistant.errors.notConfigured');
+    case 'AI_QUOTA_REACHED': {
+      const resetsOn = (d as Partial<AiQuotaDetails> | undefined)?.resetsOn;
+      return t('assistant.errors.quota', { date: resetsOn ? aiDate(resetsOn) : '' });
+    }
+    case 'AI_PROVIDER_ERROR': {
+      const p = d as Partial<AiProviderErrorDetails> | undefined;
+      switch (p?.kind) {
+        case 'timeout':
+          return t('assistant.errors.timeout');
+        case 'refusal':
+          return t('assistant.errors.refusal');
+        case 'content_filtered':
+          return t('assistant.errors.contentFiltered');
+        case 'context_too_long':
+          return t('assistant.errors.tooLong');
+        default:
+          return p?.retryable ? t('assistant.errors.providerRetry') : t('assistant.errors.provider');
+      }
+    }
+    case 'RATE_LIMITED': {
+      const reason = reasonOf(d);
+      if (reason === 'ai_busy') return t('assistant.errors.busy');
+      if (reason === 'ai_rate_limit') {
+        const s = (d as { retryAfterS?: unknown }).retryAfterS;
+        return typeof s === 'number'
+          ? t('assistant.errors.rateLimitIn', { seconds: s })
+          : t('assistant.errors.rateLimit');
+      }
+      return t('errors.RATE_LIMITED');
+    }
     case 'TENANT_SUSPENDED':
       return t('login.errors.tenantSuspended');
     case 'BRANCH_INACTIVE':
@@ -145,5 +189,37 @@ export function errorMessage(t: TFunction, err: unknown): string {
       const text = t(`errors.${err.code}`, { defaultValue: '' });
       return text || t('errors.UNKNOWN');
     }
+  }
+}
+
+/**
+ * An assistant failure as a sentence (ARCHITECTURE §21.9). Like `errorMessage`, plus: no
+ * connection → the assistant's own "check your connection" text; anything unknown → a generic
+ * "try again" instead of the app-wide wording.
+ */
+export function assistantErrorMessage(t: TFunction, err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.code === 'NETWORK' || err.code === 'UPSTREAM_UNAVAILABLE') {
+      return t('assistant.errors.network');
+    }
+    if (err.code === 'UNKNOWN' || err.code === 'INTERNAL') return t('assistant.errors.generic');
+  }
+  return errorMessage(t, err);
+}
+
+/** True when asking the same question again may work (never for quota, disabled, refusal…). */
+export function isRetryableAiError(err: unknown): boolean {
+  if (!(err instanceof ApiError)) return false;
+  switch (err.code) {
+    case 'NETWORK':
+    case 'UPSTREAM_UNAVAILABLE':
+    case 'INTERNAL':
+      return true;
+    case 'AI_PROVIDER_ERROR':
+      return (err.details as Partial<AiProviderErrorDetails> | undefined)?.retryable === true;
+    case 'RATE_LIMITED':
+      return reasonOf(err.details) === 'ai_busy';
+    default:
+      return false;
   }
 }

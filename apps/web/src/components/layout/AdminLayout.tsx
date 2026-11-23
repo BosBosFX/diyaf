@@ -16,6 +16,8 @@ import { Sidebar, type NavGroup, type NavItem } from './Sidebar';
 import { HeaderBrand } from './HeaderBrand';
 import { UserMenu } from './UserMenu';
 import { ActionBarSlotContext } from './action-bar-slot';
+import { AssistantLauncher } from '../../features/assistant/AssistantLauncher';
+import { AssistantPanel } from '../../features/assistant/AssistantPanel';
 
 const ALL: readonly Role[] = ['owner', 'admin', 'manager'];
 const OWNER_ADMIN: readonly Role[] = ['owner', 'admin'];
@@ -149,12 +151,14 @@ export function AdminLayout() {
       <>
         <Logo size={32} />
         <div className="min-w-0 flex-1 truncate text-lg font-bold text-ink">{active?.label}</div>
+        <AssistantLauncher />
         <BranchSwitcher />
         <UserMenu />
       </>
     ) : (
       <>
         <div className="flex-1" />
+        <AssistantLauncher />
         <BranchSwitcher />
         <UserMenu />
       </>
@@ -196,6 +200,7 @@ export function AdminLayout() {
         </ActionBarSlotContext.Provider>
         <UnsavedGuardHost />
       </AppShell>
+      <AssistantPanel />
       <Toaster />
     </>
   );

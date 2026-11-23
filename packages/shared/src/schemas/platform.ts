@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   DEPLOY_ENVS,
   PLATFORM_AUDIT_ACTIONS,
+  PLATFORM_AUDIT_TARGET_TYPES,
   ROLES,
   TENANT_STATUSES,
 } from '../constants';
@@ -374,7 +375,8 @@ export const platformAuditEntrySchema = z.object({
   tenantId: uuidSchema.nullable(),
   /** Denormalised tenant name for the list (null when no tenant). */
   tenantNameEn: z.string().nullable(),
-  targetType: z.enum(['tenant', 'user', 'platform_admin']).nullable(),
+  /** M16 adds 'ai_provider' | 'ai_model' | 'ai_settings' (PLATFORM_AUDIT_TARGET_TYPES). */
+  targetType: z.enum(PLATFORM_AUDIT_TARGET_TYPES).nullable(),
   targetId: uuidSchema.nullable(),
   before: z.unknown().nullable(),
   after: z.unknown().nullable(),

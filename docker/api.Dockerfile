@@ -7,9 +7,11 @@ COPY package.json package-lock.json .npmrc ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY packages/shared/package.json packages/shared/
+COPY packages/ai-gateway/package.json packages/ai-gateway/
 RUN npm ci
 COPY tsconfig.base.json ./
 COPY packages/shared packages/shared
+COPY packages/ai-gateway packages/ai-gateway
 COPY apps/api apps/api
 RUN npm run build -w @diyaf/api
 
@@ -20,8 +22,9 @@ COPY package.json package-lock.json .npmrc ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY packages/shared/package.json packages/shared/
-# @diyaf/shared is inlined by tsup, but its npm deps (e.g. @noble/hashes) must be installed.
-RUN npm ci --omit=dev -w @diyaf/api -w @diyaf/shared
+COPY packages/ai-gateway/package.json packages/ai-gateway/
+# @diyaf/shared and @diyaf/ai-gateway are inlined by tsup, but their npm deps (e.g. @noble/hashes, openai) must be installed.
+RUN npm ci --omit=dev -w @diyaf/api -w @diyaf/shared -w @diyaf/ai-gateway
 COPY --from=build /app/apps/api/dist apps/api/dist
 COPY apps/api/drizzle apps/api/drizzle
 COPY apps/api/src/seed/assets/menu apps/api/dist/assets/menu

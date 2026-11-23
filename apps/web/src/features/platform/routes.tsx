@@ -27,6 +27,11 @@ export const platformRoutes: RouteObject[] = [
         path: 'tenants/:id',
         lazy: async () => ({ Component: (await import('./TenantDetailPage')).TenantDetailPage }),
       },
+      { path: 'ai', lazy: async () => ({ Component: (await import('./AiSettingsPage')).AiSettingsPage }) },
+      {
+        path: 'ai/usage',
+        lazy: async () => ({ Component: (await import('./AiUsagePage')).AiUsagePage }),
+      },
       { path: 'audit', lazy: async () => ({ Component: (await import('./AuditPage')).AuditPage }) },
       {
         path: 'account',

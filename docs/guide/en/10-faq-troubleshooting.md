@@ -166,6 +166,32 @@ This version does not record the bank paying in card sales. Record the monthly c
 
 No. It prints the QR code Phase 1 requires and stores the data Phase 2 needs, but it does not send invoices to the Fatoora platform. See [chapter 8](08-zatca-e-invoicing.md).
 
+## The Ask Diyaf assistant («اسأل ضياف»)
+
+### I don't see the Ask Diyaf button.
+
+The assistant is only for the owner, branch managers and managers, in the back office. If you have one of those roles and the button isn't there, the assistant is not turned on for your restaurant. The owner asks the Diyaf team to turn it on. See [chapter 12](12-assistant.md).
+
+### The assistant's answer looks wrong.
+
+Open the matching report, such as **Sales summary** or **Sales by item**, and choose the period and branch the assistant named in its answer. Note that "this week" starts on Sunday, and that sales from offline devices don't show until their **Pending** counter is zero. The report is the reference. See "Where do the answers come from?" in [chapter 12](12-assistant.md).
+
+### I see "This month's assistant allowance is used up".
+
+Your restaurant has used this month's assistant allowance. The assistant and the daily insight come back by themselves on the date shown, the first of next month. To resume sooner, the owner asks the Diyaf team to raise the allowance. Reports and the dashboard work as usual.
+
+### The assistant won't take my question and says "The assistant needs an internet connection."
+
+The assistant needs internet. Wait until the connection returns, then ask. The POS is not affected and keeps selling without internet.
+
+### Does the assistant send my staff's names or my customers' details?
+
+No. It sends your question text, summed-up figures, item, category and branch names, and device codes only. But what you type in the question is sent as it is, so don't put people's names or private details in it. Full details in "What data is sent, and where?" in [chapter 12](12-assistant.md).
+
+### Why won't the assistant answer about profit, or compare the branches?
+
+The assistant follows the report permissions. A branch manager sees their own branch only, so it doesn't compare branches for them. A manager (without the Admin role) can't see **Profit and loss**, so the assistant doesn't answer profit questions for them.
+
 ## When should I contact support?
 
 - If the **Trial balance** is not balanced.

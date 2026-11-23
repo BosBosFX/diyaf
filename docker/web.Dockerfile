@@ -6,6 +6,7 @@ COPY package.json package-lock.json .npmrc ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY packages/shared/package.json packages/shared/
+COPY packages/ai-gateway/package.json packages/ai-gateway/
 RUN npm ci
 COPY tsconfig.base.json ./
 COPY packages/shared packages/shared

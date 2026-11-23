@@ -5,6 +5,8 @@ What the words used in Diyaf and in this guide mean, in alphabetical order.
 | Term | Meaning |
 |---|---|
 | All branches | The whole business's figures combined: the sum of every branch |
+| Ask Diyaf («اسأل ضياف», the assistant) | An assistant in the back office: you ask about your restaurant's figures in Arabic or English and it answers from your books in Diyaf. For the owner, branch managers and managers; needs internet |
+| Assistant allowance | How much of the assistant the restaurant can use each month, set by the Diyaf team and shown to you as a percentage. A warning from 80%; it pauses at 100% until the first of next month |
 | Available in (a branch) | A switch next to an item or category that hides it from the POS in one branch only |
 | Average ticket | Net sales ÷ number of invoices |
 | Awaiting payment | An order whose **Bill** was tapped and is waiting to be paid |
@@ -18,6 +20,7 @@ What the words used in Diyaf and in this guide mean, in alphabetical order.
 | Cash out | Taking cash out of the drawer for something other than a sale; needs the manager PIN |
 | Credit | One side of an entry: revenue and what you owe go up, or what you own goes down |
 | Credit note | The document issued on a refund; it cancels the effect of an earlier invoice. Its own number prints under "Credit note No.", the cancelled invoice's number under "Original invoice" |
+| Daily insight | A card at the top of the dashboard that sums up yesterday against normal, with up to three highlighted figures and an **Ask about this** button |
 | Debit | One side of an entry: what you own and your expenses go up |
 | Demo history (H01, H02) | Two pretend devices in the demo data; the source of the past weeks' sales in Riyadh and Jeddah branches |
 | Device code | Like P01 for a POS and K01 for a kitchen display; invoice numbers start with it |
@@ -48,6 +51,7 @@ What the words used in Diyaf and in this guide mean, in alphabetical order.
 | Shift | One drawer's working period on one device, from open to close |
 | Simplified tax invoice | The invoice issued to an individual guest; the sales receipt in Diyaf |
 | Station | A preparation area in the kitchen, such as Grill or Drinks Bar |
+| Suggested questions | Buttons with ready questions in the assistant, sent with one tap. After each answer, follow-up questions on a related topic appear |
 | Suspended account | The Diyaf team has stopped the whole restaurant account: no sign-in and no selling. The data stays, and unsent sales stay saved on the devices until reactivation |
 | Sync | Sending what the device saved to the server and receiving updates |
 | Temporary password | A password the Diyaf team sends the owner when the account is opened or the password is forgotten. Valid for 72 hours; the owner replaces it with their own at the first sign-in |

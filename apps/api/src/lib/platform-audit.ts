@@ -1,4 +1,4 @@
-import { newId, type PlatformAuditAction } from '@diyaf/shared';
+import { newId, type PlatformAuditAction, type PlatformAuditTargetType } from '@diyaf/shared';
 import type { FastifyRequest } from 'fastify';
 import type { DbOrTx } from '../db/client';
 import { platformAuditLog } from '../db/schema';
@@ -6,7 +6,7 @@ import { platformAuditLog } from '../db/schema';
 export interface AuditInput {
   action: PlatformAuditAction;
   tenantId?: string | null;
-  targetType?: 'tenant' | 'user' | 'platform_admin' | null;
+  targetType?: PlatformAuditTargetType | null;
   targetId?: string | null;
   before?: unknown;
   after?: unknown;

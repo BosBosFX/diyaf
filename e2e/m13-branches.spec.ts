@@ -17,6 +17,7 @@ import {
   JEDDAH_PASSWORD,
   RIYADH,
   addDaysToBusinessDate,
+  pickBranch,
   pinLoginAndOpenShift,
   registerDeviceInBranch,
 } from './support/m13';
@@ -49,7 +50,7 @@ async function pick(p: Page, label: string): Promise<Summary> {
     (r) =>
       r.url().includes('/api/v1/dashboard/summary') && r.ok() && r.request().method() === 'GET',
   );
-  await sw(p).selectOption({ label });
+  await pickBranch(p, label);
   return (await (await resp).json()) as Summary;
 }
 
@@ -69,7 +70,7 @@ test('owner: Riyadh -> Jeddah -> All changes the dashboard per-branch card and t
   // consolidated first: per-branch card with both branches
   // the owner starts on "All branches"
   const all0 = (await (await first).json()) as Summary;
-  await expect(sw(page)).toHaveValue('all');
+  await expect(sw(page)).toHaveAttribute('aria-label', /كل الفروع/);
   await expect(page.getByTestId('by-branch')).toBeVisible();
   await expect(page.getByTestId('by-branch')).toContainText(RIYADH);
   await expect(page.getByTestId('by-branch')).toContainText(JEDDAH);
@@ -92,7 +93,7 @@ test('owner: Riyadh -> Jeddah -> All changes the dashboard per-branch card and t
   expect(sum(jeddah)).toBeGreaterThan(0);
   expect(sum(riyadh)).not.toBe(sum(jeddah));
   expect(sum(all0)).toBe(sum(riyadh) + sum(jeddah));
-  await sw(page).selectOption({ label: 'كل الفروع' });
+  await pickBranch(page, 'كل الفروع');
   await expect(page.getByTestId('by-branch')).toBeVisible();
 
   // reports: the UI scope drives the request; totals differ per branch and add up
@@ -101,7 +102,7 @@ test('owner: Riyadh -> Jeddah -> All changes the dashboard per-branch card and t
   const from = addDaysToBusinessDate(to, -25);
   const totals: Record<string, Sales> = {};
   // open the report on "All branches", then switch on the page: the UI scope drives the request
-  await sw(page).selectOption({ label: 'كل الفروع' });
+  await pickBranch(page, 'كل الفروع');
   await page.goto(`/admin/reports/sales-summary?from=${from}&to=${to}`);
   await settle(page);
   await expect(page.locator('#app-content')).toContainText(/\d/);
@@ -116,7 +117,7 @@ test('owner: Riyadh -> Jeddah -> All changes the dashboard per-branch card and t
         r.ok() &&
         r.request().method() === 'GET',
     );
-    await sw(page).selectOption({ label });
+    await pickBranch(page, label);
     totals[key] = (await (await resp).json()) as Sales;
     await settle(page);
     expect(await overflowProblem(page), `report ${key}`).toBeNull();
@@ -189,7 +190,7 @@ test('owner marks an item unavailable in Riyadh: a Riyadh POS drops it after a p
 
   await uiLogin(page);
   await page.goto('/admin/menu');
-  await sw(page).selectOption({ label: RIYADH });
+  await pickBranch(page, RIYADH);
   const row = page.locator('tr, li').filter({ hasText: HIDDEN_ITEM });
   const toggle = row.getByRole('switch', { name: /متوفر في فرع الرياض/ }).first();
   await expect(toggle).toHaveAttribute('aria-checked', 'true');

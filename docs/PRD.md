@@ -97,6 +97,14 @@ branch switching come after the MVP.
 - Business settings is split into four sections and gets a live 80 mm receipt preview.
 - Details: `docs/features/backoffice-ux-polish-3.md`.
 
+### 14. AI assistant for owners «اسأل ضياف» (added 2026-11-23, user-approved for M16)
+- A chat panel in the back office (phone and desktop): the owner or a manager asks in Arabic or English about sales, branches, items, hours, payments, expenses, VAT and shift variances, and gets a short answer with real numbers (optionally a small chart) and suggested-question chips.
+- A daily insight card on the dashboard: a short automatic summary of what changed (e.g. a day above normal, a fast-growing item).
+- Providers: **OpenAI** first (user choice), behind a provider registry so more providers can be added as adapters later; provider and model are configuration, never code. Built as a self-contained AI gateway module inside the API that never touches the DB, ready to extract into its own service later (user, 2026-11-23). Provider keys are stored encrypted in the DB, set from the platform console, write-only.
+- Platform console (platform owner): manage providers, keys, models and price per 1M tokens; default provider/model and default monthly cap; per tenant: AI on/off, provider/model override, monthly cap **in USD**, daily insight on/off; token usage and cost per tenant, model and month, with platform totals; every change audited.
+- The model only calls read-only tools that reuse the existing report logic; tenant and branch come from the JWT, never from the model. Owner sees all branches; a branch-bound manager only gets answers about their branch (same rule as reports). Cashiers and kitchen staff have no access.
+- Needs network (offline shows a clear note; the POS is unaffected). Only aggregated figures are sent to the provider, no personal data. Per-tenant usage log and monthly cap, visible in the platform console.
+
 ## Out of scope (post-MVP)
 Subscriptions/billing, self-serve signup, inventory/recipes/COGS, payment terminal integration,
 delivery-app integrations, loyalty, per-branch prices, ZATCA Phase 2 API, native apps, hardware printers via ESC/POS (browser printing only).

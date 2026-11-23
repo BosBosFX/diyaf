@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { DEPLOY_ENVS } from '@diyaf/shared';
 import { z } from 'zod';
+import { MasterKeyConfigError, parseMasterKeys } from './ai/key-store';
 
 const duration = z.string().regex(/^\d+[smhd]$/, 'use e.g. 15m, 12h');
 const bool = z.enum(['true', 'false']).transform((v) => v === 'true');
@@ -91,6 +92,16 @@ const schema = z.object({
     .string()
     .regex(/^\d{4,6}$/)
     .default('5678'),
+  /** M16 (§21.8): operator kill switch of the assistant (false → every tenant `not_configured`). */
+  AI_ENABLED: bool.default(true),
+  /** `id:base64(32 bytes)[,id:…]`; empty = provider keys cannot be stored (§21.2). */
+  AI_MASTER_KEYS: z.string().optional(),
+  /** The master key id used for new encryptions; required when AI_MASTER_KEYS is set. */
+  AI_MASTER_KEY_ACTIVE: z.string().optional(),
+  /** Asks per minute per user on POST /ai/ask. */
+  AI_ASK_RATE_LIMIT: z.coerce.number().int().min(1).max(100000).default(10),
+  /** Fake adapter delay between streamed chunks (ms): 0 in tests, 15 in the demo. */
+  AI_FAKE_DELAY_MS: z.coerce.number().int().min(0).max(5000).default(0),
 });
 
 export type Env = Omit<z.infer<typeof schema>, 'PLATFORM_JWT_SECRET'> & {
@@ -106,6 +117,13 @@ export function parseEnv(source: NodeJS.ProcessEnv = process.env): Env {
     throw new Error(`Invalid environment: ${msg}`);
   }
   const env = result.data;
+  try {
+    parseMasterKeys(env.AI_MASTER_KEYS, env.AI_MASTER_KEY_ACTIVE);
+  } catch (err) {
+    if (err instanceof MasterKeyConfigError)
+      throw new Error(`Invalid environment: ${err.message}`, { cause: err });
+    throw err;
+  }
   const mustSet = env.NODE_ENV === 'production' || env.DEPLOY_ENV !== 'development';
   if (!env.PLATFORM_JWT_SECRET) {
     if (mustSet)

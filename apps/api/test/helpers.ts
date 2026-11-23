@@ -21,8 +21,15 @@ export async function createTestApp(
     pin: 1000,
     platformLogin: 1000,
   },
+  envOverrides: Record<string, string> = {},
 ): Promise<TestCtx> {
-  const env = parseEnv();
+  // M16: a fixed test master key so provider keys can be stored; overrides win ('' clears a var).
+  const env = parseEnv({
+    ...process.env,
+    AI_MASTER_KEYS: `t1:${Buffer.alloc(32, 7).toString('base64')}`,
+    AI_MASTER_KEY_ACTIVE: 't1',
+    ...envOverrides,
+  });
   const { db, pool } = createDb(env.DATABASE_URL);
   const app = await buildApp({ env, db, logger: false, rateLimit });
   await app.ready();

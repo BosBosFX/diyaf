@@ -96,6 +96,12 @@ export function PlatformLayout() {
             <NavLink to="/platform" end className={link}>
               {t('platform.nav.tenants')}
             </NavLink>
+            <NavLink to="/platform/ai" end className={link}>
+              {t('platform.nav.ai')}
+            </NavLink>
+            <NavLink to="/platform/ai/usage" className={link}>
+              {t('platform.nav.aiUsage')}
+            </NavLink>
             <NavLink to="/platform/audit" className={link}>
               {t('platform.nav.audit')}
             </NavLink>

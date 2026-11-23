@@ -63,3 +63,18 @@ export async function getJson<T>(page: Page, token: string, path: string): Promi
   expect(r.ok(), `${path}: ${r.status()}`).toBe(true);
   return (await r.json()) as T;
 }
+
+/** Picks a branch in the header switcher: the brand listbox (tablet/desktop) or the radio sheet (phone). */
+export async function pickBranch(page: Page, label: string): Promise<void> {
+  await page.getByTestId('branch-switcher').click();
+  const box = page.getByTestId('branch-listbox');
+  const radios = page.getByRole('radio');
+  // web-first wait for whichever surface opens (listbox on desktop/tablet, radio sheet on phones)
+  await expect(box.or(radios.first())).toBeVisible();
+  if ((await box.count()) > 0) {
+    await box.getByRole('option').filter({ hasText: label }).first().click();
+    await expect(box).toHaveCount(0);
+  } else {
+    await radios.filter({ hasText: label }).first().click();
+  }
+}

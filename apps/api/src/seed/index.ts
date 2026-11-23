@@ -8,6 +8,7 @@ import { parseEnv, type Env } from '../env';
 import { hashPassword, hashPin } from '../lib/passwords';
 import { bootstrapPlatformAdmin } from '../scripts/platform-bootstrap';
 import { backfillPostings } from '../scripts/backfill-postings';
+import { seedAiPlatform, seedDemoAiConfig } from './ai';
 import { seedChartOfAccounts } from './chart-of-accounts';
 import { applyAvailabilityChanges, loadAvailability } from '../routes/menu-availability/service';
 import { DEMO_EXPENSES_BRANCH2, seedDemoExpenses } from './demo-expenses';
@@ -292,6 +293,13 @@ export async function seedDemo(db: Db, env: Env): Promise<SeedResult> {
   // Post anything that predates posting (M2/M3 demo sales) now that the chart exists (#108).
   const backfill = await backfillPostings(db, { tenantId: result.tenantId });
   if (backfill.posted > 0) result.created.push(`journal entries backfilled: ${backfill.posted}`);
+  // A freshly seeded database has no planner statistics until autovacuum runs, and the report
+  // aggregates (also used by the AI tools under a 5 s timeout) crawl without them (8 s vs 12 ms).
+  await db.execute(sql`analyze`);
+  // M16 (§21.10): platform AI configuration (idempotent) + the demo tenant on the fake model.
+  const ai = await seedAiPlatform(db, { includeFake: env.DEPLOY_ENV !== 'production' });
+  if (await seedDemoAiConfig(db, result.tenantId, ai.fakeModelId))
+    result.created.push('AI: demo tenant on the demo model');
   return result;
 }
 

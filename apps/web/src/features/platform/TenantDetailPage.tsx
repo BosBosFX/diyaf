@@ -17,6 +17,7 @@ import { toast } from '../../stores/toast-store';
 import { platformApi } from '../../lib/platform-api';
 import { AuditList } from './AuditList';
 import { LogoUpload } from './LogoUpload';
+import { TenantAiCard } from './TenantAiCard';
 import {
   StatusBadge,
   TempPasswordCard,
@@ -436,6 +437,7 @@ export function TenantDetailPage() {
           </ul>
         </Card>
         <UsageCard id={tenant.id} />
+        <TenantAiCard tenantId={tenant.id} />
         <TenantAudit id={tenant.id} />
       </div>
     </>

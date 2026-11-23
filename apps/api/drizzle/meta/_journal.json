@@ -64,6 +64,13 @@
       "when": 1795372184393,
       "tag": "0008_tiny_mercury",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795432572288,
+      "tag": "0009_mushy_tusk",
+      "breakpoints": true
     }
   ]
 }

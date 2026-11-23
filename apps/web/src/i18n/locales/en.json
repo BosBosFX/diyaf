@@ -39,7 +39,9 @@
     "nav": {
       "tenants": "Tenants",
       "audit": "Audit log",
-      "account": "Account"
+      "account": "Account",
+      "ai": "AI",
+      "aiUsage": "AI usage"
     },
     "status": {
       "all": "All",
@@ -193,6 +195,186 @@
       "same": "The new password must differ from the current one",
       "mismatch": "Passwords do not match",
       "done": "Password changed"
+    },
+    "ai": {
+      "title": "AI",
+      "subtitle": "Providers, keys, models, prices and monthly caps",
+      "saved": "Saved",
+      "banners": {
+        "masterKey": "The encryption master key is not set on the server, so provider keys cannot be stored.",
+        "operator": "The assistant is switched off server-wide (AI_ENABLED=false) and will not work for any tenant."
+      },
+      "adapters": {
+        "openai": "OpenAI",
+        "fake": "Demo (fake)"
+      },
+      "defaults": {
+        "title": "Defaults",
+        "model": "Default model",
+        "noModel": "No default model",
+        "cap": "Default monthly cap per tenant",
+        "capHint": "In US dollars. Zero blocks every request.",
+        "warn": "Warning threshold",
+        "warnHint": "The tenant is warned at this share of its monthly cap.",
+        "newTenants": "AI on for tenants without their own setting",
+        "insight": "Daily insight on by default"
+      },
+      "providers": {
+        "title": "Providers",
+        "empty": "No providers yet.",
+        "add": "Add provider",
+        "slug": "Slug",
+        "name": "Name",
+        "adapter": "Adapter",
+        "baseUrl": "Base URL (optional)",
+        "baseUrlHint": "Starts with https://",
+        "enabled": "Provider enabled",
+        "lastSuccess": "Last success",
+        "lastError": "Last error",
+        "delete": "Delete provider",
+        "deleteTitle": "Delete this provider?",
+        "deleteBody": "The provider «{{name}}», its models and its key will be deleted."
+      },
+      "key": {
+        "set": "Set",
+        "notSet": "Not set",
+        "notNeeded": "No key needed",
+        "fingerprint": "fp",
+        "masterMissing": "The master key is not available on the server, so this stored key cannot be used.",
+        "needsMaster": "Set the master key on the server before storing a provider key.",
+        "setAction": "Set key",
+        "replace": "Replace key",
+        "remove": "Remove key",
+        "setTitle": "Set provider key",
+        "replaceTitle": "Replace provider key",
+        "body": "Paste the API key for «{{name}}». It is stored encrypted and can never be shown again.",
+        "label": "API key",
+        "hint": "The key is not shown again after saving.",
+        "invalid": "Enter a valid key (8 to 512 characters, no spaces)",
+        "removeTitle": "Remove the key?",
+        "removeBody": "The assistant stops for tenants that use «{{name}}» until you set a new key."
+      },
+      "verify": {
+        "action": "Verify",
+        "title": "Verify provider",
+        "body": "We send a tiny request to «{{name}}» to check that the key works.",
+        "model": "Model",
+        "anyModel": "Any enabled model",
+        "run": "Verify now",
+        "ok": "Working. Latency {{ms}} ms",
+        "failed": "Failed: {{kind}} ({{ms}} ms)"
+      },
+      "models": {
+        "add": "Add model",
+        "edit": "Edit model",
+        "empty": "This provider has no models.",
+        "displayName": "Display name",
+        "modelId": "Provider model id",
+        "modelIdHint": "Cannot be changed after creation.",
+        "prices": "Prices (USD per 1M tokens)",
+        "pricesHint": "Type the price in dollars, for example 0.40 or 2.5.",
+        "priceInput": "Input price",
+        "priceCached": "Cached input price",
+        "priceOutput": "Output price",
+        "priceInputShort": "Input / 1M",
+        "priceCachedShort": "Cached / 1M",
+        "priceOutputShort": "Output / 1M",
+        "maxOutput": "Max output tokens",
+        "maxOutputShort": "Max output",
+        "reasoning": "Reasoning effort",
+        "reasoningNone": "Not set",
+        "effort": {
+          "minimal": "Minimal",
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High"
+        },
+        "enabled": "Enabled",
+        "disabled": "Disabled",
+        "default": "Default",
+        "overrides": "Tenants using it",
+        "newPricesNote": "New prices apply to new requests only.",
+        "deleteTitle": "Delete this model?",
+        "deleteBody": "The model «{{name}}» will be deleted."
+      },
+      "dependants": {
+        "tenants": "{{n}} tenant(s) use it",
+        "defaultModel": "it is the default model"
+      },
+      "errorKind": {
+        "auth": "Key rejected",
+        "permission": "Not permitted",
+        "rate_limited": "Rate limited",
+        "quota_exhausted": "Provider credit exhausted",
+        "unavailable": "Provider unavailable",
+        "timeout": "Timed out",
+        "content_filtered": "Content filtered",
+        "refusal": "Model refused",
+        "context_too_long": "Context too long",
+        "bad_request": "Request rejected",
+        "model_not_found": "Model not found",
+        "not_configured": "Not configured",
+        "cancelled": "Cancelled",
+        "unknown": "Unknown"
+      },
+      "errors": {
+        "has_dependants": "Cannot delete, it is still in use: {{list}}",
+        "invalid_slug": "Use lowercase letters, digits and hyphens only",
+        "invalid_base_url": "Enter a valid https:// address",
+        "invalid_cap": "Enter a valid dollar amount (up to 6 decimals)",
+        "invalid_max_tokens": "Enter a number between 64 and 32000",
+        "invalid_model_id": "The model id is not valid",
+        "invalid_percent": "Enter a percentage between 0.01 and 100",
+        "invalid_price": "Enter a valid price in dollars",
+        "key_not_supported": "This provider type does not take a key, or the key is not valid.",
+        "master_key_missing": "The encryption master key is not set on the server."
+      },
+      "tenant": {
+        "title": "AI",
+        "ready": "Ready",
+        "off": "Off",
+        "reason": {
+          "no_model": "No model",
+          "model_disabled": "Model disabled",
+          "provider_disabled": "Provider disabled",
+          "no_key": "No provider key",
+          "operator_disabled": "Switched off server-wide"
+        },
+        "enabled": "Assistant on for this tenant",
+        "model": "Tenant model",
+        "defaultModel": "Platform default ({{model}})",
+        "cap": "Own monthly cap (USD)",
+        "capHint": "Leave empty to use the platform default cap.",
+        "insight": "Daily insight",
+        "thisMonth": "Usage in {{month}}",
+        "percent": "{{pct}}% of cap",
+        "tokens": "Tokens",
+        "viewUsage": "View usage"
+      },
+      "usage": {
+        "title": "AI usage",
+        "subtitle": "Requests, tokens and cost in US dollars",
+        "from": "From month",
+        "to": "To month",
+        "groupBy": "Group by",
+        "by": {
+          "tenant": "Tenant",
+          "model": "Model",
+          "month": "Month"
+        },
+        "requests": "Requests",
+        "calls": "Calls",
+        "errors": "Errors",
+        "inputTokens": "Input tokens",
+        "cachedTokens": "Cached",
+        "outputTokens": "Output tokens",
+        "cost": "Cost",
+        "totals": "Total",
+        "empty": "No usage in this period.",
+        "filteredByTenant": "Filtered to one tenant",
+        "rangeTooLong": "The range cannot exceed 24 months",
+        "fromAfterTo": "The start month is after the end month"
+      }
     }
   },
   "roles": {
@@ -233,7 +415,8 @@
       "finance": "Finance",
       "menu": "Menu",
       "operations": "Operations"
-    }
+    },
+    "assistant": "Ask Diyaf"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -1567,5 +1750,131 @@
     "leave": "Leave",
     "stay": "Stay",
     "counterLabel": "{{count}} of {{max}} characters"
+  },
+  "assistant": {
+    "title": "Ask Diyaf",
+    "open": "Open the Ask Diyaf assistant",
+    "close": "Close the assistant",
+    "newChat": "New chat",
+    "placeholder": "Ask about your sales…",
+    "send": "Send",
+    "stop": "Stop",
+    "counter": "{{count}} of {{max}} characters",
+    "scopeAll": "All branches",
+    "scopeBranch": "Branch: {{name}}",
+    "scopeChanged": "Now asking about «{{name}}»",
+    "thinking": "Thinking…",
+    "writing": "Writing the answer…",
+    "offline": "The assistant needs an internet connection.",
+    "unavailable": "The assistant is temporarily unavailable. Try again later.",
+    "disclaimer": "The assistant can make mistakes, so check key figures in the reports. Sent to the provider: aggregated figures, item, category, branch and expense account names, device codes, and your question text. Never staff or customer names.",
+    "privacy": "What data is sent",
+    "incomplete": "The connection dropped before the answer was complete.",
+    "cutShort": "The answer was cut short.",
+    "retry": "Try again",
+    "quotaWarning": "You've used most of this month's assistant allowance",
+    "quotaReached": "This month's assistant allowance is used up. It renews on {{date}}.",
+    "quotaUsed": "Used of this month's allowance: {{pct}}%",
+    "greeting": "Hi, I'm Diyaf",
+    "startPrompt": "Ask me about your sales, items and expenses. Pick a question or type your own.",
+    "status": {
+      "get_sales_summary": "Checking the sales summary…",
+      "get_item_sales": "Checking item sales…",
+      "get_category_sales": "Checking category sales…",
+      "get_sales_by_time": "Checking sales by time…",
+      "get_payment_methods": "Checking payment methods…",
+      "get_expenses": "Checking expenses…",
+      "get_vat_summary": "Checking the VAT summary…",
+      "get_profit_and_loss": "Checking profit and loss…",
+      "get_shift_variances": "Checking shift variances…",
+      "compare_branches": "Comparing branches…"
+    },
+    "suggestions": {
+      "today_vs_yesterday": "How are today's sales compared with yesterday?",
+      "best_items_week": "What are the best-selling items this week?",
+      "busiest_hours": "What are our busiest hours?",
+      "compare_branches_month": "Compare the branches this month",
+      "slow_items_month": "Which items sell least this month?",
+      "sales_trend_30_days": "How have sales trended over the last 30 days?",
+      "payment_mix_week": "How were payment methods split this week?",
+      "expenses_month": "How much did we spend this month, and on what?",
+      "vat_last_month": "What was the VAT last month?",
+      "profit_last_month": "What was the profit last month?",
+      "shift_variances_month": "Were there any shift variances this month?",
+      "categories_month": "How are the categories doing this month?",
+      "busiest_weekdays": "Which weekdays are the busiest?"
+    },
+    "chart": {
+      "summary": "{{title}}: {{count}} points, highest {{peak}} at {{value}}",
+      "empty": "No data to chart",
+      "metric": {
+        "net_sales": "Net sales",
+        "sales": "Sales",
+        "invoices": "Invoices",
+        "quantity": "Quantity",
+        "revenue": "Revenue",
+        "amount": "Amount",
+        "expenses": "Expenses"
+      },
+      "get_sales_summary": {
+        "net_sales": "Net sales",
+        "sales": "Sales",
+        "invoices": "Invoices"
+      },
+      "get_item_sales": {
+        "quantity": "Items by quantity",
+        "revenue": "Items by revenue"
+      },
+      "get_category_sales": {
+        "quantity": "Categories by quantity",
+        "revenue": "Categories by revenue"
+      },
+      "get_sales_by_time": {
+        "sales": "Sales by time",
+        "invoices": "Invoices by time"
+      },
+      "get_payment_methods": {
+        "amount": "Amounts by payment method"
+      },
+      "get_expenses": {
+        "amount": "Expenses",
+        "expenses": "Expenses"
+      },
+      "compare_branches": {
+        "net_sales": "Net sales by branch",
+        "invoices": "Invoices by branch"
+      }
+    },
+    "errors": {
+      "disabled": "The assistant is not enabled for your business.",
+      "notConfigured": "The assistant is temporarily unavailable. Try again later.",
+      "quota": "This month's assistant allowance is used up. It renews on {{date}}.",
+      "provider": "The assistant could not answer right now. Try again later.",
+      "providerRetry": "The assistant is busy right now. Try again in a moment.",
+      "timeout": "The answer took longer than usual. Try again.",
+      "refusal": "I can't answer that question. Try asking about your restaurant's sales.",
+      "contentFiltered": "The answer could not be completed. Try rephrasing the question.",
+      "tooLong": "This conversation is too long. Start a new chat.",
+      "rateLimit": "Too many questions in a short time. Wait a moment and try again.",
+      "rateLimitIn": "Too many questions in a short time. Wait {{seconds}} seconds and try again.",
+      "busy": "You already have a question being answered. Wait for it to finish.",
+      "network": "Could not reach the server. Check your connection and try again.",
+      "generic": "Something went wrong. Try again."
+    }
+  },
+  "insight": {
+    "title": "Diyaf daily insight",
+    "subjectDate": "about {{date}}",
+    "ask": "Ask about this",
+    "noData": "The daily insight appears once there are enough sales.",
+    "resumesOn": "Insights resume on {{date}}",
+    "offline": "Last saved insight (offline)",
+    "highlight": {
+      "day_vs_normal": "Yesterday vs normal",
+      "week_vs_last_week": "Last 7 days vs the 7 before",
+      "rising_item": "Rising item",
+      "top_item": "Best seller yesterday",
+      "peak_hour": "Peak hour yesterday"
+    }
   }
 }

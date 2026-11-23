@@ -244,19 +244,16 @@ test('B8: a branch switch with a dirty form asks; Stay keeps the scope', async (
   await boot(page, 1440, 900);
   const sw = page.getByTestId('branch-switcher');
   await expect(sw).toBeVisible();
-  const before = await sw.inputValue();
+  const before = (await sw.getAttribute('aria-label')) ?? '';
   await page.getByLabel('تذييل الإيصال (عربي)').fill('x');
-  const other = await sw
-    .locator('option')
-    .evaluateAll(
-      (os, v) => (os as HTMLOptionElement[]).map((o) => o.value).find((x) => x !== v)!,
-      before,
-    );
-  await sw.selectOption(other);
+  await sw.click();
+  const listbox = page.getByTestId('branch-listbox');
+  await expect(listbox).toBeVisible();
+  await listbox.locator('[role="option"][aria-selected="false"]').first().click();
   const dlg = page.getByTestId('unsaved-dialog');
   await expect(dlg).toBeVisible();
   await dlg.getByRole('button', { name: 'البقاء' }).click();
-  await expect(sw).toHaveValue(before);
+  await expect(sw).toHaveAttribute('aria-label', before);
   await expect(page.getByLabel('تذييل الإيصال (عربي)')).toHaveValue('x');
 });
 
@@ -500,12 +497,14 @@ test('A5: title gutter from the sidebar is the same on dashboard, list and Setti
   page,
 }) => {
   await boot(page, 1440, 900, '/admin');
+  // let the session restore finish: a second reload while the first refresh is in flight can drop the cookie
+  await expect(page.getByTestId('app-sidebar')).toBeVisible();
   const gutters: Record<string, number> = {};
   for (const w of [1440, 1920]) {
     await page.setViewportSize({ width: w, height: 900 });
     for (const path of ['/admin', '/admin/expenses', '/admin/settings']) {
       await page.goto(path);
-      await expect(page.getByTestId('app-sidebar')).toBeVisible();
+      await expect(page.getByTestId('app-sidebar'), `${w} ${path}`).toBeVisible();
       const h = page.getByTestId('app-content').getByRole('heading', { level: 1 }).first();
       await expect(h).toBeVisible();
       await page.waitForTimeout(300);

@@ -11,6 +11,7 @@ export const HELP_AUDIENCE: Record<string, readonly Role[]> = {
   'shifts-cash-drawer': ['cashier', 'manager'],
   'back-office': ['manager'],
   branches: ['manager'],
+  assistant: ['owner', 'admin', 'manager'],
 };
 
 export function chaptersForRole(role: Role | undefined, slugs: readonly string[]): string[] {
