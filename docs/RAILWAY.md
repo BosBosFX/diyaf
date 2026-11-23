@@ -224,3 +224,30 @@ railway logs --environment demo --service api --filter 'platform'    # text sear
 - Dashboard: service, **Logs** tab (search box takes the same filter syntax), and **Observability** for charts.
 - Retention depends on the plan: **7 days on Hobby** (30 on Pro). Older logs are gone; copy what you need with `--json > file`.
 - Passwords and tokens are never logged by the api; the platform console writes a database audit log (`/platform`, Audit) that is kept as data, not as logs.
+
+## 12. AI variables (M16, `api` service, `demo` environment)
+
+Names only; values are never written in this repo or in chat. Set 2026-11-23 on `demo` (ARCHITECTURE §21.8):
+
+| Variable               | Value                                                                  |
+| ---------------------- | ---------------------------------------------------------------------- |
+| `AI_MASTER_KEYS`       | `k1:<base64 of 32 random bytes>` (`openssl rand -base64 32`), sealed   |
+| `AI_MASTER_KEY_ACTIVE` | `k1` (must be one of the ids in `AI_MASTER_KEYS`)                      |
+| `AI_ENABLED`           | `true` (`false` = kill switch for every tenant)                        |
+| `AI_FAKE_DELAY_MS`     | `15` (fake provider streams visibly)                                   |
+| `AI_ASK_RATE_LIMIT`    | optional, default `10` asks per minute per user                        |
+
+```bash
+railway variables --environment demo --service api --skip-deploys \
+  --set "AI_MASTER_KEYS=k1:$(openssl rand -base64 32)" --set AI_MASTER_KEY_ACTIVE=k1 --set AI_FAKE_DELAY_MS=15
+```
+
+Run it with a shell that does not log the expanded value, and seal `AI_MASTER_KEYS` in the dashboard.
+
+**Keep the master key safe.** Provider API keys entered in the platform console are stored AES-256-GCM encrypted with it. If it is lost, the stored keys cannot be decrypted and must be entered again in `/platform/ai`. Keep a copy in the password manager. `demo:reset` keeps the encrypted keys, so it must keep running with the same master key.
+
+**Rotation** (ARCHITECTURE §21.2, §21.8):
+
+1. Append a new key: `AI_MASTER_KEYS=k1:...,k2:<new base64>` and set `AI_MASTER_KEY_ACTIVE=k2`. Deploy the api (variable change redeploys).
+2. Re-encrypt the stored keys: `RAILWAY_ENV=demo npm run ai:rotate-master-key:railway` (runs inside the api container via `railway ssh`, same key rules as section 5).
+3. Once it reports all keys on `k2`, remove `k1` from `AI_MASTER_KEYS` and deploy again.
