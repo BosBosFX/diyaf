@@ -44,6 +44,12 @@ services:
       DEPLOY_ENV: ${DEPLOY_ENV:-development}
       # optional in development (defaults derive from JWT_SECRET); set the admin pair to bootstrap the console
       PLATFORM_JWT_SECRET: ${PLATFORM_JWT_SECRET:-}
+      # AI assistant (M16, ARCHITECTURE §21.8); empty master key = provider keys cannot be stored
+      AI_ENABLED: ${AI_ENABLED:-true}
+      AI_MASTER_KEYS: ${AI_MASTER_KEYS:-}
+      AI_MASTER_KEY_ACTIVE: ${AI_MASTER_KEY_ACTIVE:-}
+      AI_ASK_RATE_LIMIT: ${AI_ASK_RATE_LIMIT:-10}
+      AI_FAKE_DELAY_MS: ${AI_FAKE_DELAY_MS:-15}
       PLATFORM_ADMIN_EMAIL: ${PLATFORM_ADMIN_EMAIL:-}
       PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
