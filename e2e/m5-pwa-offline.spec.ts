@@ -70,7 +70,10 @@ test('every built JS chunk is precached, so /pos, /kds and /admin work offline',
   baseURL,
 }) => {
   // 1) precache completeness: every file of the production build's assets/ is in the SW cache
-  const built = readdirSync('apps/web/dist/assets').filter((f) => f.endsWith('.js'));
+  const built = readdirSync('apps/web/dist/assets').filter(
+    // ARCHITECTURE §20.6/#163: the online-only platform console (`platform-*` chunks) is never precached
+    (f) => f.endsWith('.js') && !f.startsWith('platform-'),
+  );
   expect(built.length, 'code-split build has several chunks').toBeGreaterThanOrEqual(4);
 
   const posCtx = await browser.newContext({

@@ -85,7 +85,11 @@ test('client demo script, steps 1-6', async ({ browser, baseURL, request }) => {
     await expect(admin.getByRole('heading', { name: 'Menu' })).toBeVisible();
     await expect(admin.getByText('37.00').first()).toBeVisible();
     await shot(admin, 'admin-menu-en');
-    await admin.getByRole('button', { name: 'Language' }).click();
+    await admin.getByTestId('user-menu-trigger').click();
+    await admin
+      .getByTestId('user-menu')
+      .getByRole('menuitem', { name: /العربية/ })
+      .click();
     await expect(admin.locator('html')).toHaveAttribute('dir', 'rtl');
     await expect(admin.getByRole('heading', { name: 'قائمة الطعام' })).toBeVisible();
   });
@@ -363,7 +367,11 @@ test('client demo script, steps 1-6', async ({ browser, baseURL, request }) => {
     await admin.getByTestId('user-menu-trigger').click();
     await admin.getByTestId('user-menu').getByRole('menuitem').first().click();
     await shot(admin, 'owner-pnl-en');
-    await admin.getByRole('button', { name: 'Language' }).click();
+    await admin.getByTestId('user-menu-trigger').click();
+    await admin
+      .getByTestId('user-menu')
+      .getByRole('menuitem', { name: /العربية/ })
+      .click();
   });
 
   // ───────────── Step 6: PWA manifest + offline boot ─────────────
