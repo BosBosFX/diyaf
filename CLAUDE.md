@@ -1,7 +1,7 @@
 # Diyaf (ضياف) — Restaurant POS for KSA
 
 Cloud PWA point-of-sale for restaurants in Saudi Arabia, with offline support and minimal accounting.
-**Current phase: MVP for a client demo.** Favour a convincing, working demo over completeness, but never
+**Current phase: personal product MVP, demo-ready.** Favour a convincing, working demo over completeness, but never
 take shortcuts that would force a rewrite of the data model (multi-tenancy, money, invoice numbering).
 
 Source-of-truth docs (read before working):

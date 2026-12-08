@@ -25,7 +25,7 @@ Arabic version: `docs/DEMO.ar.md` (same structure). Deploy details: `docs/RAILWA
 2. **Install the PWA**: Chrome menu, "Install app" (or "Add to Home screen"). Open it from the new home-screen icon. (This is the manual PWA install check; e2e does not cover it.)
 3. **Register the tablet as `P01`**: on the PIN screen tap "Device settings", sign in as the owner, open Device setup, register a POS device and keep the Branch on **Riyadh Branch** (the default). The code shown must be `P01` after a fresh reset. Continue to the PIN screen.
 4. **Printer**: Android Settings, Printing, enable the printer's print service plugin and add the Bluetooth printer. In the app, print a test receipt; in the print dialog choose the printer, paper = **80 mm roll**, margins **None**, scale **100 %**. If the receipt prints on the wrong width, fix the paper size in the plugin, not in the app.
-5. Do one full test order and receipt before the client arrives.
+5. Do one full test order and receipt before the demo starts.
 
 ## The demo script
 

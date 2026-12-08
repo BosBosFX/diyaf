@@ -1,7 +1,7 @@
 # Diyaf POS: MVP Product Requirements
 
 ## Purpose
-A demo-ready MVP to show a restaurant client in Saudi Arabia before the full product is built.
+A demo-ready personal product MVP: a modern, AI-assisted POS for restaurants in Saudi Arabia.
 It must feel real: Arabic-first, branded, fast, works offline, prints compliant receipts, and shows the
 owner their numbers.
 
@@ -86,7 +86,7 @@ branch switching come after the MVP.
 
 ### 12. Go-live (added 2026-11-22, user-approved for M14)
 - **Tenant management console**: a platform super-admin area above all tenants, with its own users, login and token audience (never a tenant role). Create a tenant (business name AR/EN, VAT, CR, logo, timezone, first branch, standard chart of accounts, default settings, owner login via invite or forced-change temporary password); list, search and edit tenants; suspend/reactivate (all logins and device tokens get a clear "suspended" error, data kept); reset an owner's password; per-tenant usage (branches, devices, invoices in the last 30 days, last sync); audit log of every platform action. The first platform admin comes only from a seed/env step.
-- **Environments**: a Railway `demo` environment (keeps `demo:reset`) and a separate `production` environment for real clients.
+- **Environments**: a Railway `demo` environment (keeps `demo:reset`) and a separate `production` environment for real restaurants.
 - **Opening balances**: per branch, the owner enters the opening cash box, bank and other balances once; a posting rule creates a balanced opening entry against capital. Manual journal entries stay forbidden.
 - **Monitoring**: an external uptime alert on the health endpoint; readable error logs. (Backups moved to the backlog by the user on 2026-11-22.)
 - **Branch deactivation blocks access**: deactivating a branch blocks its branch-bound staff logins and its device tokens with a clear error.
@@ -109,7 +109,7 @@ branch switching come after the MVP.
 Subscriptions/billing, self-serve signup, inventory/recipes/COGS, payment terminal integration,
 delivery-app integrations, loyalty, per-branch prices, ZATCA Phase 2 API, native apps, hardware printers via ESC/POS (browser printing only).
 
-## Demo acceptance (the "client demo script")
+## Demo acceptance (the "demo script")
 1. Admin logs in, shows the branded Arabic back office, edits a menu item and switches to English.
 2. Cashier opens a shift and takes a dine-in order with modifiers and a discount. It appears on the KDS live.
 3. Kitchen bumps it to ready. The cashier takes a split payment and prints a receipt with a scannable QR that a ZATCA QR reader app accepts.

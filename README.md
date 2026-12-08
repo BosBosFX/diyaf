@@ -1,10 +1,14 @@
 # Diyaf (ضياف)
 
+[![CI](https://github.com/BosBosFX/diyaf/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BosBosFX/diyaf/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Live demo](https://img.shields.io/badge/Live_demo-diyaf.up.railway.app-0B6653)](https://diyaf.up.railway.app)
+
 A restaurant point-of-sale MVP for Saudi Arabia: an offline-first PWA with ZATCA-ready receipts,
 automatic double-entry accounting and an AI assistant that answers owners' questions from their own
 sales data.
 
-> **Status: MVP, work in progress.** Diyaf was built as a client demo. It is not in production
+> **Status: MVP, work in progress.** Diyaf is a personal product MVP I built to explore a modern, AI-assisted POS for Saudi restaurants. It is not in production
 > use, has no billing or self-serve signup, and has not been through a security audit. See
 > [What is not done yet](#what-is-not-done-yet).
 
@@ -261,7 +265,7 @@ and the lessons learned, is in **[docs/AI-WORKFLOW.md](docs/AI-WORKFLOW.md)**.
 
 Planned next:
 
-- A separate Railway `production` environment (own database, secrets and volume) for real clients
+- A separate Railway `production` environment (own database, secrets and volume) for real restaurants
 - Scheduled database and upload backups with a tested restore
 - ZATCA Phase 2: device onboarding and Fatoora API reporting (the invoice hash chain is already stored)
 - More AI providers behind the existing gateway (an adapter per provider)

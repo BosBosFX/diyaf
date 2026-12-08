@@ -28,7 +28,7 @@ Scope:
    - Per-tenant usage: branches, devices, invoices in the last 30 days, last sync.
    - An audit log of every platform action.
    - The first platform admin is created only by a seed/env step, never through a public endpoint.
-   - **Separate Railway environments:** a `demo` environment that keeps `demo:reset`, and a `production` environment for real clients.
+   - **Separate Railway environments:** a `demo` environment that keeps `demo:reset`, and a `production` environment for real restaurants.
    - Ask me where the console lives (a route in the web app or its own subdomain) if the architect can't settle it.
 2. **Opening balances screen**, for each branch. The owner enters the opening cash box, bank and other balances once. A posting rule in packages/shared creates a balanced opening entry against capital. Decide and log whether it can be edited before the first sale, and how a correction works afterwards. Manual journal entries stay forbidden.
 3. **Backups and monitoring.**
@@ -40,4 +40,4 @@ Scope:
 
 Also update the user guide (AR/EN) for each item. Report agent name and model for every dispatch.
 
-Later, not in M14: silent thermal printing and cash drawer (ask me whether the client uses thermal printers), ZATCA Phase 2 (ask me which wave the client is in), and inventory/COGS.
+Later, not in M14: silent thermal printing and cash drawer (ask me whether target restaurants use thermal printers), ZATCA Phase 2 (ask me which ZATCA wave applies), and inventory/COGS.

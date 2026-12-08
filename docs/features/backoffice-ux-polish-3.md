@@ -3,7 +3,7 @@
 Status: approved by the user on 2026-11-22 · Milestone: **M15** · Size: M · Web app only (no DB, API, sync, money or accounting changes)
 
 ## Goal
-Make the back office feel finished and trustworthy for the client demo. The input was a UX review of the Business settings page (`/admin/settings`), done by two `ux-designer` reviews (visual design and usability) on 2026-11-22 and used as a sample of the whole back office. Most findings sit in the shell and shared form components, so the fixes apply to every back-office page, not only Settings.
+Make the back office feel finished and trustworthy for the demo. The input was a UX review of the Business settings page (`/admin/settings`), done by two `ux-designer` reviews (visual design and usability) on 2026-11-22 and used as a sample of the whole back office. Most findings sit in the shell and shared form components, so the fixes apply to every back-office page, not only Settings.
 
 ## User stories
 - As an owner, I never lose edits by clicking another menu item by mistake.

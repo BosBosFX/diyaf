@@ -56,7 +56,7 @@ Format: **ID [Group] Title** — Route · Screenshots · Problem · Fix · Files
 - Problem: in Arabic, `formatDateTime()` returns `20‏/11‏/2026، 12:46 م` (RLM marks plus the Arabic "م"). This string scrambles in two ways:
   - when it is joined with LTR tokens through `' · '` (the table name `T1`), the digits merge into one LTR run;
   - when it is forced into `<bdi dir="ltr">` (`print/ShiftReport.tsx:51`), the RLM-ordered parts reverse.
-  On the orders page, the table and the day number swap places ("T1" next to "20"), so a cashier can misread the table. On the Z report the client sees broken dates (demo step 5).
+  On the orders page, the table and the day number swap places ("T1" next to "20"), so a cashier can misread the table. On the Z report the demo audience sees broken dates (demo step 5).
 - Fix:
   1. Add `formatDateParts(iso, lang)` and a `<DateTime iso kind="datetime|date|time" />` component (DESIGN-SPEC §6.1).
      - Arabic output: `2026-11-20 · 12:46`, Latin digits, 24-hour time, no Arabic letters inside, rendered in a single `<bdi dir="ltr">`.
@@ -74,7 +74,7 @@ Format: **ID [Group] Title** — Route · Screenshots · Problem · Fix · Files
 **P1-02 [E] Receipt: modifier prices sit in the amount column, so the invoice appears not to add up**
 - Route: `/pos/receipt/:id` (screen and print).
 - Screenshots: `ar/87b-receipt-simplified-split-tall.png` (كبسة دجاج **61.00**, then 18.00 and 8.00 underneath in the same column, total 77.00), `ar/94b-receipt-credit-note-tall.png` (10.00 + 6.00 lines), `en/87b-…`.
-- Problem: the line amount (61.00) already includes the modifiers. Printing 18.00 and 8.00 in the same right-hand money column invites the customer, or the client reviewing the tax invoice, to add 61 + 18 + 8. This is the ZATCA-labelled document of demo step 3.
+- Problem: the line amount (61.00) already includes the modifiers. Printing 18.00 and 8.00 in the same right-hand money column invites the customer, or anyone reviewing the tax invoice, to add 61 + 18 + 8. This is the ZATCA-labelled document of demo step 3.
 - Fix: the amount column carries **only line totals** (bold). Modifier rows move into the name column as `+ نص / Half (+18.00)`: 8.5 pt regular, the delta in `<bdi dir="ltr">`, no value in the amount column. Keep the `1 × 61.00` unit line. Model and wording are unchanged; only the layout in `Receipt80mm.tsx` changes. The print copy uses the same component, so check it in Chrome's 80 mm print preview.
 - Files: `apps/web/src/features/pos/receipt/Receipt80mm.tsx`.
 - Effort: S.
@@ -119,7 +119,7 @@ Format: **ID [Group] Title** — Route · Screenshots · Problem · Fix · Files
 **P1-05 [C] KDS: one order split across stations shows two identical tickets**
 - Route: `/kds` (filter "All stations").
 - Screenshots: `ar/75-kds-board-new-tickets.png` and `ar/117-kds-board-all-ready.png` (two cards both titled **P01-1 · سفري**), `en/76-kds-board-new-preparing-ready.png`.
-- Problem: tickets are per order × station (decision #84), but the card never names the station. In demo step 2 the client sees "the same order twice", and a cook can double-prepare.
+- Problem: tickets are per order × station (decision #84), but the card never names the station. In demo step 2 the demo audience sees "the same order twice", and a cook can double-prepare.
 - Fix: when the filter is All, or the ticket's station differs from the filter, show a station chip on the header row after the ticket label (`bg-sand-soft text-ink text-base px-3 py-1 rounded-full`):
   - copy `المشروبات` / `Drinks Bar` (the station name in the current language);
   - for the null station: `عام / General`.
@@ -350,7 +350,7 @@ Format: **ID [Group] Title** — Route · Screenshots · Problem · Fix · Files
 
 **P2-23 [E] The PIN staff picker offers people who can't use this device**
 - Screenshots: `ar/74-auth-pin-kds-device-staff-list.png` (cashiers أحمد and سارة on the kitchen screen), `ar/40-auth-pin-staff-list.png`.
-- Problem: a cashier who signs in on the KDS can't bump (403 `user_not_allowed`): an error in front of the client.
+- Problem: a cashier who signs in on the KDS can't bump (403 `user_not_allowed`): an error in front of the demo audience.
 - Fix: on KDS devices show only `KDS_ROLES` (owner, admin, manager, kitchen). On POS devices keep the current list, since kitchen-on-POS is valid via `/kds?view=kds` (#94). Under the tiles: `لا يظهر هنا إلا من يمكنه استخدام هذا الجهاز` / `Only staff who can use this device are shown`.
 - Files: `features/auth/PinLogin.tsx`.
 - Effort: S.
@@ -475,7 +475,7 @@ Reviewer: ux-designer · 2026-11-20.
 
 **Result: 29 fixed, 3 partly fixed, 0 not fixed** (P1: 4 fixed, 1 partly · P2: 25 fixed, 2 partly). **6 new P2 regressions, 0 new P1.**
 
-**Verdict: ship after the listed fixes.** The partly-fixed items and R1–R6 are each effort S (about 1 day for group B and E together). Nothing blocks a convincing demo, but R1 (minus signs in the wrong place) and R4 (receipt time) are on screens the client will look at closely.
+**Verdict: ship after the listed fixes.** The partly-fixed items and R1–R6 are each effort S (about 1 day for group B and E together). Nothing blocks a convincing demo, but R1 (minus signs in the wrong place) and R4 (receipt time) are on screens the demo audience will look at closely.
 
 ### 8.1 P1 / P2 status
 
