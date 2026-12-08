@@ -298,4 +298,4 @@ ESC/POS printer drivers (receipts print through the browser).
 
 ## License
 
-[MIT](LICENSE) © 2026 Bassam Almahdy
+MIT. See [LICENSE](LICENSE).
