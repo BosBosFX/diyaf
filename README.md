@@ -118,7 +118,7 @@ Kitchen Display only open on a tablet or a desktop browser, on a device register
 | Cache / queues | None: no Redis or message queue. The offline outbox is in the browser (IndexedDB)                                                                     |
 | Payments       | None: card payments are recorded manually; no payment-terminal or gateway integration                                                                 |
 | Hosting        | Docker; Railway (web: Caddy serving the PWA and proxying `/api`; api; managed Postgres; a volume for uploads)                                         |
-| Tooling        | npm workspaces monorepo, TypeScript 6, ESLint, Prettier, Vitest, Playwright, GitHub Actions workflow                                                  |
+| Tooling        | npm workspaces monorepo, TypeScript 6, ESLint, Prettier, Vitest, Playwright, GitHub Actions; built with Claude Code subagents                         |
 
 ## Architecture
 
@@ -167,6 +167,8 @@ packages/ai-gateway Provider-agnostic LLM gateway (OpenAI + fake adapters)
 e2e                 Playwright specs (online, offline, PWA, multi-branch, AI)
 docker              Production Dockerfiles and Caddyfile
 docs                PRD, architecture and decision log, roadmap, user guide (AR/EN)
+.claude             Claude Code subagents and slash commands (see "How it was built")
+CLAUDE.md           Project brief and conventions for the agents; the orchestration rules
 ```
 
 More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (data model, sync protocol, accounting,
@@ -234,6 +236,27 @@ npm run e2e     # Playwright; starts its own api + web and uses a diyaf_e2e data
 | **Offline POS with pending sync**               | **Back office in English**                          |
 | ![Offline](docs/screenshots/offline.png)        | ![English](docs/screenshots/back-office-en.png)     |
 
+## How it was built
+
+Diyaf was built with [Claude Code](https://claude.com/claude-code) working as a small AI engineering
+team, and the setup is part of the repo so anyone can keep building the same way:
+
+- **A master session** plans each milestone, dispatches the work, checks every result against its
+  acceptance criteria and stops at a checkpoint for human approval before anything is committed.
+- **11 specialised subagents** in [`.claude/agents/`](.claude/agents), each with its own model:
+  Opus for contracts, money/VAT/ZATCA, offline sync, review and UX; Sonnet for backend, frontend,
+  devops and QA; Haiku for research lookups.
+- **4 slash commands** in [`.claude/skills/`](.claude/skills): `/feature` (shape a feature before
+  building it), `/milestone` (run the plan → contract → parallel build → test → review → checkpoint
+  loop), `/task` (route a bug or change to the right agent), `/status`.
+- **The docs are the source of truth**: [`PRD`](docs/PRD.md) for what, [`ARCHITECTURE`](docs/ARCHITECTURE.md)
+  with 200+ logged decisions for how, [`ROADMAP`](docs/ROADMAP.md) for who and when, and
+  [`CLAUDE.md`](CLAUDE.md) for the conventions every agent follows.
+
+The product decisions, architecture choices and approvals were mine; the agents wrote most of the
+code under that process. The full guide, including the agent roster, the milestone loop, the rules
+and the lessons learned, is in **[docs/AI-WORKFLOW.md](docs/AI-WORKFLOW.md)**.
+
 ## Roadmap
 
 Planned next:
@@ -253,7 +276,7 @@ ESC/POS printer drivers (receipts print through the browser).
 - Not used by a real restaurant; one demo environment only, no backups.
 - No payment processing, no ZATCA Phase 2 API integration.
 - Test coverage is not measured (there are many unit, integration and e2e tests, but no coverage
-  report). The GitHub Actions workflow has not yet run on GitHub.
+  report). CI runs lint, typecheck and the Vitest suite; the Playwright e2e suite runs locally only.
 - No observability beyond structured logs (Fastify/pino) and the AI usage ledger: no tracing,
   error tracking or metrics.
 - AI answer quality is not evaluated with an eval set.

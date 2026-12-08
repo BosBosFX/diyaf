@@ -144,14 +144,11 @@ describe('X5 seeded history', () => {
       await get(`/shifts?limit=200&status=closed&branchId=${seeded.branchId}`),
     );
     expect(shifts.items).toHaveLength(21);
-    const monthStart = `${today.slice(0, 8)}01`;
-    const pl = profitLossReportSchema.parse(
-      await get(`/reports/profit-loss?from=${monthStart}&to=${today}`),
-    );
+    // Over the whole seeded history, not "month start → today": early in a month only a few history
+    // days fall inside it and the month's expenses can outweigh them (the test failed on 8 December).
+    const pl = profitLossReportSchema.parse(await get(`/reports/profit-loss?${range}`));
     expect(pl.netProfit).toBeGreaterThan(0);
-    const vat = vatReturnReportSchema.parse(
-      await get(`/reports/vat-return?from=${monthStart}&to=${today}`),
-    );
+    const vat = vatReturnReportSchema.parse(await get(`/reports/vat-return?${range}`));
     expect(vat.netVatDue).toBeGreaterThan(0);
   });
 
