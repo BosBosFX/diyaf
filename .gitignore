@@ -1,13 +1,52 @@
+# Dependencies
 node_modules/
+
+# Build output and caches
 dist/
 build/
+.vite/
+*.tsbuildinfo
+
+# Environment files (only the template is committed)
 .env
-.env.local
+.env.*
+!.env.example
+
+# Tests
 coverage/
 playwright-report/
 test-results/
+blob-report/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Local data (uploads, local DB files)
+data/
+pgdata/
+*.sqlite
+*.sqlite3
+*.db
+
+# Secrets that must never be committed
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+
+# IDE and OS
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Claude Code local files
 .claude/settings.local.json
 .claude/worktrees/
-*.log
-.DS_Store
-data/
+
+# Personal notes, kept out of the repo
+PROJECT_FACTS.md
